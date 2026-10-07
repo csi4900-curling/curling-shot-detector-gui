@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delivery Review</title>
+<style>
+:root {
+  --bg: #f6f6f4; --panel: #ffffff; --ink: #1d1f22; --muted: #62666d; --line: #dcdcd8;
+  --accent: #2458c6; --ok: #1e7f4f; --ok-bg: #e3f3ea; --bad: #b3261e; --bad-bg: #fbe5e3;
+  --focus: #f0b429;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15171a; --panel: #1f2226; --ink: #e8e9eb; --muted: #9aa0a8; --line: #33373d;
+    --accent: #7aa7ff; --ok: #5fd39a; --ok-bg: #173527; --bad: #ff8a80; --bad-bg: #3d1d1b; --focus: #f0b429;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #15171a; --panel: #1f2226; --ink: #e8e9eb; --muted: #9aa0a8; --line: #33373d;
+  --accent: #7aa7ff; --ok: #5fd39a; --ok-bg: #173527; --bad: #ff8a80; --bad-bg: #3d1d1b; --focus: #f0b429;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line);
+  padding: 10px 16px; }
+h1 { font-size: 17px; margin: 0 12px 0 0; display: inline-block; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.bar label { color: var(--muted); font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+select, input[type=number], button { font: inherit; color: var(--ink); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+input[type=number] { width: 70px; }
+button { cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.stats { font-size: 13px; color: var(--muted); margin-top: 6px; }
+.stats b { color: var(--ink); font-weight: 600; }
+.help { font-size: 12px; color: var(--muted); margin-top: 4px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; font-size: 11px; }
+main { padding: 12px 16px 80px; max-width: 1500px; margin: 0 auto; }
+.card { background: var(--panel); border: 1px solid var(--line); border-left: 5px solid var(--line);
+  border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+.card.focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+.card.v-correct { border-left-color: var(--ok); }
+.card.v-wrong { border-left-color: var(--bad); }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin-bottom: 8px; }
+.meta .id { font-weight: 600; }
+.meta .tag { font-size: 12px; color: var(--muted); }
+.meta a { color: var(--accent); }
+.thumbs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.thumbs figure { margin: 0; }
+.thumbs img { width: 100%; aspect-ratio: 16 / 9; display: block; border-radius: 4px; background: var(--line);
+  cursor: zoom-in; }
+.thumbs figcaption { font-size: 12px; color: var(--muted); text-align: center; }
+.verdict { display: flex; gap: 8px; margin-top: 8px; align-items: center; flex-wrap: wrap; }
+.verdict button { min-width: 150px; }
+.verdict button.ok.on { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); font-weight: 600; }
+.verdict button.bad.on { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); font-weight: 600; }
+.verdict .hint { font-size: 12px; color: var(--muted); }
+#lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: none; z-index: 10;
+  align-items: center; justify-content: center; padding: 16px; }
+#lightbox.on { display: flex; }
+#lightbox .inner { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; max-width: 1800px; }
+#lightbox img { width: 100%; image-rendering: auto; border-radius: 4px; }
+#lightbox p { color: #ddd; text-align: center; margin: 4px 0 0; font-size: 13px; }
+.empty { color: var(--muted); padding: 40px; text-align: center; }
+@media (max-width: 700px) {
+  .thumbs, #lightbox .inner { grid-template-columns: 1fr; }
+  .verdict button { min-width: 0; flex: 1; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>Delivery review</h1>
+    <label>Video <select id="fVideo"></select></label>
+    <label>Show <select id="fKind">
+      <option value="detection">Detections</option>
+      <option value="random">Random non-detection moments</option>
+      <option value="all">All</option>
+    </select></label>
+    <label>Min confidence <input id="fConf" type="number" min="0" max="1" step="0.05" value="0"></label>
+    <label><input id="fTodo" type="checkbox"> Unreviewed only</label>
+    <label>Sort <select id="fSort">
+      <option value="time">Time</option>
+      <option value="conf">Confidence (low first)</option>
+    </select></label>
+    <button id="btnExport" class="primary">Export CSV</button>
+    <button id="btnClear">Clear verdicts</button>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div class="help">Keys: <kbd>j</kbd>/<kbd>k</kbd> next/previous, <kbd>y</kbd> or <kbd>1</kbd> = ✓,
+    <kbd>n</kbd> or <kbd>2</kbd> = ✗, <kbd>u</kbd> clear, <kbd>Enter</kbd> enlarge, <kbd>p</kbd> open in player.
+    Frames are full proxy frames (left panel: far house A with the hog-line gates; right panel: near end B).
+    Times of stones arriving from end B are estimated (hog-line crossing at A − 13 s).</div>
+</header>
+<main id="list"></main>
+<div id="lightbox" role="dialog" aria-modal="true"><div class="inner" id="lbInner"></div></div>
+<script>
+const DATA = /*__DATA__*/null;
+const STORE_KEY = "csd-review-v1";
+let verdicts = {};
+try { verdicts = JSON.parse(localStorage.getItem(STORE_KEY) || "{}") || {}; } catch (e) { verdicts = {}; }
+function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(verdicts)); } catch (e) { /* storage unavailable */ } }
+
+const $ = (id) => document.getElementById(id);
+const items = DATA.items;
+const videos = [...new Set(items.map(i => i.video))];
+$("fVideo").innerHTML = '<option value="all">All videos</option>' + videos.map(v => `<option>${v}</option>`).join("");
+
+function fmt(t) { const m = Math.floor(t / 60), s = (t - m * 60).toFixed(1).padStart(4, "0"); return `${m}:${s}`; }
+function dirText(it) {
+  if (it.kind !== "detection") return "";
+  return it.direction === "out" ? "delivered from end A (left view), time = hog-line crossing"
+                                : "arriving from end B, time estimated (crossing at A − 13 s)";
+}
+function labels(it) {
+  return it.kind === "detection"
+    ? ["✓ real delivery", "✗ not a delivery"]
+    : ["✓ no delivery here", "✗ missed delivery"];
+}
+
+let shown = [], focusIdx = 0;
+function filtered() {
+  const v = $("fVideo").value, k = $("fKind").value, c = parseFloat($("fConf").value) || 0, todo = $("fTodo").checked;
+  let out = items.filter(it => (v === "all" || it.video === v) && (k === "all" || it.kind === k)
+    && (it.kind !== "detection" || it.confidence >= c) && (!todo || !verdicts[it.id]));
+  if ($("fSort").value === "conf") out.sort((a, b) => (a.confidence ?? 2) - (b.confidence ?? 2));
+  else out.sort((a, b) => a.video.localeCompare(b.video) || a.time_s - b.time_s);
+  return out;
+}
+
+function card(it, i) {
+  const vd = verdicts[it.id]?.v;
+  const [okL, badL] = labels(it);
+  const head = it.kind === "detection"
+    ? `<span class="id">${it.video} · shot ${it.shot_idx}</span><span>t = ${fmt(it.time_s)} (${it.time_s.toFixed(1)} s)</span>
+       <span>confidence ${it.confidence.toFixed(2)}</span><span class="tag">sheet ${it.sheet} · ${dirText(it)}</span>`
+    : `<span class="id">${it.video} · random moment ${it.id.split(":r")[1]}</span><span>t = ${fmt(it.time_s)} (${it.time_s.toFixed(1)} s)</span>
+       <span class="tag">no detection within ±20 s — is a delivery visible?</span>`;
+  const figs = it.thumbs.map((src, j) =>
+    `<figure><img loading="lazy" src="${src}" alt="frame at ${DATA.offsets[j] >= 0 ? "+" : ""}${DATA.offsets[j]} s" data-i="${i}">
+     <figcaption>${DATA.offsets[j] >= 0 ? "+" : "−"}${Math.abs(DATA.offsets[j])} s</figcaption></figure>`).join("");
+  return `<div class="card ${vd ? "v-" + vd : ""}" id="c${i}" data-i="${i}">
+    <div class="meta">${head}<a href="player.html?v=${encodeURIComponent(it.video)}&t=${it.time_s}" target="_blank" rel="noopener">open in player ↗</a></div>
+    <div class="thumbs">${figs}</div>
+    <div class="verdict">
+      <button class="ok ${vd === "correct" ? "on" : ""}" data-v="correct" data-i="${i}">${okL}</button>
+      <button class="bad ${vd === "wrong" ? "on" : ""}" data-v="wrong" data-i="${i}">${badL}</button>
+    </div></div>`;
+}
+
+function render() {
+  shown = filtered();
+  focusIdx = Math.min(focusIdx, Math.max(0, shown.length - 1));
+  $("list").innerHTML = shown.length ? shown.map(card).join("") : '<div class="empty">Nothing to show with these filters.</div>';
+  setFocus(focusIdx, false);
+  stats();
+}
+function stats() {
+  const det = items.filter(i => i.kind === "detection"), rnd = items.filter(i => i.kind === "random");
+  const cnt = (arr, v) => arr.filter(i => verdicts[i.id]?.v === v).length;
+  const dOk = cnt(det, "correct"), dBad = cnt(det, "wrong"), rOk = cnt(rnd, "correct"), rBad = cnt(rnd, "wrong");
+  const prec = dOk + dBad ? (dOk / (dOk + dBad) * 100).toFixed(0) + "%" : "–";
+  $("stats").innerHTML = `Showing <b>${shown.length}</b> · detections reviewed <b>${dOk + dBad}</b>/${det.length}
+    (✓ ${dOk}, ✗ ${dBad}, precision ${prec}) · random moments reviewed <b>${rOk + rBad}</b>/${rnd.length}
+    (missed deliveries found: ${rBad})`;
+}
+function setVerdict(i, v, toggle = true) {
+  const it = shown[i]; if (!it) return;
+  if (v === null || (toggle && verdicts[it.id]?.v === v)) delete verdicts[it.id];
+  else verdicts[it.id] = { v, at: new Date().toISOString() };
+  save();
+  const el = $("c" + i), vd = verdicts[it.id]?.v;
+  el.classList.remove("v-correct", "v-wrong"); if (vd) el.classList.add("v-" + vd);
+  el.querySelector("button.ok").classList.toggle("on", vd === "correct");
+  el.querySelector("button.bad").classList.toggle("on", vd === "wrong");
+  stats();
+}
+function setFocus(i, scroll = true) {
+  document.querySelectorAll(".card.focus").forEach(e => e.classList.remove("focus"));
+  focusIdx = Math.max(0, Math.min(i, shown.length - 1));
+  const el = $("c" + focusIdx); if (!el) return;
+  el.classList.add("focus");
+  if (scroll) el.scrollIntoView({ block: "center", behavior: "smooth" });
+}
+function openLightbox(i) {
+  const it = shown[i]; if (!it) return;
+  $("lbInner").innerHTML = it.thumbs.map((s, j) => `<div><img src="${s}" alt=""><p>${DATA.offsets[j] >= 0 ? "+" : "−"}${Math.abs(DATA.offsets[j])} s</p></div>`).join("");
+  $("lightbox").classList.add("on");
+}
+$("lightbox").addEventListener("click", () => $("lightbox").classList.remove("on"));
+$("list").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-v]");
+  if (b) { const i = +b.dataset.i; setFocus(i, false); setVerdict(i, b.dataset.v); return; }
+  const img = e.target.closest("img[data-i]");
+  if (img) { setFocus(+img.dataset.i, false); openLightbox(+img.dataset.i); return; }
+  const c = e.target.closest(".card"); if (c) setFocus(+c.dataset.i, false);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input, select")) return;
+  if ($("lightbox").classList.contains("on")) { if (e.key === "Escape" || e.key === "Enter") $("lightbox").classList.remove("on"); return; }
+  const k = e.key;
+  if (k === "j" || k === "ArrowDown") { setFocus(focusIdx + 1); e.preventDefault(); }
+  else if (k === "k" || k === "ArrowUp") { setFocus(focusIdx - 1); e.preventDefault(); }
+  else if (k === "y" || k === "1") { setVerdict(focusIdx, "correct", false); setFocus(focusIdx + 1); }
+  else if (k === "n" || k === "2") { setVerdict(focusIdx, "wrong", false); setFocus(focusIdx + 1); }
+  else if (k === "u" || k === "0") setVerdict(focusIdx, null);
+  else if (k === "Enter") openLightbox(focusIdx);
+  else if (k === "p") { const it = shown[focusIdx]; if (it) window.open(`player.html?v=${encodeURIComponent(it.video)}&t=${it.time_s}`, "_blank"); }
+});
+["fVideo", "fKind", "fConf", "fTodo", "fSort"].forEach(id => $(id).addEventListener("change", () => { focusIdx = 0; render(); }));
+$("btnExport").addEventListener("click", () => {
+  const cols = ["video", "kind", "item_id", "shot_idx", "time_s", "confidence", "sheet", "direction", "verdict", "meaning", "reviewed_at"];
+  const meaning = (it, v) => it.kind === "detection" ? (v === "correct" ? "true delivery" : "false positive")
+                                                    : (v === "correct" ? "no delivery (true negative)" : "missed delivery (false negative)");
+  const rows = items.filter(it => verdicts[it.id]).map(it => {
+    const v = verdicts[it.id];
+    return [it.video, it.kind, it.id, it.shot_idx ?? "", it.time_s, it.confidence ?? "", it.sheet, it.direction, v.v, meaning(it, v.v), v.at];
+  });
+  const csv = [cols, ...rows].map(r => r.map(x => { const s = String(x); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(",")).join("\n") + "\n";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  a.download = "review_verdicts.csv"; document.body.appendChild(a); a.click(); a.remove();
+});
+$("btnClear").addEventListener("click", () => {
+  if (confirm("Clear all saved verdicts in this browser?")) { verdicts = {}; save(); render(); }
+});
+render();
+</script>
+</body>
+</html>

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Detect stone deliveries in proxy videos.
 
-  python scripts/detect.py [VIDEO ...]          # default: every calib/*.json
-  python scripts/detect.py proxy_01 --reuse     # reuse cached features
+  python scripts/detect.py [VIDEO ...] [--jobs N]   # default: every calib/*.json
+  python scripts/detect.py proxy_01 --reuse          # reuse cached features
 
 Writes
   shots/<video>.csv         shot_idx,time_s,confidence
@@ -15,6 +15,7 @@ import csv
 import json
 import sys
 import time
+from multiprocessing import Pool
 from pathlib import Path
 
 import numpy as np
@@ -78,20 +79,30 @@ def run(video: str, reuse: bool) -> dict:
     return info
 
 
+def _run(args):
+    return run(*args)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("videos", nargs="*")
     ap.add_argument("--reuse", action="store_true", help="reuse cached features in data/signals")
+    ap.add_argument("--jobs", type=int, default=1, help="videos processed in parallel")
     a = ap.parse_args()
     vids = a.videos or sorted(p.stem for p in (ROOT / "calib").glob("*.json"))
+    if a.jobs > 1:
+        with Pool(a.jobs) as pool:
+            infos = pool.map(_run, [(v, a.reuse) for v in vids])
+    else:
+        infos = [run(v, a.reuse) for v in vids]
     rt_path = ROOT / "shots" / "runtime.json"
     rt = json.loads(rt_path.read_text()) if rt_path.exists() else {}
-    for v in vids:
-        info = run(v, a.reuse)
-        if not (a.reuse and v in rt):
-            rt[v] = info
-        else:
+    for info in infos:
+        v = info["video"]
+        if a.reuse and v in rt:   # keep the measured extraction time from the full run
             rt[v].update({k: info[k] for k in ("detect_s", "candidates", "shots", "out", "in")})
+        else:
+            rt[v] = {**info, "parallel_jobs": a.jobs}
     rt_path.write_text(json.dumps(rt, indent=1))
 
 
