@@ -23,6 +23,7 @@ services:
   web:
     <<: *csd
     environment:
+      CSD_BIND: "0.0.0.0"     # inside the container; the port is published on CSD_HOST below
       CSD_ALLOWED_HOSTS: ${CSD_ALLOWED_HOSTS:-}
     command: ["serve"]
     ports:

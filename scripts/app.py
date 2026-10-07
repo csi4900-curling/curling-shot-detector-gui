@@ -60,9 +60,10 @@ CACHE = ROOT / "data" / "app"
 VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"}   # same list as make_proxies.sh
 PROXY_W, PROXY_H = 640, 360
 FRAME_W, FRAME_H = 1280, 720
-DEFAULTS = {"back_px": 8, "fwd_px": 25, "squash": 0.55}   # what the five hand calibrations use
+DEFAULTS = {"back_px": 8, "fwd_px": 25, "squash": 0.55}   # new sheets: what the five hand calibrations use
+GATE_DEFAULTS = {k: Gate.__dataclass_fields__[k].default for k in DEFAULTS}   # keys a calib file leaves out
 TRAIL_S = 10.0
-LABEL_RE = re.compile(r"^[A-Za-z0-9_-]{1,16}$")
+LABEL_RE = re.compile(r"^[A-Za-z0-9_-](?:[A-Za-z0-9 _-]{0,14}[A-Za-z0-9_-])?$")   # spaces inside only
 GATE_ID_RE = re.compile(r"^[A-Za-z0-9_.-]{1,24}$")
 
 
@@ -120,7 +121,7 @@ def duration_s(path: Path) -> float:
             fps = cap.get(cv2.CAP_PROP_FPS) or 0
             d = cap.get(cv2.CAP_PROP_FRAME_COUNT) / fps if fps > 0 else None
             cap.release()
-        _durations[key] = d
+        _durations[key] = d if d is not None and math.isfinite(d) and d > 0 else None   # e.g. streamed WebM
     return _durations[key]
 
 
@@ -183,7 +184,35 @@ def _open(path: Path):
     return cap, fps, (n / fps if n > 0 else None)
 
 
+class _Small:
+    """A VideoCapture whose frames come out at most 1280x720 (the size shown in the editor),
+    so the median and trail of a 4K original do not need gigabytes of memory."""
+
+    def __init__(self, cap):
+        self.cap = cap
+
+    def get(self, prop):
+        return self.cap.get(prop)
+
+    def set(self, prop, value):
+        return self.cap.set(prop, value)
+
+    def read(self):
+        ok, f = self.cap.read()
+        if ok and (f.shape[1] > FRAME_W or f.shape[0] > FRAME_H):
+            f = cv2.resize(f, (FRAME_W, FRAME_H), interpolation=cv2.INTER_AREA)
+        return ok, f
+
+
+RENDER = threading.BoundedSemaphore(2)    # frame renders are CPU-heavy; the job runner needs CPU too
+
+
 def frame_image(v: dict, mode: str, t: float) -> bytes:
+    with RENDER:
+        return _frame_image(v, mode, t)
+
+
+def _frame_image(v: dict, mode: str, t: float) -> bytes:
     # the original looks sharper; the proxy is faster to read and has the same geometry
     src = v["source"] or v["proxy"]
     if mode == "median":
@@ -194,7 +223,7 @@ def frame_image(v: dict, mode: str, t: float) -> bytes:
         cap, fps, dur = _open(src)
         dur = dur or video_duration(v) or 60.0
         edge = min(60.0, dur * 0.05)
-        img = median_frame(cap, edge, max(edge, dur - edge), n=15, fps=fps)
+        img = median_frame(_Small(cap), edge, max(edge, dur - edge), n=15, fps=fps)
         cap.release()
         data = _jpeg(img)
         cached.parent.mkdir(parents=True, exist_ok=True)
@@ -205,13 +234,14 @@ def frame_image(v: dict, mode: str, t: float) -> bytes:
         cap, fps, dur = _open(path)
         t = max(0.0, min(t, (dur or t + TRAIL_S) - TRAIL_S))
         step = max(1, round(fps * TRAIL_S / 50))
-        frames = read_window(cap, t, t + TRAIL_S, step=step, fps=fps)
+        frames = read_window(_Small(cap), t, t + TRAIL_S, step=step, fps=fps)
         cap.release()
         if len(frames) < 3:
             raise ApiError(400, "no frames at that time")
         mid = cv2.resize(frames[len(frames) // 2], (FRAME_W, FRAME_H), interpolation=cv2.INTER_AREA)
         tr = trail(frames, gain=4)
-        tr[tr.max(axis=2) < 60] = 0      # drop compression noise, keep what really moved
+        moved = cv2.morphologyEx((tr.max(axis=2) >= 110).astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+        tr[moved == 0] = 0               # drop compression noise and line jitter, keep what really moved
         tr = cv2.resize(tr, (FRAME_W, FRAME_H), interpolation=cv2.INTER_NEAREST)
         return _jpeg(cv2.add((mid * 0.5).astype(np.uint8), tr))
     cap, fps, dur = _open(src)
@@ -252,7 +282,7 @@ def _point(p, what):
 
 
 def _range(g, key, lo, hi, nd, label):
-    v = g.get(key, DEFAULTS.get(key))
+    v = g.get(key, GATE_DEFAULTS.get(key))
     try:
         v = float(v)
     except (TypeError, ValueError):
@@ -274,8 +304,8 @@ def clean_gates(raw) -> list:
         name = f"sheet {sheet or i + 1}"
         try:
             if not LABEL_RE.match(sheet):
-                raise ValueError("label must be 1-16 letters, digits, - or _")
-            gid = str(g.get("id") or sheet).strip()
+                raise ValueError("name must be 1-16 letters, digits, spaces, - or _")
+            gid = str(g.get("id") or sheet.replace(" ", "_")).strip()
             if not GATE_ID_RE.match(gid):
                 raise ValueError(f"gate id {gid!r} must be 1-24 letters, digits, '.', '-' or '_'")
             if gid in ids:
@@ -293,7 +323,10 @@ def clean_gates(raw) -> list:
                 raise ValueError("direction arrow is too short")
             if abs(d[0] * u[1] - d[1] * u[0]) / (np.linalg.norm(d) * np.linalg.norm(u)) < 0.25:
                 raise ValueError("direction arrow runs almost along the hog line; point it down the sheet")
-            gate = {"id": gid, "sheet": sheet, "end": "A", "hog": hog, "toward": toward,
+            end = str(g.get("end") or "A")
+            if end not in ("A", "B"):
+                raise ValueError("end must be A or B")
+            gate = {"id": gid, "sheet": sheet, "end": end, "hog": hog, "toward": toward,
                     "back_px": _range(g, "back_px", 0, 100, 1, "band before the line (px)"),
                     "fwd_px": _range(g, "fwd_px", 1, 200, 1, "band after the line (px)"),
                     "squash": _range(g, "squash", 0.1, 1.5, 2, "stone height/width")}
@@ -318,21 +351,24 @@ def save_calib(vid: str, v: dict, body: dict) -> dict:
     old = json.loads(path.read_text()) if path.exists() else None
     notes = body.get("notes")
     old_segs = (old or {}).get("segments") or []
-    if len(old_segs) == 1:   # keep the segment's time range and note, replace its gates
-        seg = {k: x for k, x in old_segs[0].items() if k != "gates"}
-    else:   # new file, or several camera segments before: one position for the whole video
-        dur = video_duration(v)
-        if dur is None:
-            raise ApiError(500, "cannot read the video length")
-        seg = {"start_s": 0, "end_s": max([_num(dur + 1, 1)] + [s.get("end_s", 0) for s in old_segs]),
-               "note": "one camera position for the whole video (set in the calibration app)"}
+    dur = video_duration(v)
+    if old_segs:   # the editor shows the first camera segment: replace its gates, keep the rest
+        segs = [dict(x) for x in old_segs]
+        segs[0]["gates"] = gates
+        last = segs[-1]
+        if dur is not None and float(last.get("end_s", 0)) < dur:   # e.g. copied from a shorter video
+            last["end_s"] = _num(dur + 1, 1)
+    else:   # length unknown (streamed WebM before its proxy exists): frames past the end are never read
+        segs = [{"start_s": 0, "end_s": _num(dur + 1, 1) if dur is not None else 86400,
+                 "note": "one camera position for the whole video (set in the calibration app)", "gates": gates}]
     if old:   # same key order as before, extra keys kept
         d = dict(old)
+        d["video"] = vid
         if notes is not None:
             d["notes"] = str(notes)
     else:
         d = {"video": vid, "proxy_size": [PROXY_W, PROXY_H], "notes": str(notes or "")}
-    d["segments"] = [{**seg, "gates": gates}]
+    d["segments"] = segs
     text = json.dumps(d, indent=1)
     changed = not path.exists() or path.read_text() != text
     if changed:
@@ -354,7 +390,7 @@ def calib_payload(vid: str, v: dict) -> dict:
     return {"id": vid, "calib": json.loads(path.read_text()) if path.exists() else None,
             "duration_s": video_duration(v), "has_source": v["source"] is not None,
             "has_proxy": v["proxy"] is not None, "proxy_size": [PROXY_W, PROXY_H],
-            "frame_size": [FRAME_W, FRAME_H], "defaults": DEFAULTS,
+            "frame_size": [FRAME_W, FRAME_H], "defaults": DEFAULTS, "gate_defaults": GATE_DEFAULTS,
             "stone_per_sheet_width": STONE_D_M / SHEET_W_M, "others": others,
             **shots_info(vid), "job": JOBS.state(vid)}
 
@@ -373,13 +409,14 @@ class Job:
         self.log = collections.deque(maxlen=200)
         self.error = None
         self.result = None
+        self.rerun = False          # calibration saved again while this job was running
         self.created = time.time()
         self.finished = None
 
     def public(self, position=None) -> dict:
         steps = [{"name": s, "label": lab, **self.steps[s]} for s, lab in STEPS
                  if self.full or s == "proxy"]
-        return {"video": self.vid, "state": self.state, "full": self.full, "step": self.step,
+        return {"video": self.vid, "state": self.state, "full": self.full, "step": self.step, "rerun": self.rerun,
                 "steps": steps, "log": list(self.log)[-40:], "error": self.error, "result": self.result,
                 "queue_position": position}
 
@@ -407,13 +444,24 @@ class Jobs:
             pos = self.order.index(vid) + 1 if vid in self.order else None
             return j.public(pos)
 
+    def calib_changed(self, vid: str):
+        """A running detection read the old calibration: run again when it is done."""
+        with self.lock:
+            j = self.jobs.get(vid)
+            if j and j.state == "running" and j.full and j.step in ("detect", "pages"):
+                j.rerun = True
+
     def submit(self, vid: str, full: bool) -> dict:
         with self.lock:
             j = self.jobs.get(vid)
-            if j and j.state in ("queued", "running"):
-                if full and not j.full:
-                    j.full = True       # a proxy job turns into the full run
+            if j and j.state == "queued" or (j and j.state == "running" and not j.full):
+                if full:
+                    j.full = True       # a waiting or proxy-only job turns into the full run
                 return j.public(self.order.index(vid) + 1 if vid in self.order else None)
+            if j and j.state == "running":   # detection may already have read the old calibration
+                if full:
+                    j.rerun = True
+                return j.public()
             j = Job(vid, full)
             self.jobs[vid] = j
             self.order.append(vid)
@@ -446,6 +494,12 @@ class Jobs:
                     j.steps[j.step]["state"] = "error"
             finally:
                 j.finished = time.time()
+                with self.lock:
+                    if j.rerun:   # the calibration changed during the run: run it again
+                        j2 = Job(j.vid, True)
+                        self.jobs[j.vid] = j2
+                        self.order.append(j.vid)
+                        self.q.put(j2)
 
     def _cmd(self, j: Job, step: str, args: list, parse=None, env=None):
         j.step = step
@@ -501,10 +555,13 @@ class Jobs:
         self._done(j, "detect", f"{shots_info(j.vid)['shots']} deliveries")
 
     def _pages(self, j: Job):
-        self._cmd(j, "pages", [sys.executable, "scripts/analyze.py"])
-        j.steps["pages"]["progress"] = 0.5
         self._cmd(j, "pages", [sys.executable, "scripts/make_player.py"])
-        self._done(j, "pages")
+        j.steps["pages"]["progress"] = 0.5
+        try:   # per-end summary and timeline figures: useful, but the player does not need them
+            self._cmd(j, "pages", [sys.executable, "scripts/analyze.py"])
+            self._done(j, "pages")
+        except RuntimeError:
+            self._done(j, "pages", "per-end summary (scripts/analyze.py) failed; see the log")
 
 
 JOBS = Jobs()
@@ -517,8 +574,9 @@ def upload_id(name: str) -> str:
     taken = set(scan()) | {p.stem for p in CALIB.glob("*.json")} | {p.stem for p in SHOTS.glob("*.csv")}
     if UPLOADS.exists():   # uploads still arriving: ".<id><ext>.part"
         taken |= {_stem(Path(p.name[1:-5])) for p in UPLOADS.glob(".*.part")}
+    taken = {x.lower() for x in taken}      # macOS / Windows file systems ignore case
     vid, k = stem, 2
-    while vid in taken:
+    while vid.lower() in taken:
         vid, k = f"{stem}_{k}", k + 1
     return vid
 
@@ -593,6 +651,22 @@ class AppHandler(Handler):
         if self.command != "GET" or str(code)[:1] not in ("2", "3"):
             super().log_request(code, size)
 
+    def _host_ok(self) -> bool:
+        """Every request, pages and files included, must be addressed to this machine."""
+        if _allowed_host(self.headers.get("Host", "")):
+            return True
+        if urlsplit(self.path).path.startswith("/api/"):
+            self._json({"error": "unexpected Host header; add the host name to CSD_ALLOWED_HOSTS"}, 403)
+        else:
+            self.send_error(403, "unexpected Host header; add the host name to CSD_ALLOWED_HOSTS")
+        return False
+
+    def end_headers(self):
+        # generated pages and data change under the same URL (player.html after a run)
+        if self.command in ("GET", "HEAD") and urlsplit(self.path).path.endswith((".html", ".json", ".csv")):
+            self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
     def _json(self, obj, status=200):
         data = json.dumps(obj).encode()
         self.send_response(status)
@@ -606,8 +680,9 @@ class AppHandler(Handler):
         url = urlsplit(self.path)
         q = {k: v[0] for k, v in parse_qs(url.query).items()}
         try:
-            if not _allowed_host(self.headers.get("Host", "")):
-                raise ApiError(403, "unexpected Host header; add the host name to CSD_ALLOWED_HOSTS")
+            # other web sites may not drive the API, not even with <img> GETs (Fetch Metadata)
+            if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+                raise ApiError(403, "cross-site request refused")
             if method == "POST" and self.headers.get("X-CSD") != "1":
                 raise ApiError(403, "missing X-CSD header")
             route = (method, url.path)
@@ -637,7 +712,10 @@ class AppHandler(Handler):
             if route == ("GET", "/api/calib"):
                 return self._json(calib_payload(vid, v))
             if route == ("POST", "/api/calib"):
-                return self._json(save_calib(vid, v, self._body()))
+                r = save_calib(vid, v, self._body())
+                if r["changed"]:
+                    JOBS.calib_changed(vid)
+                return self._json(r)
             if route == ("POST", "/api/process"):
                 if not (CALIB / f"{vid}.json").exists():
                     raise ApiError(409, "save a calibration first")
@@ -669,6 +747,8 @@ class AppHandler(Handler):
         return body
 
     def do_GET(self):
+        if not self._host_ok():
+            return
         path = urlsplit(self.path).path
         if path == "/":
             self.send_response(302)
@@ -679,7 +759,14 @@ class AppHandler(Handler):
             return self._api("GET")
         return super().do_GET()
 
+    def do_HEAD(self):
+        if self._host_ok():
+            super().do_HEAD()
+
     def do_POST(self):
+        if not self._host_ok():
+            self.close_connection = True
+            return
         if urlsplit(self.path).path.startswith("/api/"):
             return self._api("POST")
         self.send_error(405)
@@ -693,7 +780,9 @@ def make_server(bind: str, port: int) -> ThreadingHTTPServer:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=int(os.environ.get("CSD_PORT", 8000)))
-    ap.add_argument("--bind", default="0.0.0.0")
+    ap.add_argument("--bind", default=os.environ.get("CSD_BIND", "127.0.0.1"),
+                    help="address to listen on (default 127.0.0.1; the Docker image sets CSD_BIND=0.0.0.0 and "
+                         "docker-compose.yml publishes the port on CSD_HOST, 127.0.0.1 by default)")
     a = ap.parse_args()
     srv = make_server(a.bind, a.port)
     print(f"shot detector app on port {a.port}: open http://localhost:{a.port}/", flush=True)

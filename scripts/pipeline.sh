@@ -65,7 +65,8 @@ cmd=${1:-all}
 [[ $# -gt 0 ]] && shift
 case $cmd in
   all)
-    if ! find data/videos -name '*.mp4' -print -quit 2>/dev/null | grep -q .; then fetch; fi
+    if ! find data/videos \( -type f -o -type l \) \( -iname '*.mp4' -o -iname '*.mov' -o -iname '*.m4v' \
+      -o -iname '*.mkv' -o -iname '*.avi' -o -iname '*.webm' \) -print -quit 2>/dev/null | grep -q .; then fetch; fi
     proxies
     detect
     pages
@@ -73,6 +74,6 @@ case $cmd in
     ;;
   fetch | proxies | pages) "$cmd" ;;
   detect) detect "$@" ;;
-  serve | app) exec "$PY" scripts/app.py ;;
+  serve | app) exec "$PY" scripts/app.py ;;   # listens on $CSD_BIND (127.0.0.1; 0.0.0.0 in the image)
   *) exec "$cmd" "$@" ;;
 esac

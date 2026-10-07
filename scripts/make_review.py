@@ -10,7 +10,9 @@ Thumbnails go to review/thumbs/<video>/ (WebP, full frame, 448x252).
 import argparse
 import csv
 import json
+import re
 import sys
+import zlib
 from pathlib import Path
 
 import cv2
@@ -43,6 +45,9 @@ def save_thumbs(cap, t, stem, outdir):
 
 
 def random_moments(dur, busy, n, rng, clear_s=20.0, edge_s=60.0):
+    edge_s = min(edge_s, dur / 4)     # short clips: keep away from the ends, but not by a whole minute
+    if dur <= 2 * edge_s:
+        return []
     out = []
     tries = 0
     while len(out) < n and tries < 10000:
@@ -56,14 +61,33 @@ def random_moments(dur, busy, n, rng, clear_s=20.0, edge_s=60.0):
     return sorted(out)
 
 
+LEGACY = {"proxy_01": 0, "proxy_02": 1, "proxy_03": 2, "proxy_04": 3, "proxy_05": 4}
+
+
+def previous_random(n: int) -> dict:
+    """Random moments already in review.html, per video.  Rebuilding the page keeps them, so
+    verdicts given to them stay attached to the same moments when other videos are added."""
+    try:
+        m = re.search(r"const DATA = (\{.*?\});\n", (ROOT / "review.html").read_text())
+        items = json.loads(m.group(1))["items"]
+    except (OSError, AttributeError, ValueError, KeyError, TypeError):
+        return {}
+    out = {}
+    for it in items:
+        if it.get("kind") == "random":
+            out.setdefault(it["video"], []).append(it["time_s"])
+    return {v: ts for v, ts in out.items() if len(ts) == n}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--random-per-video", type=int, default=20)
     ap.add_argument("--seed", type=int, default=7)
     a = ap.parse_args()
     videos = sorted(p.stem for p in (ROOT / "calib").glob("*.json"))
+    prev = previous_random(a.random_per_video)
     items = []
-    for vi, v in enumerate(videos):
+    for v in videos:
         proxy, det = ROOT / "data" / "proxies" / f"{v}.mp4", ROOT / "shots" / f"{v}_detail.csv"
         missing = [x.relative_to(ROOT).as_posix() for x in (proxy, det) if not x.exists()]
         if missing:
@@ -85,8 +109,11 @@ def main():
                 "thumbs": save_thumbs(cap, t, f"d{int(r['shot_idx']):03d}", outdir),
             })
         busy = np.array([float(r["time_s"]) for r in rows] + [float(r["t_cross"]) for r in rows])
-        rng = np.random.default_rng(a.seed + vi)
-        for j, t in enumerate(random_moments(dur, busy, a.random_per_video, rng)):
+        # seeded by the video's name, not its position, so adding a video changes nobody else's moments;
+        # the five original videos keep the seeds their committed moments were drawn with
+        rng = np.random.default_rng(a.seed + LEGACY[v] if v in LEGACY else [a.seed, zlib.crc32(v.encode())])
+        moments = prev.get(v) or random_moments(dur, busy, a.random_per_video, rng)
+        for j, t in enumerate(moments):
             items.append({
                 "id": f"{v}:r{j}", "video": v, "kind": "random", "shot_idx": None, "time_s": t,
                 "confidence": None, "sheet": "", "direction": "", "t_cross": None,

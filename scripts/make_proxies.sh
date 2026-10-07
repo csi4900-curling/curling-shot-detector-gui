@@ -14,11 +14,13 @@ if [[ -f $SRC ]]; then
   list() { printf '%s\n' "$SRC"; }
 else
   list() {
-    find "$SRC" -type f \( -iname '*.mp4' -o -iname '*.mov' -o -iname '*.m4v' -o -iname '*.mkv' \
-      -o -iname '*.avi' -o -iname '*.webm' \) | sort
+    # files or symlinks to files (originals kept on another disk)
+    find "$SRC" \( -type f -o -type l \) \( -iname '*.mp4' -o -iname '*.mov' -o -iname '*.m4v' -o -iname '*.mkv' \
+      -o -iname '*.avi' -o -iname '*.webm' \) ! -name '.*' | sort
   }
 fi
 list | while read -r f; do
+  [[ -f $f ]] || continue   # broken symlink
   name=$(basename "$f")
   name=${name%.*}
   dst="$OUT/$name.mp4"

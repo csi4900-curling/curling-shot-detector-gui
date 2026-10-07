@@ -80,8 +80,8 @@ kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4p
       <input id="file" type="file" accept="video/*" hidden>
       <label>Lead-in (s) <input id="leadIn" type="number" min="0" max="30" step="1" value="5"></label>
       <label>Min confidence <input id="minConf" type="number" min="0" max="1" step="0.05" value="0"></label>
-      <span class="applinks"><a href="/" title="Upload and calibrate another video (needs the app: docker compose up web)">＋ Add a video</a>
-        · <a id="calLink" href="/" title="Change this video's hog-line gates and run it again">Calibrate</a></span>
+      <span class="applinks" id="appLinks" hidden><a href="app/index.html" title="Upload and calibrate another video">＋ Add a video</a>
+        · <a id="calLink" href="app/index.html" title="Change this video's hog-line gates and run it again">Calibrate</a></span>
     </div>
     <div class="warn" id="warn"></div>
     <video id="vid" controls preload="metadata" playsinline></video>
@@ -108,7 +108,10 @@ const $ = (id) => document.getElementById(id);
 const vid = $("vid");
 let video = null, shots = [], cur = -1, fileURL = null;
 
-function fmt(t) { const m = Math.floor(t / 60), s = (t - m * 60).toFixed(1).padStart(4, "0"); return `${m}:${s}`; }
+function fmt(t) {
+  const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = (t % 60).toFixed(1).padStart(4, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
 function lead() { const x = parseFloat($("leadIn").value); return isFinite(x) && x >= 0 ? x : 5; }
 function pref(k, v) { try { if (v === undefined) return localStorage.getItem("csd-player-" + k); localStorage.setItem("csd-player-" + k, v); } catch (e) { return null; } }
 
@@ -125,18 +128,33 @@ $("file").addEventListener("change", () => {
   if (fileURL) URL.revokeObjectURL(fileURL);
   fileURL = URL.createObjectURL(f); vid.src = fileURL; $("warn").classList.remove("on");
 });
-vid.addEventListener("error", () => {
+vid.addEventListener("error", async () => {
   if ($("selSrc").value === "file") return;
-  const w = $("warn");
-  w.innerHTML = `Could not play <code>${vid.getAttribute("src")}</code> (file missing, or this browser lacks H.264).
-    Videos are not in the repository: download them, run <code>scripts/make_proxies.sh</code>, switch Source, or use “Choose file…”.
-    Open this page through <code>python scripts/serve.py</code> or <code>docker compose up web</code> (both support seeking) if the browser blocks local files.`;
+  const w = $("warn"), src = vid.getAttribute("src") || "";
+  const esc = (x) => x.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  let found = null;   // is the file there? (only answerable over http)
+  if (location.protocol.startsWith("http")) {
+    try { found = (await fetch(src, { method: "HEAD", cache: "no-store" })).ok; } catch (e) { found = null; }
+  }
+  if (found !== false && !vid.canPlayType('video/mp4; codecs="avc1.64001E"')) {
+    w.innerHTML = `This browser cannot play H.264 (MP4) video, so <code>${esc(src)}</code> does not play here.
+      Open this page in Chrome, Edge, Safari or Firefox. The shot list and timeline still work.`;
+  } else if (found === false) {
+    w.innerHTML = `<code>${esc(src)}</code> is not there. Videos are not in the repository: download them and make the proxies
+      (<code>docker compose run --rm csd</code>), switch Source, or use “Choose file…”.`;
+  } else if (found === true) {
+    w.innerHTML = `This browser cannot decode <code>${esc(src)}</code> (an unusual format or codec). Switch Source to the proxy,
+      which is always H.264 MP4.`;
+  } else {
+    w.innerHTML = `Could not play <code>${esc(src)}</code>. Open this page through the app (<code>docker compose up web</code>)
+      or <code>python scripts/serve.py</code>: browsers need a web server to seek in local videos.`;
+  }
   w.classList.add("on");
 });
 
 function selectVideo(v, keepTime) {
   video = v; $("selVideo").value = v; pref("video", v);
-  $("calLink").href = "/app/calibrate.html?v=" + encodeURIComponent(v);
+  $("calLink").href = "app/calibrate.html?v=" + encodeURIComponent(v);
   const mc = parseFloat($("minConf").value) || 0;
   shots = DATA.videos[v].filter(s => s.confidence >= mc);
   cur = -1;
@@ -214,6 +232,14 @@ if (savedSrc && [...$("selSrc").options].some(o => o.value === savedSrc)) $("sel
 const savedLead = pref("lead"); if (savedLead) $("leadIn").value = savedLead;
 const startV = DATA.videos[q.get("v")] ? q.get("v") : (DATA.videos[pref("video")] ? pref("video") : Object.keys(DATA.videos)[0]);
 selectVideo(startV);
+if (q.get("v") && !DATA.videos[q.get("v")]) {
+  $("warn").textContent = `“${q.get("v")}” has no shots in this page yet (run it from the app first); showing ${startV}.`;
+  $("warn").classList.add("on");
+}
+// links to the app only when the app server is the one serving this page
+if (location.protocol.startsWith("http")) {
+  fetch("api/videos", { cache: "no-store" }).then(r => { if (r.ok) $("appLinks").hidden = false; }).catch(() => {});
+}
 if (q.has("t") && shots.length) go(nearest(parseFloat(q.get("t"))));
 </script>
 </body>

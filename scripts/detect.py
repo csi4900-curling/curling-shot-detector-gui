@@ -66,7 +66,7 @@ def run(video: str, reuse: bool) -> dict:
             w.writerow({"shot_idx": i, **r})
     crow = to_rows(sorted(cands, key=lambda e: e.t_cross))
     with open(cache.with_name(f"{video}_cands.csv"), "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=["shot_idx"] + list(crow[0].keys()))
+        w = csv.DictWriter(f, fieldnames=["shot_idx"] + (list(crow[0].keys()) if crow else []))
         w.writeheader()
         for i, r in enumerate(crow):
             w.writerow({"shot_idx": i, **r})

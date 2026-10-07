@@ -17,6 +17,7 @@
   --warn-bg: #3a3017; --warn: #f3d27a; --track: #2b2f35;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }   /* even on elements whose class sets display */
 body { margin: 0; background: var(--bg); color: var(--ink);
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 a { color: var(--accent); }

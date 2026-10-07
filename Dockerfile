@@ -17,8 +17,11 @@ COPY requirements.lock /tmp/requirements.lock
 RUN pip install --no-cache-dir --root-user-action=ignore -r /tmp/requirements.lock
 
 # HOME=/tmp: writable whatever uid compose runs as (gdown and matplotlib keep caches there).
+# CSD_BIND: the app listens on all interfaces inside the container; docker-compose.yml
+# publishes the port on CSD_HOST (127.0.0.1 by default).
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    CSD_BIND=0.0.0.0 \
     HOME=/tmp \
     MPLCONFIGDIR=/tmp/matplotlib
 

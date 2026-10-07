@@ -68,6 +68,9 @@ def main():
                 for r in csv.DictReader(open(det))]
         sheets = sorted({r["sheet"] for r in rows})
         vs = {"detections": len(rows), "sheets": {}}
+        if not rows:   # nothing detected (e.g. a short clip): no ends, no figure
+            summary[v] = vs
+            continue
         fig, axes = plt.subplots(len(sheets), 1, figsize=(13, 1.7 * len(sheets) + 0.6), squeeze=False)
         for ax, sh in zip(axes[:, 0], sheets):
             ev = sorted((r for r in rows if r["sheet"] == sh), key=lambda r: r["time_s"])
@@ -115,7 +118,8 @@ def main():
         plt.close(fig)
         summary[v] = vs
     with open(ROOT / "shots" / "ends.csv", "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(all_rows[0].keys()))
+        w = csv.DictWriter(f, fieldnames=["video", "sheet", "end_no", "delivered_from", "start_s", "end_s",
+                                          "detected", "vs_16", "fragment"])
         w.writeheader()
         w.writerows(all_rows)
     (rep / "ends_summary.json").write_text(json.dumps(summary, indent=1))

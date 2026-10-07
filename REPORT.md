@@ -327,7 +327,7 @@ environment variables (or a `.env` file, see `.env.example`):
 | `CSD_JOBS` | 1 | videos detected in parallel |
 | `CSD_HOST` | 127.0.0.1 | host address the page server is published on (0.0.0.0 for other machines) |
 | `CSD_PORT` | 8000 | host port of the page server |
-| `CSD_ALLOWED_HOSTS` | empty | extra host names the app answers API calls for (localhost and IP addresses always work) |
+| `CSD_ALLOWED_HOSTS` | empty | extra host names the app answers to, pages and API (localhost and IP addresses always work) |
 | `CSD_UID`, `CSD_GID` | 1000 | Linux: user and group that own the files written into the repo (`id -u`, `id -g`) |
 
 Checked in this VM: the container reproduces `shots/*.csv`, `shots/ends.csv`,
@@ -356,7 +356,7 @@ Editing the file by hand still works; `tools/grid.py` and `tools/overlay.py` hel
 
 `docker compose up web` (or `python3 scripts/app.py` without Docker) serves a small local
 web app at <http://localhost:8000/>. It uses only the Python standard library on top of the
-existing code; nothing in the detector changed.
+existing code. The detector (`csd/`) did not change.
 
 1. **Drop a video** on the home page (MP4, MOV, M4V, MKV, AVI or WebM). It is copied to
    `data/videos/uploads/<name>.<ext>` (the name is cleaned up to letters, digits, `_` and
@@ -365,62 +365,129 @@ existing code; nothing in the detector changed.
    is already there offers to open the existing copy.
 2. **Calibrate** (`app/calibrate.html`, opens by itself after the upload). The picture is
    in the proxy's 640×360 coordinates, the space the detector works in, so what is drawn
-   is exactly what `csd/calib.py` builds.
+   is exactly what `csd/calib.py` builds: the hog line, the direction arrow, the stone
+   size and the yellow band (the gate).
    * Backgrounds: *Clean* (median of 15 frames across the video, people disappear),
-     *Frame* at any time, and *Motion trail* (what moved in 10 s, red → violet). On the
-     motion trail a sliding stone draws its own path to align the arrow with.
-   * *Add sheet*, then click the two ends of the hog line. An end near another sheet's
-     end snaps to it.
-   * Drag the green arrow tip down the sheet: the direction a stone delivered from the
-     watched end travels.
-   * Size the purple stone gauge on a real stone. It is *auto* by default:
-     hog-line length × 0.29 / 4.75, right when the line spans the sheet.
-   * Band size (8 px before, 25 px after the line) is under each sheet's *Band size*.
-   * Zoom with the mouse wheel; arrow keys nudge the last handle by 0.5 px.
+     *Frame* at any time, and *Motion trail* (what moved in 10 s, red → violet, with a
+     colour key). The time can be typed, stepped by 10 s or 1 min, or jumped from one
+     detected delivery to the next on a video that has already been run.
+   * The editor starts ready for the first sheet: click the two ends of the hog line.
+     *Add sheet* adds the next one. An end near another sheet's end snaps to it.
+   * Direction: drag the arrow tip until the long dashed guide runs along the sheet's
+     lines, or press *Trace* and click two points on a side line. Once two sheets have
+     arrows, a new sheet's arrow starts pointed away from where their lines meet
+     (perspective).
+   * Stone size: *auto* = hog-line length × 0.29 / 4.75. A warning appears when a
+     hog-line end sits on the picture's edge or on its centre line, where two
+     side-by-side camera views meet; auto is then too small. In that case, size the
+     purple gauge on a real stone.
+   * Exact numbers for every point and the band (8 px before, 25 px after the line) are
+     under *Points and band*. Pressing *Add sheet* from the keyboard adds a sheet whose
+     points can be typed there.
+   * Zoom with the mouse wheel. Arrow keys nudge the selected handle by 0.5 px. A handle
+     only moves after a 4-px drag, so a click never shifts a point.
    * *Copy from…* loads another video's calibration as a starting point.
-3. **Save & run detection** writes `calib/<video>.json` in the existing format (checked
-   with the detector's own `Gate` class; a file saved without changes stays byte for
-   byte the same). Then one background job runs the existing steps unchanged:
+3. **Save & run detection** writes `calib/<video>.json` in the existing format. The
+   detector's own `Gate` class checks it. A file saved without changes stays byte for
+   byte the same. Then one background job runs the existing steps:
    `scripts/make_proxies.sh` (if the proxy is not ready yet) → `scripts/detect.py` →
-   `scripts/analyze.py` and `scripts/make_player.py`. The page shows each step's
-   progress.
+   `scripts/make_player.py` and `scripts/analyze.py`. The page shows each step's
+   progress. *Save* is locked while the job runs. Saving through the API during a run
+   queues a second run, so the player never shows results from an older calibration.
 4. **The shot player opens** on the new video (`player.html?v=<video>`) when the job is
-   done. It now links back to the app (*＋ Add a video*, *Calibrate*).
+   done, unless the calibration was edited during the run. The player links back to the
+   app (*＋ Add a video*, *Calibrate*). Its error banner now tells a missing file apart
+   from a browser that cannot play H.264.
 
 Choices and limits:
 
-* **One camera position per video.** The editor writes one segment for the whole video.
-  Files with several camera segments still work, but must be edited by hand.
-* **One job at a time.** The steps share `shots/runtime.json`, `player.html` and the CPU;
-  other videos wait in a queue shown on the home page.
+* **Camera segments.** The editor shows and changes the first segment. A file with
+  several segments keeps the others unchanged. A new file gets one segment for the
+  whole video, and a segment that ends before the video does is extended.
+* **One job at a time.** The steps share `shots/runtime.json`, `player.html` and the
+  CPU. Other videos wait in a queue shown on the home page.
 * **Review page not rebuilt.** The app does not rebuild `review.html`, because that
   rewrites thumbnails for every video (about a minute). Run
-  `docker compose run --rm csd pages` when the review page should include the new video.
+  `docker compose run --rm csd pages` to add the new video to it. `make_review.py` now
+  keeps the random moments already in `review.html`. The five original videos keep
+  their original seeds, and new videos get moments seeded by their name. Adding a video
+  therefore no longer moves other videos' moments or the verdicts saved on them.
 * **Gate ids.** Sheets drawn in the editor get the sheet label as gate id (`S1`). The
   hand calibrations used `L-S1`. The id only appears in `_detail.csv`.
-* **Safety, for a tool on localhost.** API calls must carry an `X-CSD` header, so other
-  web pages cannot trigger uploads or runs. They must also be addressed to `localhost`,
-  an IP address or a name in `CSD_ALLOWED_HOSTS`, which protects against DNS
-  rebinding. Video ids are looked up, never used as paths. Upload names are cleaned.
+* **Split-screen frames.** The editor does not know that a frame holds two cameras. A
+  band drawn at the split can reach a few px into the other camera's half; the hand
+  calibrations of proxy_04/05 do the same. Two sheets that share a divider can leave a
+  thin wedge between their bands below the hog line. The stone gauge has no perspective
+  correction, so size it on a stone near the hog line.
+* **Fixes in existing scripts found while testing the app:**
+  * `detect.py` crashed when a gate had no candidates at all.
+  * `analyze.py` crashed on a video with no deliveries. That broke every later run.
+  * `make_proxies.sh` now also takes symlinked videos and other containers.
+  * `pipeline.sh all` now looks for any video type before it downloads.
+* **Safety, for a tool on localhost.**
+  * The app listens on 127.0.0.1 outside Docker. In Docker the port is published on
+    `CSD_HOST`, 127.0.0.1 by default.
+  * Every request must be addressed to `localhost`, an IP address or a name in
+    `CSD_ALLOWED_HOSTS`, which protects against DNS rebinding.
+  * API calls from other web sites are refused (Fetch Metadata), and changes need an
+    `X-CSD` header.
+  * Video ids are looked up, never used as paths. Upload names are cleaned. Values from
+    calib files are escaped in the page.
+  * There is no login: with `CSD_HOST=0.0.0.0`, anyone who can reach the port can
+    upload and run videos.
 
 Tests (this VM, CPU only):
 
-* `python -m unittest discover -s tests`: 6 tests, passing on the host and inside the
-  Docker image. They cover upload, proxy job, the three backgrounds, calibration save
-  and validation, request guards and static Range requests. Each existing calibration
-  round-trips byte for byte.
-* `tests/e2e_app.cjs`, a real browser (Playwright, Chromium) driving the pages with
-  mouse clicks and drags:
+* `python -m unittest discover -s tests`: 14 tests, passing on the host and in the Docker
+  image. They cover:
+  * upload, proxy job, the three backgrounds and request guards;
+  * calibration save and validation; byte-identical round trips of the five calibration
+    files; multi-segment files;
+  * a second run when the calibration changes during a run;
+  * the existing scripts on a video with nothing moving.
+* `tests/e2e_app.cjs`, a real browser (Playwright, Chromium) driving the pages with mouse
+  clicks and drags:
   * **Unchanged saves:** opening each of the five videos' calibration and pressing
-    *Save* leaves all five files unchanged (on the host and in Docker).
-  * **Redraw from scratch:** all sheets were deleted and drawn again by clicking the
-    hog-line ends and dragging the arrow at the hand-calibrated coordinates. The
-    points came out exact (0 px error). *Save & run* opened the player by itself in
-    82–91 s per video. All five `shots/<video>.csv` were byte-identical to the
-    committed ones (136 / 200 / 95 / 140 / 159).
-  * **Upload in Docker:** a 10-minute clip of proxy_03 named
-    `Practice session 03 (10 min).mp4` was uploaded and opened in the editor. After
-    *Copy from proxy_03* and *Save & run*, the container made the proxy, ran
-    detection and opened the player in 35 s with 6 deliveries. The full proxy_03 run
-    has the same 6 in its first 10 minutes.
-* BLIND_RESULTS
+    *Save* leaves all five files unchanged (host and Docker).
+  * **Redraw from scratch:** every sheet was deleted and drawn again by clicking the
+    hog-line ends and dragging the arrow at the hand-calibrated coordinates. Points came
+    out exact (0 px error). *Save & run* opened the player by itself after 68–89 s
+    per video. All five `shots/<video>.csv` were byte-identical to the committed ones
+    (136 / 200 / 95 / 140 / 159).
+  * **Upload:** a 10-minute clip of proxy_03, named `Practice session 03 (10 min).mp4`,
+    was dropped and opened in the editor. *Copy from proxy_03* and *Save & run* made the
+    proxy, ran detection and opened the player after 22 s (18 s in Docker) with 6
+    deliveries. They have the same times and confidences as the full proxy_03 run's
+    first 10 minutes.
+  * **Empty video:** a 60-s clip where nothing moves runs to the end and opens the
+    player with 0 deliveries.
+  * **Duplicate drop:** dropping the same file again offers the existing copy.
+* **Blind calibration.** Four agents each calibrated one video (proxy_02 to proxy_05)
+  through the editor only, from screenshots and mouse actions. They had no access to the
+  existing calibration files or results. Each took 12–21 minutes, and the player opened
+  by itself each time. Their detections against those from the hand calibrations
+  (matched within ±2 s):
+
+  | video | hand | blind | matched | hand detections with conf ≥ 0.8 found |
+  |---|---|---|---|---|
+  | proxy_02 (two sheets) | 200 | 204 | 178 (89%) | 146 / 153 |
+  | proxy_03 (one sheet) | 95 | 93 | 93 (98%) | 80 / 80 |
+  | proxy_04 (two sheets) | 140 | 142 | 124 (89%) | 88 / 94 |
+  | proxy_05 (two sheets, revised editor) | 159 | 165 | 141 (89%) | 101 / 105 |
+
+  Every matched delivery but one has the same direction. The differences are mostly
+  low-confidence detections near the threshold. The first three reports drove most of
+  the editor changes listed above. Example: a drag inside the band used to move the
+  whole sheet. proxy_05 was then calibrated with the revised editor (21 minutes), and
+  that report led to the last round of fixes: the seam warning, spaces in sheet names
+  and the perspective default for new arrows.
+* **Code review.** Four review agents checked the server, security, the editor and
+  integration. Each finding was then checked by an agent asked to refute it, and 29 held
+  up. A second pass had two agents re-check all 29 against the fixed code. They
+  confirmed 28 fixed; the keyboard flow was only partly fixed and has been finished
+  since. They also found 12 smaller problems the fixes had introduced or left. Examples:
+  * a CSS rule overrode the `hidden` attribute;
+  * `make_review.py` failed on clips under 2 minutes;
+  * images built before this change need `CSD_BIND`, which compose now sets.
+
+  All 12 are fixed, and the browser and unit tests were run again afterwards.

@@ -99,7 +99,8 @@ class AppTest(unittest.TestCase):
         bad = [
             ({**GATE, "toward": [250, 223]}, "along the hog line"),
             ({**GATE, "hog": [[40, 220], [43, 221]]}, "shorter than 8 px"),
-            ({**GATE, "sheet": "a b"}, "label"),
+            ({**GATE, "sheet": "a/b"}, "name must be"),
+            ({**GATE, "sheet": "x" * 17}, "name must be"),
             ({**GATE, "squash": 3}, "between"),
             ({**GATE, "stone_px": 0.5}, "between"),
             ({**GATE, "hog": [[40, 220], [9000, 224]]}, "outside the frame"),
@@ -116,6 +117,8 @@ class AppTest(unittest.TestCase):
             app.clean_gates([GATE, dict(GATE)])          # duplicate ids
         with self.assertRaises(app.ApiError):
             app.clean_gates([])
+        spaced = app.clean_gates([{**GATE, "id": None, "sheet": "Sheet 7"}])[0]
+        self.assertEqual((spaced["sheet"], spaced["id"]), ("Sheet 7", "Sheet_7"))
         ok = app.clean_gates([{**GATE, "hog": [[40.04, 220.0], [300.0, 224.26]], "stone_px": ""}])
         self.assertEqual(ok[0]["hog"], [[40, 220], [300, 224.3]])
         self.assertNotIn("stone_px", ok[0])
@@ -188,6 +191,14 @@ class AppTest(unittest.TestCase):
     def test_request_guards(self):
         st, d, _ = self.req("GET", "/api/videos", headers={"Host": "attacker.example:8000"})
         self.assertEqual(st, 403)
+        for path in ("/calib/proxy_01.json", "/app/index.html", "/"):   # files too (DNS rebinding)
+            with self.subTest(path=path):
+                st, _, _ = self.req("GET", path, headers={"Host": "attacker.example"})
+                self.assertEqual(st, 403)
+        st, _, _ = self.req("GET", "/api/videos", headers={"Sec-Fetch-Site": "cross-site"})
+        self.assertEqual(st, 403)
+        st, _, _ = self.req("GET", "/api/videos", headers={"Sec-Fetch-Site": "same-origin"})
+        self.assertEqual(st, 200)
         for host in ("localhost:8000", "127.0.0.1:8000", "[::1]:8000", "192.168.1.20"):
             with self.subTest(host=host):
                 st, d, _ = self.req("GET", "/api/videos", headers={"Host": host})
@@ -201,12 +212,117 @@ class AppTest(unittest.TestCase):
         st, d, _ = self.req("GET", "/api/frame?v=nope&mode=frame")
         self.assertEqual(st, 404)
 
+    def test_save_keeps_other_segments_and_covers_the_video(self):
+        f = ROOT / "calib" / "proxy_01.json"
+        d = json.loads(f.read_text())
+        seg0 = d["segments"][0]
+        two = {**d, "segments": [{**seg0, "end_s": 3000}, {**seg0, "start_s": 3000, "end_s": 5000, "note": "moved"}]}
+        (app.CALIB / "two.json").write_text(json.dumps(two, indent=1))
+        v = {"source": None, "proxy": None}
+        orig_duration = app.video_duration
+        app.video_duration = lambda _v: 7622.3
+        try:
+            gates = [{**g, "hog": [[g["hog"][0][0], g["hog"][0][1] + 1], g["hog"][1]]} for g in seg0["gates"]]
+            app.save_calib("two", v, {"gates": gates})
+        finally:
+            app.video_duration = orig_duration
+        out = json.loads((app.CALIB / "two.json").read_text())
+        self.assertEqual(len(out["segments"]), 2)
+        self.assertEqual(out["segments"][0]["gates"][0]["hog"][0][1], seg0["gates"][0]["hog"][0][1] + 1)
+        self.assertEqual(out["segments"][1]["note"], "moved")
+        self.assertEqual(out["segments"][1]["gates"], seg0["gates"])
+        self.assertGreaterEqual(out["segments"][1]["end_s"], 7622.3)    # was 5000: shorter than the video
+        self.assertEqual(out["video"], "two")
+
+    def test_gate_fields_kept(self):
+        g = app.clean_gates([{k: x for k, x in GATE.items() if k != "back_px"} | {"end": "B"}])[0]
+        self.assertEqual(g["back_px"], 10)      # csd.calib.Gate's default, what the detector used
+        self.assertEqual(g["end"], "B")
+        with self.assertRaises(app.ApiError):
+            app.clean_gates([{**GATE, "end": "C"}])
+
+    def test_video_without_duration(self):
+        webm = self.tmp / "nodur.webm"
+        with open(webm, "wb") as f:   # streamed WebM: no duration in the header
+            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc=duration=3:size=320x240:rate=10",
+                            "-c:v", "libvpx", "-f", "webm", "pipe:1"], stdout=f, check=True)
+        d = app.duration_s(webm)
+        self.assertTrue(d is None or d > 0, d)
+
+    def test_upload_ids_ignore_case(self):
+        (app.VIDEOS / "Game1.mp4").write_bytes(b"x")
+        try:
+            self.assertEqual(app.upload_id("game1.mov"), "game1_2")
+        finally:
+            (app.VIDEOS / "Game1.mp4").unlink()
+
+    def test_save_without_known_length(self):
+        r = app.save_calib("nolen", {"source": None, "proxy": None}, {"gates": [GATE]})
+        self.assertTrue(r["changed"])
+        self.assertGreater(r["calib"]["segments"][0]["end_s"], 3600)
+
+    def test_rerun_when_calibration_saved_during_a_run(self):
+        jobs = app.Jobs()
+        started, release, runs = threading.Event(), threading.Event(), []
+
+        def fake_detect(j):
+            runs.append(j)
+            started.set()
+            release.wait(10)
+        jobs._proxy = lambda j: None
+        jobs._detect = fake_detect
+        jobs._pages = lambda j: None
+        jobs.start()
+        jobs.submit("v", full=True)
+        self.assertTrue(started.wait(10))
+        r = jobs.submit("v", full=True)          # saved again while detection runs
+        self.assertTrue(r["rerun"])
+        started.clear()
+        release.set()
+        self.assertTrue(started.wait(10))       # a second run started by itself
+        release.set()
+        for _ in range(100):
+            if jobs.state("v")["state"] == "done":
+                break
+            time.sleep(0.05)
+        self.assertEqual(len(runs), 2)
+        self.assertIsNot(runs[0], runs[1])
+
+    def test_pipeline_survives_a_video_with_no_deliveries(self):
+        """detect.py, analyze.py and make_player.py on a video where nothing moves (used to crash)."""
+        root = self.tmp / "repo"
+        for d in ("csd", "scripts", "tools"):
+            shutil.copytree(ROOT / d, root / d, ignore=shutil.ignore_patterns("__pycache__"))
+        # a 20 s clip: shorter than make_review's old 60 s margins at both ends
+        for d in ("calib", "shots", "data/proxies"):
+            (root / d).mkdir(parents=True)
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:size=640x360:rate=10:duration=20",
+                        "-pix_fmt", "yuv420p", str(root / "data/proxies/still.mp4")], check=True)
+        (root / "calib/still.json").write_text(json.dumps(
+            {"video": "still", "segments": [{"start_s": 0, "end_s": 21, "gates": [{**GATE, "end": "A"}]}]}))
+        for script in ("detect.py", "analyze.py", "make_player.py", "make_review.py"):
+            with self.subTest(script=script):
+                r = subprocess.run([sys.executable, f"scripts/{script}"] + (["still"] if script == "detect.py" else []),
+                                   cwd=root, capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((root / "shots/still.csv").read_text().strip(), "shot_idx,time_s,confidence")
+        self.assertIn('"still":[]', (root / "player.html").read_text())
+
+    def test_review_moments_survive_a_rebuild(self):
+        import make_review
+        prev = make_review.previous_random(20)
+        self.assertEqual(sorted(prev), ["proxy_01", "proxy_02", "proxy_03", "proxy_04", "proxy_05"])
+        self.assertTrue(all(len(t) == 20 for t in prev.values()))
+        self.assertEqual(make_review.random_moments(20.0, np.array([]), 20, np.random.default_rng(1)), [10.1])
+        self.assertEqual(make_review.random_moments(2.0, np.array([]), 20, np.random.default_rng(1)), [1.0])
+
     def test_static_pages_and_range(self):
         st, _, r = self.req("GET", "/")
         self.assertEqual((st, r.getheader("Location")), (302, "/app/index.html"))
         for page in ("/app/index.html", "/app/calibrate.html", "/player.html"):
-            st, _, _ = self.req("GET", page)
+            st, _, r = self.req("GET", page)
             self.assertEqual(st, 200, page)
+            self.assertEqual(r.getheader("Cache-Control"), "no-cache", page)   # player.html changes after a run
         st, body, r = self.req("GET", "/app/app.css", headers={"Range": "bytes=0-9"})
         self.assertEqual(st, 206)
         self.assertEqual(len(body), 10)
