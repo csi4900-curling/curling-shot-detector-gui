@@ -1,0 +1,144 @@
+{
+ "proxy_01": {
+  "sample_precision": 0.87,
+  "stone": 20,
+  "not_stone": 3,
+  "unsure": 1,
+  "judged_not_stone": [
+   {
+    "tile": "D04",
+    "shot_idx": 94,
+    "confidence": 0.494,
+    "note": "wheelchairs and people at S1/S2 gate junction, vertical bars; no stone streak"
+   },
+   {
+    "tile": "D11",
+    "shot_idx": 130,
+    "confidence": 0.765,
+    "note": "broad widening cone shapes from people walking or wheeling near the camera; no narrow streak"
+   },
+   {
+    "tile": "D21",
+    "shot_idx": 21,
+    "confidence": 0.661,
+    "note": "people or wheelchair smears just above the S1 gate; no streak beyond the gate"
+   }
+  ],
+  "window_s": [
+   5432.0,
+   6032.0
+  ],
+  "window_crossings_seen": 10,
+  "window_crossings_detected": 9,
+  "window_recall": 0.9,
+  "window_recall_clear_only": 1.0,
+  "window_detections": 11,
+  "window_detections_matched": 9,
+  "occluded_tiles": 23,
+  "missed": [
+   {
+    "gate": "S1",
+    "t0": 5642.0,
+    "t1": 5652.0,
+    "clear": false
+   }
+  ],
+  "remarks": "Bash was unavailable: the auto-mode classifier returned no verdict on every attempt, so I could not crop or zoom. I judged everything from the full composite images, and the probable or unsure calls have lower confidence than they would after zooming. I did not open key.json, to stay blind to the detector's output. Several stones are split across two windows: the streak is violet (end of window) below the gate in one tile and red (start of window) crossing the gate in the next. This happens at W08/W09, W14/W15, W15/W16, W32/W33, W38/W39 and W40/W41. Because both halves touch the gate band in most of these pairs, the same physical stone may be counted twice. At W32 and W38 the end-of-window blob stayed below the gate, so I did not count it. Broad striped fans and cones near the camera (W04, W27, W34, W35, W42, W46, and D11) look like people or wheelchairs rather than stones, so I marked them occluded and not stones. W21 has a narrow striped band touching S1 next to a person blob; I recorded it as a probable stone but I am not sure. W56 and W57 show objects at the far bottom-right corner, mostly outside the S2 gate and not counted. Minutes 3:20 to 5:00 (W20-W27) and 7:00 to 8:20 (W42-W49) are heavily occluded by people. D12's trail is full of exposure-flicker outlines, but a solid narrow band crosses S1 anyway."
+ },
+ "proxy_02": {
+  "sample_precision": 0.82,
+  "stone": 18,
+  "not_stone": 4,
+  "unsure": 2,
+  "judged_not_stone": [
+   {
+    "tile": "D08",
+    "shot_idx": 167,
+    "confidence": 0.798,
+    "note": "only a wheelchair blob at the left edge and people near the house"
+   },
+   {
+    "tile": "D14",
+    "shot_idx": 177,
+    "confidence": 0.82,
+    "note": "person blob at the left gate, stick line and people at the top; no streak"
+   },
+   {
+    "tile": "D16",
+    "shot_idx": 83,
+    "confidence": 0.631,
+    "note": "wheelchair person moving through the hog line near the S1/S2 boundary; broad blob only"
+   },
+   {
+    "tile": "D22",
+    "shot_idx": 106,
+    "confidence": 0.58,
+    "note": "only people blobs near the house; gates empty"
+   }
+  ],
+  "window_s": [
+   2064.0,
+   2664.0
+  ],
+  "window_crossings_seen": 11,
+  "window_crossings_detected": 11,
+  "window_recall": 1.0,
+  "window_recall_clear_only": 1.0,
+  "window_detections": 15,
+  "window_detections_matched": 11,
+  "occluded_tiles": 9,
+  "missed": [],
+  "remarks": "I judged from the composite images at the size they display. Bash kept failing the auto-mode check, so I couldn't make zoomed crops. I did not open key.json, to stay blind to what the detector said.\n\nSome stones show up in two adjacent windows. These pairs are probably the same stone, cut by the tile boundary: W05->W06 (S1), W07->W08 (S2), W24->W25 (S2), W32->W33 (S2), W40->W41 (S1) and W41->W42 (S2). In each pair, the \"probable\" entry is the tile where the streak only grazes the bottom edge of the band. I count about 11 distinct gate crossings in the 10 minutes.\n\nW48 has a short magenta streak in the bottom-left corner that stops just below the S1 band. It is probably the stone that crosses in W49, so I did not list it.\n\nDirection of travel varies. Some streaks go up toward house A (W00, W08, W25, W30, W33, W41, W42, W49) and others come toward the camera (W05/W06, D07).\n\nI marked a tile occluded only when a broad person blob covers the part of a gate band where stones usually cross (S1 left/centre, S2 centre/right). Several other tiles have people crossing the hog line near the S1/S2 boundary without covering those paths (W27, W28, W44, W45, W56, W57); those are not marked occluded.\n\nD04 and D06 are unsure because the S1 gate is fully covered by a person with a stick, so I can't rule out a hidden stone."
+ },
+ "proxy_03": {
+  "sample_precision": 0.92,
+  "stone": 22,
+  "not_stone": 2,
+  "unsure": 0,
+  "judged_not_stone": [
+   {
+    "tile": "D06",
+    "shot_idx": 58,
+    "confidence": 0.516,
+    "note": "people blobs at top and person at bottom right; no streak in gate, stone still held near wheelchair"
+   },
+   {
+    "tile": "D21",
+    "shot_idx": 0,
+    "confidence": 0.565,
+    "note": "person with walker/wheelchair crossing hog line; large blobs only"
+   }
+  ],
+  "window_s": [
+   6664.0,
+   7264.0
+  ],
+  "window_crossings_seen": 7,
+  "window_crossings_detected": 7,
+  "window_recall": 1.0,
+  "window_recall_clear_only": 1.0,
+  "window_detections": 7,
+  "window_detections_matched": 7,
+  "occluded_tiles": 12,
+  "missed": [],
+  "remarks": "Tiles were judged from 2x upscaled crops. Detections: 22 of 24 are clear stone streaks through the S1 gate; D06 and D21 show only people. Stones in this video cross the gate in both directions. The detection tiles include deliveries from the house-A end toward the camera and stones arriving from the far end. All 7 stones in the 10-minute windows travel toward house A.\n\nWindows: W10 and W11 are the same stone. It crosses the hog line right at the window boundary: in W10 its streak reaches the hog line from below, and in W11 it continues from the hog line to the house. Both tiles are listed because each streak touches the band. W19's stone continues into W20 as a red blob below the house that does not reach the band, so W20 is empty.\n\nW40 and W55 each have a wedge-shaped fan. The colour changes across the fan's width rather than along its length, so it is a delivery stick or pole pivoting, not a stone. W40's fan covers the usual stone crossing area, so it is marked occluded.\n\nOccluded tiles are those where people or wheelchair blobs cover the gate, especially the central crossing area (roughly the middle of the band): W04, W05, W14, W22, W29, W36-W40, W56, W59. In W13, W27, W28, W30 and W57 the blobs cover only an edge or the top of the band, and the band where a crossing stone would show is clear, so they are not marked occluded."
+ },
+ "_overall": {
+  "sample_precision": 0.87,
+  "unsure": 3,
+  "window_recall": 0.96,
+  "window_recall_clear_only": 1.0,
+  "window_precision": 0.82,
+  "counts": {
+   "stone": 60,
+   "not_stone": 9,
+   "unsure": 3,
+   "gt": 28,
+   "gt_hit": 27,
+   "gt_clear": 27,
+   "gt_clear_hit": 27,
+   "win_det": 33,
+   "win_det_ok": 27
+  }
+ }
+}
