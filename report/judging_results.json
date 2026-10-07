@@ -1,0 +1,2490 @@
+[
+ {
+  "video": "proxy_01",
+  "detections": [
+   {
+    "id": "D01",
+    "verdict": "stone",
+    "note": "narrow rainbow streak through S1 gate at left edge; stone visible at gate in frame"
+   },
+   {
+    "id": "D02",
+    "verdict": "stone",
+    "note": "streak crossing S1 gate, stone near gate in frame"
+   },
+   {
+    "id": "D03",
+    "verdict": "stone",
+    "note": "long streak through S1 gate; person blob at top right"
+   },
+   {
+    "id": "D04",
+    "verdict": "not_stone",
+    "note": "wheelchairs and people at S1/S2 gate junction, vertical bars; no stone streak"
+   },
+   {
+    "id": "D05",
+    "verdict": "stone",
+    "note": "streak crossing S1 gate"
+   },
+   {
+    "id": "D06",
+    "verdict": "stone",
+    "note": "streak below S1 gate whose upper end touches the gate's bottom edge; stone in frame there"
+   },
+   {
+    "id": "D07",
+    "verdict": "stone",
+    "note": "long streak crossing S1 gate"
+   },
+   {
+    "id": "D08",
+    "verdict": "stone",
+    "note": "streak crossing S2 gate, plus a second streak touching S1 bottom edge"
+   },
+   {
+    "id": "D09",
+    "verdict": "stone",
+    "note": "streak crossing S2 gate"
+   },
+   {
+    "id": "D10",
+    "verdict": "stone",
+    "note": "streak crossing S2 gate; big person smear on the left"
+   },
+   {
+    "id": "D11",
+    "verdict": "not_stone",
+    "note": "broad widening cone shapes from people walking or wheeling near the camera; no narrow streak"
+   },
+   {
+    "id": "D12",
+    "verdict": "stone",
+    "note": "probable: global exposure flicker outlines, but a solid narrow band crosses S1 gate"
+   },
+   {
+    "id": "D13",
+    "verdict": "stone",
+    "note": "streak at S1 gate left edge, stone in frame"
+   },
+   {
+    "id": "D14",
+    "verdict": "stone",
+    "note": "short streak crossing S2 gate at hog line"
+   },
+   {
+    "id": "D15",
+    "verdict": "stone",
+    "note": "long streak crossing S2 gate"
+   },
+   {
+    "id": "D16",
+    "verdict": "stone",
+    "note": "two streaks, one through S1 gate and one through S2 gate"
+   },
+   {
+    "id": "D17",
+    "verdict": "stone",
+    "note": "streak crossing S1 gate; green ring outlines from lighting change"
+   },
+   {
+    "id": "D18",
+    "verdict": "unsure",
+    "note": "small short blob just above S2 hog line, barely touching gate top; maybe a stone nudged in front of the house"
+   },
+   {
+    "id": "D19",
+    "verdict": "stone",
+    "note": "streak crossing S1 gate; cyan outline noise"
+   },
+   {
+    "id": "D20",
+    "verdict": "stone",
+    "note": "streak crossing S1 gate; people smears above"
+   },
+   {
+    "id": "D21",
+    "verdict": "not_stone",
+    "note": "people or wheelchair smears just above the S1 gate; no streak beyond the gate"
+   },
+   {
+    "id": "D22",
+    "verdict": "stone",
+    "note": "long streak crossing S1 gate"
+   },
+   {
+    "id": "D23",
+    "verdict": "stone",
+    "note": "streak crossing S2 gate; thin stick lines on the left"
+   },
+   {
+    "id": "D24",
+    "verdict": "stone",
+    "note": "streak crossing S2 gate below a person blob"
+   }
+  ],
+  "windows": [
+   {
+    "id": "W00",
+    "stones": [
+     {
+      "gate": "S1",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W01",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W02",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W03",
+    "stones": [
+     {
+      "gate": "S2",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W04",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W05",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W06",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W07",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W08",
+    "stones": [
+     {
+      "gate": "S1",
+      "certainty": "probable"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W09",
+    "stones": [
+     {
+      "gate": "S1",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W10",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W11",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W12",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W13",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W14",
+    "stones": [
+     {
+      "gate": "S2",
+      "certainty": "probable"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W15",
+    "stones": [
+     {
+      "gate": "S2",
+      "certainty": "clear"
+     },
+     {
+      "gate": "S1",
+      "certainty": "probable"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W16",
+    "stones": [
+     {
+      "gate": "S1",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W17",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W18",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W19",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W20",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W21",
+    "stones": [
+     {
+      "gate": "S1",
+      "certainty": "probable"
+     }
+    ],
+    "occluded": true
+   },
+   {
+    "id": "W22",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W23",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W24",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W25",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W26",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W27",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W28",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W29",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W30",
+    "stones": [
+     {
+      "gate": "S1",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W31",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W32",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W33",
+    "stones": [
+     {
+      "gate": "S2",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W34",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W35",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W36",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W37",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W38",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W39",
+    "stones": [
+     {
+      "gate": "S1",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W40",
+    "stones": [
+     {
+      "gate": "S2",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W41",
+    "stones": [
+     {
+      "gate": "S2",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W42",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W43",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W44",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W45",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W46",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W47",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W48",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W49",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W50",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W51",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W52",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W53",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W54",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W55",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W56",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W57",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W58",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W59",
+    "stones": [],
+    "occluded": false
+   }
+  ],
+  "remarks": "Bash was unavailable: the auto-mode classifier returned no verdict on every attempt, so I could not crop or zoom. I judged everything from the full composite images, and the probable or unsure calls have lower confidence than they would after zooming. I did not open key.json, to stay blind to the detector's output. Several stones are split across two windows: the streak is violet (end of window) below the gate in one tile and red (start of window) crossing the gate in the next. This happens at W08/W09, W14/W15, W15/W16, W32/W33, W38/W39 and W40/W41. Because both halves touch the gate band in most of these pairs, the same physical stone may be counted twice. At W32 and W38 the end-of-window blob stayed below the gate, so I did not count it. Broad striped fans and cones near the camera (W04, W27, W34, W35, W42, W46, and D11) look like people or wheelchairs rather than stones, so I marked them occluded and not stones. W21 has a narrow striped band touching S1 next to a person blob; I recorded it as a probable stone but I am not sure. W56 and W57 show objects at the far bottom-right corner, mostly outside the S2 gate and not counted. Minutes 3:20 to 5:00 (W20-W27) and 7:00 to 8:20 (W42-W49) are heavily occluded by people. D12's trail is full of exposure-flicker outlines, but a solid narrow band crosses S1 anyway."
+ },
+ {
+  "video": "proxy_02",
+  "detections": [
+   {
+    "id": "D01",
+    "verdict": "stone",
+    "note": "narrow vertical rainbow streak through S2 gate; extra pole/stick trace at left"
+   },
+   {
+    "id": "D02",
+    "verdict": "stone",
+    "note": "diagonal streak through S1 gate, lower left"
+   },
+   {
+    "id": "D03",
+    "verdict": "stone",
+    "note": "vertical rainbow streak through S1 gate below a person near the house"
+   },
+   {
+    "id": "D04",
+    "verdict": "unsure",
+    "note": "broad person blob (with stick) runs down through the S1 gate; no separate narrow streak, but a stone could be hidden in it"
+   },
+   {
+    "id": "D05",
+    "verdict": "stone",
+    "note": "streak through S2 gate; big person blob at left"
+   },
+   {
+    "id": "D06",
+    "verdict": "unsure",
+    "note": "S1 gate fully covered by a person blob and stick fan lines; no stone streak visible"
+   },
+   {
+    "id": "D07",
+    "verdict": "stone",
+    "note": "streak in S2 from the hog line toward the camera; stone visible in frame"
+   },
+   {
+    "id": "D08",
+    "verdict": "not_stone",
+    "note": "only a wheelchair blob at the left edge and people near the house"
+   },
+   {
+    "id": "D09",
+    "verdict": "stone",
+    "note": "vertical streak through S2 gate; person outline with stick in the middle"
+   },
+   {
+    "id": "D10",
+    "verdict": "stone",
+    "note": "two streaks, S1 diagonal and S2, both cross gates"
+   },
+   {
+    "id": "D11",
+    "verdict": "stone",
+    "note": "diagonal streak through S1 gate"
+   },
+   {
+    "id": "D12",
+    "verdict": "stone",
+    "note": "streaks in both S1 and S2 gates"
+   },
+   {
+    "id": "D13",
+    "verdict": "stone",
+    "note": "narrow vertical streak through S2 below a player with a stick; person blob at bottom left"
+   },
+   {
+    "id": "D14",
+    "verdict": "not_stone",
+    "note": "person blob at the left gate, stick line and people at the top; no streak"
+   },
+   {
+    "id": "D15",
+    "verdict": "stone",
+    "note": "diagonal streak through S2 gate"
+   },
+   {
+    "id": "D16",
+    "verdict": "not_stone",
+    "note": "wheelchair person moving through the hog line near the S1/S2 boundary; broad blob only"
+   },
+   {
+    "id": "D17",
+    "verdict": "stone",
+    "note": "streak at the left of S1 gate; stone visible below the hog line"
+   },
+   {
+    "id": "D18",
+    "verdict": "stone",
+    "note": "diagonal streak through S1 gate"
+   },
+   {
+    "id": "D19",
+    "verdict": "stone",
+    "note": "streak through S1 gate; stone visible below the hog line"
+   },
+   {
+    "id": "D20",
+    "verdict": "stone",
+    "note": "diagonal streak through S1 gate"
+   },
+   {
+    "id": "D21",
+    "verdict": "stone",
+    "note": "streaks in S1 (lower left) and S2"
+   },
+   {
+    "id": "D22",
+    "verdict": "not_stone",
+    "note": "only people blobs near the house; gates empty"
+   },
+   {
+    "id": "D23",
+    "verdict": "stone",
+    "note": "diagonal streak through S1; large person blob at right"
+   },
+   {
+    "id": "D24",
+    "verdict": "stone",
+    "note": "streak through S2 gate; person blob in the middle"
+   }
+  ],
+  "windows": [
+   {
+    "id": "W00",
+    "occluded": false,
+    "stones": [
+     {
+      "gate": "S2",
+      "certainty": "clear"
+     }
+    ]
+   },
+   {
+    "id": "W01",
+    "occluded": true,
+    "stones": []
+   },
+   {
+    "id": "W02",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W03",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W04",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W05",
+    "occluded": false,
+    "stones": [
+     {
+      "gate": "S1",
+      "certainty": "clear"
+     }
+    ]
+   },
+   {
+    "id": "W06",
+    "occluded": false,
+    "stones": [
+     {
+      "gate": "S1",
+      "certainty": "probable"
+     }
+    ]
+   },
+   {
+    "id": "W07",
+    "occluded": false,
+    "stones": [
+     {
+      "gate": "S2",
+      "certainty": "clear"
+     }
+    ]
+   },
+   {
+    "id": "W08",
+    "occluded": false,
+    "stones": [
+     {
+      "gate": "S2",
+      "certainty": "clear"
+     }
+    ]
+   },
+   {
+    "id": "W09",
+    "occluded": true,
+    "stones": []
+   },
+   {
+    "id": "W10",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W11",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W12",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W13",
+    "occluded": false,
+    "stones": [
+     {
+      "gate": "S1",
+      "certainty": "clear"
+     }
+    ]
+   },
+   {
+    "id": "W14",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W15",
+    "occluded": false,
+    "stones": [
+     {
+      "gate": "S2",
+      "certainty": "clear"
+     }
+    ]
+   },
+   {
+    "id": "W16",
+    "occluded": true,
+    "stones": []
+   },
+   {
+    "id": "W17",
+    "occluded": true,
+    "stones": []
+   },
+   {
+    "id": "W18",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W19",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W20",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W21",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W22",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W23",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W24",
+    "occluded": false,
+    "stones": [
+     {
+      "gate": "S2",
+      "certainty": "probable"
+     }
+    ]
+   },
+   {
+    "id": "W25",
+    "occluded": false,
+    "stones": [
+     {
+      "gate": "S2",
+      "certainty": "clear"
+     }
+    ]
+   },
+   {
+    "id": "W26",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W27",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W28",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W29",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W30",
+    "occluded": false,
+    "stones": [
+     {
+      "gate": "S1",
+      "certainty": "clear"
+     }
+    ]
+   },
+   {
+    "id": "W31",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W32",
+    "occluded": false,
+    "stones": [
+     {
+      "gate": "S2",
+      "certainty": "probable"
+     }
+    ]
+   },
+   {
+    "id": "W33",
+    "occluded": false,
+    "stones": [
+     {
+      "gate": "S2",
+      "certainty": "clear"
+     }
+    ]
+   },
+   {
+    "id": "W34",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W35",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W36",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W37",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W38",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W39",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W40",
+    "occluded": false,
+    "stones": [
+     {
+      "gate": "S1",
+      "certainty": "probable"
+     }
+    ]
+   },
+   {
+    "id": "W41",
+    "occluded": false,
+    "stones": [
+     {
+      "gate": "S1",
+      "certainty": "clear"
+     },
+     {
+      "gate": "S2",
+      "certainty": "clear"
+     }
+    ]
+   },
+   {
+    "id": "W42",
+    "occluded": false,
+    "stones": [
+     {
+      "gate": "S2",
+      "certainty": "clear"
+     }
+    ]
+   },
+   {
+    "id": "W43",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W44",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W45",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W46",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W47",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W48",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W49",
+    "occluded": false,
+    "stones": [
+     {
+      "gate": "S1",
+      "certainty": "clear"
+     }
+    ]
+   },
+   {
+    "id": "W50",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W51",
+    "occluded": true,
+    "stones": []
+   },
+   {
+    "id": "W52",
+    "occluded": true,
+    "stones": []
+   },
+   {
+    "id": "W53",
+    "occluded": true,
+    "stones": []
+   },
+   {
+    "id": "W54",
+    "occluded": true,
+    "stones": []
+   },
+   {
+    "id": "W55",
+    "occluded": true,
+    "stones": []
+   },
+   {
+    "id": "W56",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W57",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W58",
+    "occluded": false,
+    "stones": []
+   },
+   {
+    "id": "W59",
+    "occluded": false,
+    "stones": []
+   }
+  ],
+  "remarks": "I judged from the composite images at the size they display. Bash kept failing the auto-mode check, so I couldn't make zoomed crops. I did not open key.json, to stay blind to what the detector said.\n\nSome stones show up in two adjacent windows. These pairs are probably the same stone, cut by the tile boundary: W05->W06 (S1), W07->W08 (S2), W24->W25 (S2), W32->W33 (S2), W40->W41 (S1) and W41->W42 (S2). In each pair, the \"probable\" entry is the tile where the streak only grazes the bottom edge of the band. I count about 11 distinct gate crossings in the 10 minutes.\n\nW48 has a short magenta streak in the bottom-left corner that stops just below the S1 band. It is probably the stone that crosses in W49, so I did not list it.\n\nDirection of travel varies. Some streaks go up toward house A (W00, W08, W25, W30, W33, W41, W42, W49) and others come toward the camera (W05/W06, D07).\n\nI marked a tile occluded only when a broad person blob covers the part of a gate band where stones usually cross (S1 left/centre, S2 centre/right). Several other tiles have people crossing the hog line near the S1/S2 boundary without covering those paths (W27, W28, W44, W45, W56, W57); those are not marked occluded.\n\nD04 and D06 are unsure because the S1 gate is fully covered by a person with a stick, so I can't rule out a hidden stone."
+ },
+ {
+  "video": "proxy_03",
+  "detections": [
+   {
+    "id": "D01",
+    "verdict": "stone",
+    "note": "narrow rainbow streak from house through hog line toward camera"
+   },
+   {
+    "id": "D02",
+    "verdict": "stone",
+    "note": "clean streak from bottom up through gate toward house"
+   },
+   {
+    "id": "D03",
+    "verdict": "stone",
+    "note": "streak from hog line down toward camera, stone at hog line in frame"
+   },
+   {
+    "id": "D04",
+    "verdict": "stone",
+    "note": "diagonal streak crossing gate toward camera"
+   },
+   {
+    "id": "D05",
+    "verdict": "stone",
+    "note": "streak crossing gate toward camera, people at top"
+   },
+   {
+    "id": "D06",
+    "verdict": "not_stone",
+    "note": "people blobs at top and person at bottom right; no streak in gate, stone still held near wheelchair"
+   },
+   {
+    "id": "D07",
+    "verdict": "stone",
+    "note": "streak from hog line down toward camera"
+   },
+   {
+    "id": "D08",
+    "verdict": "stone",
+    "note": "short streak in gate moving toward house, stone visible in band"
+   },
+   {
+    "id": "D09",
+    "verdict": "stone",
+    "note": "streak from bottom up to hog line, stone in band"
+   },
+   {
+    "id": "D10",
+    "verdict": "stone",
+    "note": "streak from hog line down toward camera"
+   },
+   {
+    "id": "D11",
+    "verdict": "stone",
+    "note": "streak crossing gate toward camera"
+   },
+   {
+    "id": "D12",
+    "verdict": "stone",
+    "note": "streak from hog line down toward camera"
+   },
+   {
+    "id": "D13",
+    "verdict": "stone",
+    "note": "long streak from bottom up past hog line toward house"
+   },
+   {
+    "id": "D14",
+    "verdict": "stone",
+    "note": "short streak crossing hog line toward house; person blob far left"
+   },
+   {
+    "id": "D15",
+    "verdict": "stone",
+    "note": "streak from bottom up to hog line"
+   },
+   {
+    "id": "D16",
+    "verdict": "stone",
+    "note": "streak crossing gate toward camera"
+   },
+   {
+    "id": "D17",
+    "verdict": "stone",
+    "note": "streak crossing gate toward camera"
+   },
+   {
+    "id": "D18",
+    "verdict": "stone",
+    "note": "streak from bottom up through gate, stone in band"
+   },
+   {
+    "id": "D19",
+    "verdict": "stone",
+    "note": "streak from hog line down toward camera"
+   },
+   {
+    "id": "D20",
+    "verdict": "stone",
+    "note": "long streak from bottom up through gate toward house"
+   },
+   {
+    "id": "D21",
+    "verdict": "not_stone",
+    "note": "person with walker/wheelchair crossing hog line; large blobs only"
+   },
+   {
+    "id": "D22",
+    "verdict": "stone",
+    "note": "streak from bottom up through gate toward house"
+   },
+   {
+    "id": "D23",
+    "verdict": "stone",
+    "note": "narrow streak crossing gate toward camera; stick line and people nearby"
+   },
+   {
+    "id": "D24",
+    "verdict": "stone",
+    "note": "streak from bottom up to hog line, stone in band"
+   }
+  ],
+  "windows": [
+   {
+    "id": "W00",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W01",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W02",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W03",
+    "stones": [
+     {
+      "gate": "S1",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W04",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W05",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W06",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W07",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W08",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W09",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W10",
+    "stones": [
+     {
+      "gate": "S1",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W11",
+    "stones": [
+     {
+      "gate": "S1",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W12",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W13",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W14",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W15",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W16",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W17",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W18",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W19",
+    "stones": [
+     {
+      "gate": "S1",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W20",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W21",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W22",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W23",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W24",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W25",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W26",
+    "stones": [
+     {
+      "gate": "S1",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W27",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W28",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W29",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W30",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W31",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W32",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W33",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W34",
+    "stones": [
+     {
+      "gate": "S1",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W35",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W36",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W37",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W38",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W39",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W40",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W41",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W42",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W43",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W44",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W45",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W46",
+    "stones": [
+     {
+      "gate": "S1",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W47",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W48",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W49",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W50",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W51",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W52",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W53",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W54",
+    "stones": [
+     {
+      "gate": "S1",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W55",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W56",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W57",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W58",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W59",
+    "stones": [],
+    "occluded": true
+   }
+  ],
+  "remarks": "Tiles were judged from 2x upscaled crops. Detections: 22 of 24 are clear stone streaks through the S1 gate; D06 and D21 show only people. Stones in this video cross the gate in both directions. The detection tiles include deliveries from the house-A end toward the camera and stones arriving from the far end. All 7 stones in the 10-minute windows travel toward house A.\n\nWindows: W10 and W11 are the same stone. It crosses the hog line right at the window boundary: in W10 its streak reaches the hog line from below, and in W11 it continues from the hog line to the house. Both tiles are listed because each streak touches the band. W19's stone continues into W20 as a red blob below the house that does not reach the band, so W20 is empty.\n\nW40 and W55 each have a wedge-shaped fan. The colour changes across the fan's width rather than along its length, so it is a delivery stick or pole pivoting, not a stone. W40's fan covers the usual stone crossing area, so it is marked occluded.\n\nOccluded tiles are those where people or wheelchair blobs cover the gate, especially the central crossing area (roughly the middle of the band): W04, W05, W14, W22, W29, W36-W40, W56, W59. In W13, W27, W28, W30 and W57 the blobs cover only an edge or the top of the band, and the band where a crossing stone would show is clear, so they are not marked occluded."
+ },
+ {
+  "video": "proxy_04",
+  "detections": [
+   {
+    "id": "D01",
+    "verdict": "stone",
+    "note": "narrow rainbow streak at far right edge of S8 band; stone visible at right edge just below hog line in frame (may be at the sheet edge)"
+   },
+   {
+    "id": "D02",
+    "verdict": "not_stone",
+    "note": "only a person moving in S8 house; gate bands empty"
+   },
+   {
+    "id": "D03",
+    "verdict": "stone",
+    "note": "streak through S8 gate toward camera; stone at hog line in frame; person blob bottom-left"
+   },
+   {
+    "id": "D04",
+    "verdict": "stone",
+    "note": "streak through S7 gate arriving toward house A (red bottom to magenta top)"
+   },
+   {
+    "id": "D05",
+    "verdict": "stone",
+    "note": "vertical streak through S8 gate toward camera; stone at hog line"
+   },
+   {
+    "id": "D06",
+    "verdict": "not_stone",
+    "note": "two wheelchairs sitting at S8 gate (outline motion only) and people; no streak"
+   },
+   {
+    "id": "D07",
+    "verdict": "stone",
+    "note": "streak through S7 gate toward camera; stone at hog line"
+   },
+   {
+    "id": "D08",
+    "verdict": "stone",
+    "note": "streak through S7 gate toward camera; stone at S7 hog line"
+   },
+   {
+    "id": "D09",
+    "verdict": "stone",
+    "note": "streak through S7 gate arriving toward A; large person blob at S8"
+   },
+   {
+    "id": "D10",
+    "verdict": "stone",
+    "note": "streak through S7 gate toward camera"
+   },
+   {
+    "id": "D11",
+    "verdict": "not_stone",
+    "note": "motion only in the houses (people); gate bands black"
+   },
+   {
+    "id": "D12",
+    "verdict": "stone",
+    "note": "streak through S7 gate arriving toward A; person blob at right edge"
+   },
+   {
+    "id": "D13",
+    "verdict": "stone",
+    "note": "streak through S7 gate toward camera"
+   },
+   {
+    "id": "D14",
+    "verdict": "stone",
+    "note": "streak at S7 gate arriving toward A; second short streak below S8 gate"
+   },
+   {
+    "id": "D15",
+    "verdict": "stone",
+    "note": "long streak through S7 gate arriving toward A"
+   },
+   {
+    "id": "D16",
+    "verdict": "stone",
+    "note": "streak through S8 gate toward camera; separate pole bar at far left"
+   },
+   {
+    "id": "D17",
+    "verdict": "stone",
+    "note": "two streaks, S7 and S8, both arriving toward A"
+   },
+   {
+    "id": "D18",
+    "verdict": "stone",
+    "note": "streak through S8 gate arriving toward A"
+   },
+   {
+    "id": "D19",
+    "verdict": "stone",
+    "note": "streak through S8 gate toward camera; person blob near divider"
+   },
+   {
+    "id": "D20",
+    "verdict": "not_stone",
+    "note": "wheelchair person and pole at hog line center; no narrow streak"
+   },
+   {
+    "id": "D21",
+    "verdict": "stone",
+    "note": "streak through S7 gate arriving toward A"
+   },
+   {
+    "id": "D22",
+    "verdict": "stone",
+    "note": "streak through S8 gate arriving toward A; people in house"
+   },
+   {
+    "id": "D23",
+    "verdict": "stone",
+    "note": "streak through S7 gate toward camera"
+   },
+   {
+    "id": "D24",
+    "verdict": "stone",
+    "note": "streak through S7 gate toward camera"
+   }
+  ],
+  "windows": [
+   {
+    "id": "W00",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W01",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W02",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W03",
+    "stones": [
+     {
+      "gate": "S7",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W04",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W05",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W06",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W07",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W08",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W09",
+    "stones": [
+     {
+      "gate": "S7",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W10",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W11",
+    "stones": [
+     {
+      "gate": "S8",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W12",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W13",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W14",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W15",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W16",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W17",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W18",
+    "stones": [
+     {
+      "gate": "S7",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W19",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W20",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W21",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W22",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W23",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W24",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W25",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W26",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W27",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W28",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W29",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W30",
+    "stones": [
+     {
+      "gate": "S7",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W31",
+    "stones": [
+     {
+      "gate": "S8",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W32",
+    "stones": [
+     {
+      "gate": "S8",
+      "certainty": "probable"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W33",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W34",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W35",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W36",
+    "stones": [
+     {
+      "gate": "S7",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W37",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W38",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W39",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W40",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W41",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W42",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W43",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W44",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W45",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W46",
+    "stones": [
+     {
+      "gate": "S7",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W47",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W48",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W49",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W50",
+    "stones": [
+     {
+      "gate": "S8",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W51",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W52",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W53",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W54",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W55",
+    "stones": [
+     {
+      "gate": "S7",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W56",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W57",
+    "stones": [
+     {
+      "gate": "S8",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": true
+   },
+   {
+    "id": "W58",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W59",
+    "stones": [],
+    "occluded": false
+   }
+  ],
+  "remarks": "I judged every tile from 2x to 4x crops that I made myself, saved in scratchpad/judge_p04_5180_22779. Other judging agents were writing files with the same names into the shared scratchpad/z folder at the same time. Two of the zooms I first read from there were for a different video. I discarded them and checked against the source jpgs, including an ASCII hue dump of each window below the gate.\n\nDetections: 20 stone, 4 not_stone (D02, D06, D11, D20). D01's stone is at the far right edge of the S8 band, possibly on the adjacent sheet. D17 has two stones, one at S7 and one at S8.\n\nWindows: 13 entries from 12 distinct stones. W31 and W32 are the same stone: it arrives toward house A, reaches the lower S8 band at the end of W31 and crosses the hog line at the start of W32. I listed both because both touch the band. Stones leaving the crop in the next window without touching a band were not counted (W10 after W09, W37 after W36, W47 after W46).\n\nNot counted: small single-colour blobs at the S7/S8 delivery spot on the hog line in W02, W08, W16, W28, W29 and W49. They are stones being set or stick tips, not streaks. W59 has a wedge pivoting from the house with its colour changing across its width, which looks like a pole or rope sweeping, not a stone. W13 has a similar fan, and W44 is a red column left by a person who was standing at the same spot at the end of W43.\n\nOccluded=true where a person or wheelchair sits in or smears across a gate band: W00, W10, W12-W17, W22, W23, W34, W35, W43-W45, W57 (S7 side) and W58. Several of these (W13, W14, W34, W43) show people moving along the sheet through the gate, and a stone could be hidden there."
+ },
+ {
+  "video": "proxy_05",
+  "detections": [
+   {
+    "id": "D01",
+    "verdict": "not_stone",
+    "note": "wheelchairs/people blobs at S7 hog line; no stone streak"
+   },
+   {
+    "id": "D02",
+    "verdict": "stone",
+    "note": "S8 streak from house side crossing hog line toward camera; stone visible at gate"
+   },
+   {
+    "id": "D03",
+    "verdict": "stone",
+    "note": "S7 short rainbow streak inside gate band; stone visible in frame"
+   },
+   {
+    "id": "D04",
+    "verdict": "stone",
+    "note": "S7 streak crossing hog line; also short streak at far-right edge of S8"
+   },
+   {
+    "id": "D05",
+    "verdict": "stone",
+    "note": "S8 far-right streak entering gate band, moving toward house A"
+   },
+   {
+    "id": "D06",
+    "verdict": "stone",
+    "note": "S7 streak in gate band; vertical stick bars bottom-right ignored"
+   },
+   {
+    "id": "D07",
+    "verdict": "stone",
+    "note": "S8 streak crossing hog line toward camera"
+   },
+   {
+    "id": "D08",
+    "verdict": "stone",
+    "note": "S7 streak in gate band; stone visible below hog line"
+   },
+   {
+    "id": "D09",
+    "verdict": "stone",
+    "note": "S7 streak in gate band, stone at hog line in frame"
+   },
+   {
+    "id": "D10",
+    "verdict": "stone",
+    "note": "S8 far-right-edge streak through gate band; blurred stone at bottom gate edge"
+   },
+   {
+    "id": "D11",
+    "verdict": "stone",
+    "note": "S8 far-right streak in gate band moving toward house A"
+   },
+   {
+    "id": "D12",
+    "verdict": "stone",
+    "note": "S8 vertical streak in gate band, stone at hog line"
+   },
+   {
+    "id": "D13",
+    "verdict": "stone",
+    "note": "S8 streak crossing hog line"
+   },
+   {
+    "id": "D14",
+    "verdict": "stone",
+    "note": "S8 vertical streak in gate band"
+   },
+   {
+    "id": "D15",
+    "verdict": "stone",
+    "note": "S7 streak in gate band; wide band on S8 is a pole/stick"
+   },
+   {
+    "id": "D16",
+    "verdict": "not_stone",
+    "note": "person walking in front of camera at S8; no streak"
+   },
+   {
+    "id": "D17",
+    "verdict": "not_stone",
+    "note": "empty ice, person at right edge only"
+   },
+   {
+    "id": "D18",
+    "verdict": "stone",
+    "note": "S8 far-right streak touching gate band; wheelchair blob on S7"
+   },
+   {
+    "id": "D19",
+    "verdict": "stone",
+    "note": "S8 right streak in gate band, stone at bottom gate edge"
+   },
+   {
+    "id": "D20",
+    "verdict": "stone",
+    "note": "S8 diagonal streak in gate band"
+   },
+   {
+    "id": "D21",
+    "verdict": "stone",
+    "note": "S7 vertical streak in gate band"
+   },
+   {
+    "id": "D22",
+    "verdict": "stone",
+    "note": "S7 long streak crossing hog line toward camera; person blob on S8"
+   },
+   {
+    "id": "D23",
+    "verdict": "stone",
+    "note": "S8 streak crossing gate band"
+   },
+   {
+    "id": "D24",
+    "verdict": "stone",
+    "note": "S8 far-right streak in gate band"
+   }
+  ],
+  "windows": [
+   {
+    "id": "W00",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W01",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W02",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W03",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W04",
+    "stones": [
+     {
+      "gate": "S8",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W05",
+    "stones": [
+     {
+      "gate": "S7",
+      "certainty": "clear"
+     },
+     {
+      "gate": "S8",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W06",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W07",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W08",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W09",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W10",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W11",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W12",
+    "stones": [
+     {
+      "gate": "S8",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W13",
+    "stones": [
+     {
+      "gate": "S8",
+      "certainty": "probable"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W14",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W15",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W16",
+    "stones": [
+     {
+      "gate": "S7",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": true
+   },
+   {
+    "id": "W17",
+    "stones": [
+     {
+      "gate": "S7",
+      "certainty": "probable"
+     }
+    ],
+    "occluded": true
+   },
+   {
+    "id": "W18",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W19",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W20",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W21",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W22",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W23",
+    "stones": [
+     {
+      "gate": "S8",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W24",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W25",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W26",
+    "stones": [
+     {
+      "gate": "S7",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W27",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W28",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W29",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W30",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W31",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W32",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W33",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W34",
+    "stones": [
+     {
+      "gate": "S7",
+      "certainty": "clear"
+     },
+     {
+      "gate": "S8",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W35",
+    "stones": [
+     {
+      "gate": "S8",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W36",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W37",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W38",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W39",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W40",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W41",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W42",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W43",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W44",
+    "stones": [
+     {
+      "gate": "S7",
+      "certainty": "clear"
+     },
+     {
+      "gate": "S8",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W45",
+    "stones": [
+     {
+      "gate": "S7",
+      "certainty": "clear"
+     },
+     {
+      "gate": "S8",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W46",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W47",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W48",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W49",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W50",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W51",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W52",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W53",
+    "stones": [
+     {
+      "gate": "S8",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W54",
+    "stones": [
+     {
+      "gate": "S7",
+      "certainty": "clear"
+     },
+     {
+      "gate": "S8",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W55",
+    "stones": [
+     {
+      "gate": "S7",
+      "certainty": "clear"
+     }
+    ],
+    "occluded": false
+   },
+   {
+    "id": "W56",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W57",
+    "stones": [],
+    "occluded": true
+   },
+   {
+    "id": "W58",
+    "stones": [],
+    "occluded": false
+   },
+   {
+    "id": "W59",
+    "stones": [],
+    "occluded": true
+   }
+  ],
+  "remarks": "I judged everything from the images alone and did not open key.json. In the 10-minute window all the gate streaks run from the camera side toward house A: red at the bottom, violet at the top. Several stones straddle a 10 s boundary, so the same stone appears in two consecutive tiles. In the first tile the streak reaches the hog line; in the next it crosses it, or a short stub enters the band. The same-stone pairs are W04/W05 S8, W12/W13 S8, W16/W17 S7, W34/W35 S8, W44/W45 S7 and S8, W53/W54 S8, and W54/W55 S7. Counted once each, that is about 12 distinct stones touching gates: S7 in W05, W16, W26, W34, W44, W54; S8 in W04, W12, W23, W34, W44, W53. Some motion was not counted. Short streaks just above the gate's top edge that do not touch it: the W06 S7 red blob and the W35 S7 red blob. Stones entering the crop below the gate: W33 bottom-left, W18, W20 and W24 bottom-right. The green fan of lines below S8 in W54 and the red '7' marks in W36 are sticks. The W15, W16 and W17 S8 smears are a wheelchair moving through the gate. Occluded=true means people or wheelchair blobs cover a large part of a gate band; W48 and W58 have person blobs only at the edge of S7, so they are not flagged. Detection tiles: 21 of 24 show a clear stone streak in a gate band. D01, D16 and D17 show only people. Several S8 stones (D05, D10, D11, D18, D19, D24) run at the far right edge of the S8 gate polygon; they may sit near the sheet's outer edge, but they are inside the drawn band."
+ }
+]

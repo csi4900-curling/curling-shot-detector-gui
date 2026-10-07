@@ -1,0 +1,30 @@
+# Settings come from the environment or a .env file next to this one (see .env.example).
+#
+#   docker compose up web                         the app at http://localhost:${CSD_PORT:-8000}/ :
+#                                                 drop a video, calibrate it, run it, watch the shots
+#   docker compose run --rm csd                   full pipeline from the command line
+#   docker compose run --rm csd detect proxy_03   one step: fetch | proxies | detect [VIDEO..] | pages
+#   docker compose run --rm csd bash              shell with the same environment
+x-csd: &csd
+  build: .
+  image: curling-shot-detector
+  user: "${CSD_UID:-1000}:${CSD_GID:-1000}"
+  volumes:
+    - .:/app
+
+services:
+  csd:
+    <<: *csd
+    environment:
+      CSD_DRIVE_URL: ${CSD_DRIVE_URL:-https://drive.google.com/drive/folders/1irXewr7pjKqxPxTnEUixtgNO7SzVvlc1?usp=sharing}
+      CSD_JOBS: ${CSD_JOBS:-1}
+    command: ["all"]
+
+  web:
+    <<: *csd
+    environment:
+      CSD_BIND: "0.0.0.0"     # inside the container; the port is published on CSD_HOST below
+      CSD_ALLOWED_HOSTS: ${CSD_ALLOWED_HOSTS:-}
+    command: ["serve"]
+    ports:
+      - "${CSD_HOST:-127.0.0.1}:${CSD_PORT:-8000}:8000"

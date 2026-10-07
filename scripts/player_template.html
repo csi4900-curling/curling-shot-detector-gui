@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shot Player</title>
+<style>
+:root {
+  --bg: #f6f6f4; --panel: #ffffff; --ink: #1d1f22; --muted: #62666d; --line: #dcdcd8;
+  --accent: #2458c6; --sel: #e6eefc; --out: #2458c6; --in: #c26a12; --warn-bg: #fff4d6; --warn: #7a5300;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15171a; --panel: #1f2226; --ink: #e8e9eb; --muted: #9aa0a8; --line: #33373d;
+    --accent: #7aa7ff; --sel: #23324d; --out: #7aa7ff; --in: #f0a24b; --warn-bg: #3a3017; --warn: #f3d27a;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #15171a; --panel: #1f2226; --ink: #e8e9eb; --muted: #9aa0a8; --line: #33373d;
+  --accent: #7aa7ff; --sel: #23324d; --out: #7aa7ff; --in: #f0a24b; --warn-bg: #3a3017; --warn: #f3d27a;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.wrap { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; padding: 14px 16px; max-width: 1600px; margin: 0 auto; }
+@media (max-width: 900px) { .wrap { grid-template-columns: 1fr; } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+h1 { font-size: 17px; margin: 0 12px 0 0; display: inline-block; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; }
+.bar label { color: var(--muted); font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+select, input[type=number], button { font: inherit; color: var(--ink); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+input[type=number] { width: 60px; }
+button { cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+video { width: 100%; background: #000; border-radius: 6px; display: block; aspect-ratio: 16 / 9; }
+.now { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; margin: 8px 0; min-height: 22px; }
+.now .big { font-size: 16px; font-weight: 600; }
+.now .tag { color: var(--muted); font-size: 13px; }
+.timeline { position: relative; height: 26px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px;
+  cursor: pointer; margin-top: 6px; }
+.timeline .tick { position: absolute; top: 3px; bottom: 3px; width: 2px; border-radius: 1px; }
+.timeline .tick.out { background: var(--out); }
+.timeline .tick.in { background: var(--in); }
+.timeline .tick.cur { top: 0; bottom: 0; width: 4px; outline: 2px solid var(--ink); }
+.timeline .head { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink); pointer-events: none; }
+.legend { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin: 0 4px 0 8px; }
+.ctrl { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+.ctrl .hint { font-size: 12px; color: var(--muted); }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; font-size: 11px; }
+.warn { background: var(--warn-bg); color: var(--warn); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; display: none; font-size: 13px; }
+.warn.on { display: block; }
+.list { max-height: calc(100vh - 120px); overflow: auto; margin: 0 -12px; }
+@media (max-width: 900px) { .list { max-height: 50vh; } }
+.row { display: grid; grid-template-columns: 44px 70px 44px 1fr; gap: 6px; padding: 5px 12px; cursor: pointer;
+  border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; align-items: center; }
+.row:hover { background: var(--sel); }
+.row.sel { background: var(--sel); font-weight: 600; }
+.row .d { font-size: 12px; color: var(--muted); }
+.row .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.dot.out { background: var(--out); } .dot.in { background: var(--in); }
+.listhead { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+.listhead .tag { font-size: 12px; color: var(--muted); }
+.applinks { margin-left: auto; font-size: 13px; color: var(--muted); }
+.applinks a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="panel">
+    <div class="bar">
+      <h1>Shot player</h1>
+      <label>Video <select id="selVideo"></select></label>
+      <label>Source <select id="selSrc">
+        <option value="data/proxies/{v}.mp4">Proxy (data/proxies)</option>
+        <option value="orig">Original (data/videos)</option>
+        <option value="file">Choose file…</option>
+      </select></label>
+      <input id="file" type="file" accept="video/*" hidden>
+      <label>Lead-in (s) <input id="leadIn" type="number" min="0" max="30" step="1" value="5"></label>
+      <label>Min confidence <input id="minConf" type="number" min="0" max="1" step="0.05" value="0"></label>
+      <span class="applinks" id="appLinks" hidden><a href="app/index.html" title="Upload and calibrate another video">＋ Add a video</a>
+        · <a id="calLink" href="app/index.html" title="Change this video's hog-line gates and run it again">Calibrate</a></span>
+    </div>
+    <div class="warn" id="warn"></div>
+    <video id="vid" controls preload="metadata" playsinline></video>
+    <div class="now" id="now"></div>
+    <div class="timeline" id="timeline" title="Click to seek"></div>
+    <div class="legend"><i style="background:var(--out)"></i>delivered from end A (hog-line crossing in the left view)
+      <i style="background:var(--in)"></i>arriving from end B (delivery time estimated)</div>
+    <div class="ctrl">
+      <button id="btnPrev">◀ Prev shot</button>
+      <button id="btnReplay">↺ Replay</button>
+      <button id="btnNext" class="primary">Next shot ▶</button>
+      <span class="hint"><kbd>←</kbd>/<kbd>→</kbd> previous/next shot, <kbd>Space</kbd> play/pause, <kbd>r</kbd> replay.
+        Each jump starts the lead-in seconds before the shot time.</span>
+    </div>
+  </section>
+  <aside class="panel">
+    <div class="listhead"><b id="listTitle">Shots</b><span class="tag" id="listCount"></span></div>
+    <div class="list" id="list"></div>
+  </aside>
+</div>
+<script>
+const DATA = /*__DATA__*/null;
+const $ = (id) => document.getElementById(id);
+const vid = $("vid");
+let video = null, shots = [], cur = -1, fileURL = null;
+
+function fmt(t) {
+  const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = (t % 60).toFixed(1).padStart(4, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+function lead() { const x = parseFloat($("leadIn").value); return isFinite(x) && x >= 0 ? x : 5; }
+function pref(k, v) { try { if (v === undefined) return localStorage.getItem("csd-player-" + k); localStorage.setItem("csd-player-" + k, v); } catch (e) { return null; } }
+
+$("selVideo").innerHTML = Object.keys(DATA.videos).map(v => `<option>${v}</option>`).join("");
+
+function loadSource() {
+  const sel = $("selSrc").value;
+  $("warn").classList.remove("on");
+  if (sel === "file") { $("file").click(); return; }
+  vid.src = sel === "orig" ? ((DATA.sources || {})[video] || `data/videos/${video}.mp4`) : sel.replace("{v}", video);
+}
+$("file").addEventListener("change", () => {
+  const f = $("file").files[0]; if (!f) return;
+  if (fileURL) URL.revokeObjectURL(fileURL);
+  fileURL = URL.createObjectURL(f); vid.src = fileURL; $("warn").classList.remove("on");
+});
+vid.addEventListener("error", async () => {
+  if ($("selSrc").value === "file") return;
+  const w = $("warn"), src = vid.getAttribute("src") || "";
+  const esc = (x) => x.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  let found = null;   // is the file there? (only answerable over http)
+  if (location.protocol.startsWith("http")) {
+    try { found = (await fetch(src, { method: "HEAD", cache: "no-store" })).ok; } catch (e) { found = null; }
+  }
+  if (found !== false && !vid.canPlayType('video/mp4; codecs="avc1.64001E"')) {
+    w.innerHTML = `This browser cannot play H.264 (MP4) video, so <code>${esc(src)}</code> does not play here.
+      Open this page in Chrome, Edge, Safari or Firefox. The shot list and timeline still work.`;
+  } else if (found === false) {
+    w.innerHTML = `<code>${esc(src)}</code> is not there. Videos are not in the repository: download them and make the proxies
+      (<code>docker compose run --rm csd</code>), switch Source, or use “Choose file…”.`;
+  } else if (found === true) {
+    w.innerHTML = `This browser cannot decode <code>${esc(src)}</code> (an unusual format or codec). Switch Source to the proxy,
+      which is always H.264 MP4.`;
+  } else {
+    w.innerHTML = `Could not play <code>${esc(src)}</code>. Open this page through the app (<code>docker compose up web</code>)
+      or <code>python scripts/serve.py</code>: browsers need a web server to seek in local videos.`;
+  }
+  w.classList.add("on");
+});
+
+function selectVideo(v, keepTime) {
+  video = v; $("selVideo").value = v; pref("video", v);
+  $("calLink").href = "app/calibrate.html?v=" + encodeURIComponent(v);
+  const mc = parseFloat($("minConf").value) || 0;
+  shots = DATA.videos[v].filter(s => s.confidence >= mc);
+  cur = -1;
+  renderList(); renderTimeline(); loadSource(); showNow();
+}
+
+function renderList() {
+  $("listTitle").textContent = `Shots · ${video}`;
+  $("listCount").textContent = `${shots.length} detections`;
+  $("list").innerHTML = shots.map((s, i) =>
+    `<div class="row" id="r${i}" data-i="${i}"><span>#${s.shot_idx}</span><span>${fmt(s.time_s)}</span>
+     <span>${s.confidence.toFixed(2)}</span><span class="d"><span class="dot ${s.direction}"></span>${s.sheet} · ${s.direction === "out" ? "from A" : "from B (est.)"}</span></div>`).join("");
+}
+function renderTimeline() {
+  const dur = DATA.durations[video];
+  $("timeline").innerHTML = shots.map((s, i) =>
+    `<div class="tick ${s.direction}" id="k${i}" style="left:${(s.time_s / dur * 100).toFixed(3)}%"></div>`).join("") + '<div class="head" id="head"></div>';
+}
+function showNow() {
+  const s = shots[cur];
+  $("now").innerHTML = s
+    ? `<span class="big">Shot #${s.shot_idx} of ${DATA.videos[video].length}</span><span>t = ${fmt(s.time_s)} (${s.time_s.toFixed(1)} s)</span>
+       <span>confidence ${s.confidence.toFixed(2)}</span><span class="tag">sheet ${s.sheet} · ${s.direction === "out" ? "delivered from end A (hog-line crossing)" : "arriving from end B (estimated delivery time)"}</span>`
+    : `<span class="tag">Pick a shot from the list or press → to jump to the first one.</span>`;
+  document.querySelectorAll(".row.sel, .tick.cur").forEach(e => e.classList.remove("sel", "cur"));
+  if (s) { $("r" + cur).classList.add("sel"); $("k" + cur).classList.add("cur"); $("r" + cur).scrollIntoView({ block: "nearest" }); }
+}
+function go(i) {
+  if (!shots.length) return;
+  cur = Math.max(0, Math.min(i, shots.length - 1));
+  const t = Math.max(0, shots[cur].time_s - lead());
+  const play = () => { vid.currentTime = t; vid.play().catch(() => {}); };
+  if (vid.readyState >= 1) play(); else vid.addEventListener("loadedmetadata", play, { once: true });
+  showNow();
+}
+function nearest(t) {
+  let best = 0; shots.forEach((s, i) => { if (Math.abs(s.time_s - t) < Math.abs(shots[best].time_s - t)) best = i; });
+  return best;
+}
+// "next" from the playhead when nothing is selected yet
+function nextIdx(dir) {
+  if (cur >= 0) return cur + dir;
+  const t = vid.currentTime || 0;
+  if (dir > 0) { const i = shots.findIndex(s => s.time_s > t + 0.5); return i < 0 ? shots.length - 1 : i; }
+  let i = -1; shots.forEach((s, j) => { if (s.time_s < t) i = j; }); return Math.max(0, i);
+}
+$("btnPrev").onclick = () => go(nextIdx(-1));
+$("btnNext").onclick = () => go(nextIdx(1));
+$("btnReplay").onclick = () => go(cur < 0 ? 0 : cur);
+$("list").addEventListener("click", (e) => { const r = e.target.closest(".row"); if (r) go(+r.dataset.i); });
+$("timeline").addEventListener("click", (e) => {
+  const rect = $("timeline").getBoundingClientRect();
+  const t = (e.clientX - rect.left) / rect.width * DATA.durations[video];
+  if (shots.length) go(nearest(t));
+});
+vid.addEventListener("timeupdate", () => {
+  const h = $("head"); if (h) h.style.left = (vid.currentTime / DATA.durations[video] * 100).toFixed(3) + "%";
+});
+$("selVideo").addEventListener("change", () => selectVideo($("selVideo").value));
+$("selSrc").addEventListener("change", () => { pref("src", $("selSrc").value === "file" ? "" : $("selSrc").value); loadSource(); });
+$("minConf").addEventListener("change", () => selectVideo(video));
+$("leadIn").addEventListener("change", () => pref("lead", $("leadIn").value));
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input, select")) return;
+  if (e.key === "ArrowRight") { go(nextIdx(1)); e.preventDefault(); }
+  else if (e.key === "ArrowLeft") { go(nextIdx(-1)); e.preventDefault(); }
+  else if (e.key === " ") { vid.paused ? vid.play().catch(() => {}) : vid.pause(); e.preventDefault(); }
+  else if (e.key === "r") go(cur < 0 ? 0 : cur);
+});
+
+// initial state: ?v=proxy_01&t=123.4 jumps to the shot nearest t
+const q = new URLSearchParams(location.search);
+const savedSrc = pref("src");
+if (savedSrc && [...$("selSrc").options].some(o => o.value === savedSrc)) $("selSrc").value = savedSrc;
+const savedLead = pref("lead"); if (savedLead) $("leadIn").value = savedLead;
+const startV = DATA.videos[q.get("v")] ? q.get("v") : (DATA.videos[pref("video")] ? pref("video") : Object.keys(DATA.videos)[0]);
+selectVideo(startV);
+if (q.get("v") && !DATA.videos[q.get("v")]) {
+  $("warn").textContent = `“${q.get("v")}” has no shots in this page yet (run it from the app first); showing ${startV}.`;
+  $("warn").classList.add("on");
+}
+// links to the app only when the app server is the one serving this page
+if (location.protocol.startsWith("http")) {
+  fetch("api/videos", { cache: "no-store" }).then(r => { if (r.ok) $("appLinks").hidden = false; }).catch(() => {});
+}
+if (q.has("t") && shots.length) go(nearest(parseFloat(q.get("t"))));
+</script>
+</body>
+</html>
