@@ -1,0 +1,63 @@
+{
+ "video": "proxy_05",
+ "proxy_size": [
+  640,
+  360
+ ],
+ "notes": "Left panel only: fixed camera looking at house A from the far end of the sheet(s). Gates sit on hog line A; stones crossing outward (toward camera) are deliveries from A, stones crossing inward are arriving deliveries from end B. Manitoba club, sheets 7-8; same tripod position as v04 (same gates).",
+ "segments": [
+  {
+   "start_s": 0,
+   "end_s": 8498.6,
+   "note": "no left-camera move detected (tools/camera_moves.py)",
+   "gates": [
+    {
+     "id": "L-S7",
+     "sheet": "S7",
+     "end": "A",
+     "hog": [
+      [
+       0,
+       230
+      ],
+      [
+       160,
+       233
+      ]
+     ],
+     "toward": [
+      70.1,
+      259.8
+     ],
+     "back_px": 8,
+     "fwd_px": 25,
+     "squash": 0.53,
+     "stone_px": 10.5
+    },
+    {
+     "id": "L-S8",
+     "sheet": "S8",
+     "end": "A",
+     "hog": [
+      [
+       160,
+       233
+      ],
+      [
+       318,
+       238
+      ]
+     ],
+     "toward": [
+      252.5,
+      262.3
+     ],
+     "back_px": 8,
+     "fwd_px": 25,
+     "squash": 0.53,
+     "stone_px": 10.5
+    }
+   ]
+  }
+ ]
+}

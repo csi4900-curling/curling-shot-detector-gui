@@ -14,8 +14,11 @@ one sheet at the delivering end, seen in one panel of the side-by-side frame:
                                a delivered stone travels after the hog line
       "back_px": 10,           band extent before the hog line (house side)
       "fwd_px": 25,            band extent after the hog line
-      "squash": 0.3            stone height/width ratio at that depth
-                               (about the house ellipse height/width ratio)
+      "squash": 0.55,          stone height/width ratio on screen
+      "stone_px": 10           optional: stone diameter (px) at the hog line;
+                               default derives it from the hog-line length,
+                               which is wrong when the sheet is cut by the
+                               frame edge
     }
 
 Coordinates are pixels of the 640x360 proxy (full frame, both panels).
@@ -42,8 +45,8 @@ class Gate:
     toward: np.ndarray         # (2,) float
     back_px: float = 10.0
     fwd_px: float = 25.0
-    squash: float = 0.35
-    mode: str = "delivery"     # "delivery": count stones leaving the house
+    squash: float = 0.55
+    stone_px: float | None = None
     # derived
     u: np.ndarray = field(init=False)          # unit vector, direction of play
     poly: np.ndarray = field(init=False)       # (4, 2) gate band polygon
@@ -72,7 +75,7 @@ class Gate:
         cv2.fillPoly(m, [np.round(self.poly - [x0, y0]).astype(np.int32)], 1)
         self.mask = m.astype(bool)
         width = np.linalg.norm(p2 - p1)
-        self.stone_d = width * STONE_D_M / SHEET_W_M
+        self.stone_d = float(self.stone_px) if self.stone_px else width * STONE_D_M / SHEET_W_M
         self.stone_area = np.pi / 4 * self.stone_d ** 2 * self.squash
         # oblique coordinates: p = p1 + s*(p2-p1) + a*u  ->  (s, a)
         self._inv = np.linalg.inv(np.column_stack([p2 - p1, self.u]))

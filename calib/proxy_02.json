@@ -1,0 +1,63 @@
+{
+ "video": "proxy_02",
+ "proxy_size": [
+  640,
+  360
+ ],
+ "notes": "Left panel only: fixed camera looking at house A from the far end of the sheet(s). Gates sit on hog line A; stones crossing outward (toward camera) are deliveries from A, stones crossing inward are arriving deliveries from end B. National Training Centre, sheets 1-2, camera zoomed in more than v01.",
+ "segments": [
+  {
+   "start_s": 0,
+   "end_s": 8546.7,
+   "note": "no left-camera move detected (tools/camera_moves.py)",
+   "gates": [
+    {
+     "id": "L-S1",
+     "sheet": "S1",
+     "end": "A",
+     "hog": [
+      [
+       3,
+       291
+      ],
+      [
+       143,
+       291
+      ]
+     ],
+     "toward": [
+      60.7,
+      318.4
+     ],
+     "back_px": 8,
+     "fwd_px": 25,
+     "squash": 0.57,
+     "stone_px": 10.5
+    },
+    {
+     "id": "L-S2",
+     "sheet": "S2",
+     "end": "A",
+     "hog": [
+      [
+       143,
+       291
+      ],
+      [
+       318,
+       291
+      ]
+     ],
+     "toward": [
+      239.2,
+      319.7
+     ],
+     "back_px": 8,
+     "fwd_px": 25,
+     "squash": 0.57,
+     "stone_px": 10.5
+    }
+   ]
+  }
+ ]
+}
