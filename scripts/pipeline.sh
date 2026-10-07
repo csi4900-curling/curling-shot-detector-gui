@@ -2,9 +2,9 @@
 # One entry point for the whole pipeline (the Docker image's entrypoint; also
 # runs on a host that has ffmpeg and requirements.txt installed).
 #
-#   scripts/pipeline.sh all              fetch (only if data/videos has no .mp4) -> proxies -> detect -> pages
+#   scripts/pipeline.sh all              fetch (only if data/videos has no video) -> proxies -> detect -> pages
 #   scripts/pipeline.sh fetch            download the Drive folder into data/videos/ (skips files already there)
-#   scripts/pipeline.sh proxies          data/videos/**/*.mp4 -> data/proxies/<name>.mp4 (640x360, 10 fps)
+#   scripts/pipeline.sh proxies          data/videos/**/<name>.<mp4|mov|m4v|mkv|avi|webm> -> data/proxies/<name>.mp4 (640x360, 10 fps)
 #   scripts/pipeline.sh detect [VIDEO..] shots/<video>.csv (default: every video with a calib file and a proxy)
 #   scripts/pipeline.sh pages            shots/ends.csv, report/timeline_*.png, review.html, player.html
 #   scripts/pipeline.sh serve            the app on $CSD_PORT: drop a video, calibrate it, run, watch
