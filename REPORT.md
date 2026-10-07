@@ -4,7 +4,18 @@ Finds the timestamp of every stone delivery in the fixed-camera training videos 
 lists them in `shots/<video>.csv` (`shot_idx,time_s,confidence`). `review.html` checks
 detections by eye and `player.html` plays them back.
 
-__SUMMARY__
+**Status: runs end to end on all 5 videos (the 6th was not in the Drive folder yet).**
+
+| | |
+|---|---|
+| detections | **730** in 11.7 h of video (136 / 200 / 95 / 140 / 159) |
+| precision (blind visual check, 117 random detections) | **86%** sampled, about **87%** overall; **99%** for confidence ≥ 0.8 |
+| recall of visible hog-line crossings (5 × 10-min windows) | **94%** (48 / 51) |
+| detections per end (16 is the ceiling in training games) | 15.7 on the zoomed single-sheet view; 10–12.5 on the two-sheet views |
+| runtime, 2-h video on 4 CPU cores, no GPU | about **3–4.5 min** (proxy about 2–3.5 min + detection about 1 min) |
+
+Outputs: `shots/<video>.csv` (`shot_idx,time_s,confidence`), `shots/<video>_detail.csv`,
+`shots/ends.csv`, `review.html` (+ `review/thumbs/`), `player.html`, `report/`.
 
 ## 1. Data
 
@@ -34,7 +45,7 @@ not camera moves. So each video has one calibration.
 
 1. **Proxies**: `scripts/make_proxies.sh` makes 640×360, 10 fps, H.264 proxies with a
    keyframe every 2 s so the player seeks quickly.
-2. **Calibration** (`calib/<video>.json`, done by hand from contact-enhanced median frames,
+2. **Calibration** (`calib/<video>.json`, done by hand from contrast-enhanced median frames,
    `tools/grid.py`, `tools/overlay.py`): for every sheet, the hog line at end A (end
    points on the sheet edges), the direction of play (from the sheet's centre line and
    from real stone tracks, `tools/trail.py`), and the on-screen stone size. A **gate** is
@@ -86,20 +97,20 @@ not camera moves. So each video has one calibration.
 
 * Proxy encode: measured alone on the longest video (proxy_03, 2 h 36 min) at 169 s.
   The other encodes ran alongside other jobs and took 123–204 s.
-* A 2-h video takes about **3–4 minutes** end to end, well under the 15-min budget.
+* A 2-h video takes about **3–4.5 minutes** end to end, well under the 15-min budget.
   Feature extraction runs at about 1,300 frames/s on a single core.
 * `scripts/detect.py --jobs 4` processes videos in parallel.
 
 ## 4. Detections per video
 
-| video | detections | from end A (crossing) | from end B (estimated) | conf ≥ 0.75 | per hour per sheet |
+| video | detections | from end A (crossing) | from end B (estimated) | conf ≥ 0.8 | per hour per sheet |
 |---|---|---|---|---|---|
-| proxy_01 | 136 | 64 | 72 | 95 | 32 |
-| proxy_02 | 200 | 104 | 96 | 158 | 42 |
+| proxy_01 | 136 | 64 | 72 | 92 | 32 |
+| proxy_02 | 200 | 104 | 96 | 153 | 42 |
 | proxy_03 | 95 | 51 | 44 | 80 | 36 |
-| proxy_04 | 140 | 77 | 63 | 102 | 31 |
-| proxy_05 | 159 | 80 | 79 | 116 | 34 |
-| **total** | **730** | 376 | 354 | 551 | |
+| proxy_04 | 140 | 77 | 63 | 94 | 31 |
+| proxy_05 | 159 | 80 | 79 | 105 | 34 |
+| **total** | **730** | 376 | 354 | 524 | |
 
 Each video's timeline is in `report/timeline_<video>.png`. It plots detections per
 sheet, coloured by delivering end, with the ends that were found.
@@ -128,7 +139,7 @@ What this shows:
 * The ends are found cleanly: proxy_02 has 8 ends per sheet (an 8-end game), and the
   others have 6–8. Direction alternates between ends as expected.
 * **proxy_03** (camera zoomed on one sheet) reaches 15–18 of 16 per end, so its recall
-  is close to complete. The 18 includes about 2 false positives.
+  is close to complete. The 18 probably includes a couple of false positives.
 * On the two-sheet views, ends average 10–12.5 detections. If those ends were complete,
   recall there would be roughly 60–78%. Section 6 gives a check that does not assume
   16.
@@ -149,7 +160,38 @@ only the images, not the detector's output.
   `scripts/score_judging.py`. The results are in `report/judging_results.json` and
   `report/judging_scores.json`.
 
-__ACCURACY__
+| video | detections judged real (of 24) | unsure | crossings seen in 10-min window | of those detected | detections in window matched to a seen crossing | tiles with people over a gate |
+|---|---|---|---|---|---|---|
+| proxy_01 | 20 / 23 (87%) | 1 | 10 | 9 (90%) | 9 / 11 | 23 / 60 |
+| proxy_02 | 18 / 22 (82%) | 2 | 11 | 11 (100%) | 11 / 15 | 9 / 60 |
+| proxy_03 | 22 / 24 (92%) | 0 | 7 | 7 (100%) | 7 / 7 | 12 / 60 |
+| proxy_04 | 20 / 24 (83%) | 0 | 11 | 10 (91%) | 10 / 10 | 17 / 60 |
+| proxy_05 | 21 / 24 (88%) | 0 | 12 | 11 (92%) | 11 / 11 | 11 / 60 |
+| **all** | **101 / 117 (86%)** | 3 | 51 | **48 (94%)** | 48 / 54 (89%) | |
+
+**Precision by confidence** (all 117 judged samples): confidence ≥ 0.8 → **82 / 83 real (99%)**;
+0.45–0.8 → **19 / 34 (56%)**. Of the 730 detections, 524 are ≥ 0.8 and 206 are 0.45–0.8, so the
+estimated overall precision is about **87%**. The `min confidence` filter on both pages lets you trade
+recall for precision (set it to 0.8 for an almost-clean list).
+
+**What the recall number means.** 94% is the share of stone crossings *visible* in the 10-minute
+windows that the detector found. The judges marked 9–23 of 60 tiles per window where people or
+wheelchairs covered a gate, and a stone hidden there is invisible to both the judge and the detector. So
+true recall is lower. The per-end counts give a second estimate:
+* the zoomed single-sheet view (proxy_03) averages 15.7 of 16 per end;
+* the two-sheet views average 10–12.5 of 16 per end (61–78%). This is only a rough indication:
+  training-game ends do not always have 16 stones, and about 13% of detections are false positives.
+
+The judges' comments are in `report/judging_results.json`:
+* All 16 rejected detections were people, wheelchairs or a pole near the hog line.
+* Of the 3 missed crossings:
+  * 1 (proxy_01) was a "probable" stone in a tile full of people;
+  * 2 (proxy_04, proxy_05) were clean, slow stones arriving at house A that the speed rule scored
+    0.27 and 0.38.
+
+**Speed-rule test.** I tried a softer speed rule (0.25–0.6 stone diameters/s instead of 0.4–0.8),
+checked against these windows. It recovered 1 of the 3 misses, but window precision fell from 89% to
+78% (+80 detections overall), so I kept the original.
 
 These numbers come from judging images, not from people labelling the video. **Use
 `review.html` to get real numbers**: its CSV export gives the true/false label for
@@ -161,13 +203,14 @@ every detection and the misses found among the random moments.
   line, coaches stand there, and everyone crosses it between ends. When that happens:
   * stones passing behind them are missed (masked);
   * parts of people (wheels, feet, arms) can look like stone blobs moving steadily
-    along the sheet. This is the main source of false positives, most of them in the
-    0.45–0.75 confidence band.
+    along the sheet. This is the main source of false positives: all 16 found in the blind
+    check, 15 of them below confidence 0.8.
 * **Thin moving things.** A rope hanging in front of the proxy_01/02 camera, and
   delivery sticks, can also produce false positives. The compactness test removes most
   of them.
 * **Deliveries from end B** come from the far camera's view of the stone *arriving*:
-  * the time is an estimate (±3 s, longer for very slow draws);
+  * the time is an estimate (roughly ±3 s, judging from the few clips I checked; longer for very slow
+    draws);
   * a stone that stops short of hog line A is missed;
   * the `−2 s / 0 / +3 s` thumbnails for these events may sit slightly before or after
     the release.
