@@ -1,0 +1,607 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calibrate Video</title>
+<link rel="stylesheet" href="app.css">
+<style>
+.wrap { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; padding: 12px 16px 24px;
+  max-width: 1600px; margin: 0 auto; align-items: start; }
+@media (max-width: 980px) { .wrap { grid-template-columns: 1fr; } }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 8px; }
+.bar .spacer { flex: 1; }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; position: relative; }
+.time { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+.time input { width: 200px; }
+.time output { font-variant-numeric: tabular-nums; min-width: 64px; color: var(--ink); }
+.stage { position: relative; background: #000; border-radius: 6px; overflow: hidden; aspect-ratio: 16 / 9;
+  touch-action: none; user-select: none; }
+.stage svg { width: 100%; height: 100%; display: block; cursor: grab; }
+.stage svg.placing { cursor: crosshair; }
+.stage svg.panning { cursor: grabbing; }
+.overlay-note { position: absolute; left: 10px; top: 10px; background: rgba(0, 0, 0, .72); color: #fff;
+  padding: 5px 9px; border-radius: 6px; font-size: 13px; pointer-events: none; display: none; max-width: 70%; }
+.overlay-note.on { display: block; }
+.loading { position: absolute; right: 10px; top: 10px; background: rgba(0, 0, 0, .72); color: #fff;
+  padding: 4px 9px; border-radius: 6px; font-size: 12px; display: none; pointer-events: none; }
+.loading.on { display: block; }
+.under { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: space-between; margin-top: 6px;
+  font-size: 12px; color: var(--muted); }
+.under #coords { font-variant-numeric: tabular-nums; min-width: 130px; }
+/* gate drawing: bright colours that read on the video in both themes */
+.band { fill: rgba(255, 214, 10, .14); stroke: #ffd60a; stroke-width: 1; vector-effect: non-scaling-stroke; cursor: move; }
+.hog { stroke: #ff453a; stroke-width: 2.5; vector-effect: non-scaling-stroke; pointer-events: none; }
+.dir { stroke: #32d74b; stroke-width: 2.5; vector-effect: non-scaling-stroke; pointer-events: none; }
+.dirhead { fill: #32d74b; pointer-events: none; }
+.gauge { fill: rgba(218, 143, 255, .18); stroke: #da8fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; cursor: move; }
+.lbl { fill: #fff; paint-order: stroke; stroke: #000; stroke-width: 3px; font-weight: 700; pointer-events: none;
+  font-family: system-ui, sans-serif; }
+.h { fill: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; cursor: pointer; }
+.h.p { stroke: #ff453a; } .h.tip { stroke: #32d74b; } .h.gw, .h.gh { stroke: #da8fff; }
+.h.active { fill: #ffd60a; }
+.gate.dim { opacity: .55; }
+.ghost { stroke: #ff453a; stroke-width: 2; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; pointer-events: none; }
+.ghostpt { fill: #ff453a; pointer-events: none; }
+.side h2 { margin-bottom: 4px; }
+.help { font-size: 13px; margin-bottom: 10px; }
+.help summary { cursor: pointer; font-weight: 600; }
+.help ol { padding-left: 18px; margin: 6px 0 0; }
+.help li { margin-bottom: 4px; }
+.key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 3px; }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; cursor: pointer; }
+.card.sel { border-color: var(--accent); background: var(--sel); }
+.card .row1 { display: flex; gap: 8px; align-items: center; }
+.card .row1 input { width: 80px; font-weight: 600; }
+.card .row1 .id { color: var(--muted); font-size: 12px; flex: 1; }
+.card .grid { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; align-items: center; margin-top: 6px;
+  font-size: 13px; }
+.card .grid label { color: var(--muted); }
+.card .grid input[type=number] { width: 70px; }
+.card .pts { font-size: 11px; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.card details { margin-top: 4px; font-size: 13px; }
+.card details summary { color: var(--muted); cursor: pointer; }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+.btns select { max-width: 170px; }
+.notes { display: block; color: var(--muted); font-size: 13px; margin-top: 8px; }
+.notes textarea { width: 100%; resize: vertical; margin-top: 4px; }
+.actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.actions button { flex: 1; justify-content: center; padding: 7px 10px; }
+.job { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.job .step { display: grid; grid-template-columns: 18px 1fr; gap: 2px 6px; margin: 6px 0; font-size: 13px; }
+.job .step .ic { text-align: center; }
+.job .step .prog { grid-column: 2; }
+.job .step .note { grid-column: 2; font-size: 12px; color: var(--muted); }
+.job .step.done .ic { color: var(--ok); }
+.job .step.error .ic { color: var(--err); }
+.empty { color: var(--muted); font-size: 13px; padding: 6px 0 10px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <a href="index.html">← Videos</a>
+  <h1>Calibrate <span id="vidName"></span></h1>
+  <span class="tag" id="status"></span>
+  <span class="spacer"></span>
+  <a class="btn" id="watch" hidden>Watch current shots</a>
+</header>
+<div class="wrap">
+  <section class="panel">
+    <div class="bar">
+      <div class="seg" role="group" aria-label="Background">
+        <button data-bg="median" title="Median of 15 frames across the video: people disappear">Clean</button>
+        <button data-bg="frame" title="The frame at the chosen time">Frame</button>
+        <button data-bg="trail" title="What moved in the 10 s from the chosen time (red = early, violet = late)">Motion trail</button>
+      </div>
+      <label class="time" id="timeBox">Time <input type="range" id="t" min="0" max="60" step="1" value="0">
+        <output id="tOut">0:00</output></label>
+      <button id="tBack" title="10 s earlier">−10 s</button>
+      <button id="tFwd" title="10 s later">+10 s</button>
+      <span class="spacer"></span>
+      <button id="zOut" title="Zoom out" aria-label="Zoom out">−</button>
+      <button id="zFit" title="Show the whole frame">Fit</button>
+      <button id="zIn" title="Zoom in" aria-label="Zoom in">+</button>
+    </div>
+    <div class="stage">
+      <svg id="svg" viewBox="0 0 640 360" xmlns="http://www.w3.org/2000/svg" aria-label="Video frame with the gates">
+        <image id="bg" x="0" y="0" width="640" height="360" preserveAspectRatio="none"></image>
+        <g id="ov"></g>
+        <g id="ghost"></g>
+      </svg>
+      <div class="overlay-note" id="note"></div>
+      <div class="loading" id="loading">Loading frame…</div>
+    </div>
+    <div class="under"><span id="coords">x –, y –</span>
+      <span>Scroll to zoom · drag the picture to pan · <kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> nudge the last handle
+        0.5 px (<kbd>Shift</kbd> 2 px) · <kbd>Esc</kbd> cancels · hold <kbd>Alt</kbd> to stop snapping</span></div>
+  </section>
+  <aside class="panel side">
+    <details class="help" id="help" open>
+      <summary>How to calibrate</summary>
+      <ol>
+        <li>Pick a background. <b>Clean</b> removes people; <b>Motion trail</b> shows what moved in 10 s, so a
+          sliding stone draws its path.</li>
+        <li>Press <b>Add sheet</b>, then click the two ends of the <span class="key" style="background:#ff453a"></span>hog
+          line in front of the house the camera watches, where it meets the sheet's side lines. A point near another
+          sheet's end snaps to it.</li>
+        <li>Drag the <span class="key" style="background:#32d74b"></span>arrow tip so it points down the sheet, the
+          way a stone delivered from that house travels (follow a side line or a stone's trail).</li>
+        <li>Drag the <span class="key" style="background:#da8fff"></span>stone gauge onto a stone near the hog line
+          and resize it with its handles. Leave stone size on <i>auto</i> if the hog line spans the full sheet width.</li>
+        <li>Repeat for each sheet, then <b>Save &amp; run</b>. The <span class="key" style="background:#ffd60a"></span>band
+          is where stones are counted.</li>
+      </ol>
+    </details>
+    <h2>Sheets</h2>
+    <div id="sheets"></div>
+    <div class="btns">
+      <button id="add">+ Add sheet</button>
+      <select id="copyFrom" aria-label="Copy the calibration of another video"><option value="">Copy from…</option></select>
+    </div>
+    <label class="notes">Notes (optional)<textarea id="notes" rows="2"></textarea></label>
+    <div class="msg" id="msg"></div>
+    <div class="actions">
+      <button id="save">Save</button>
+      <button id="run" class="primary">Save &amp; run detection</button>
+    </div>
+    <div class="job" id="job" hidden></div>
+  </aside>
+</div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const W = 640, H = 360, SNAP_PX = 9, ARROW_LEN = 30;
+const VID = new URLSearchParams(location.search).get("v") || "";
+const svg = $("svg"), ov = $("ov"), ghost = $("ghost");
+let info = null, gates = [], sel = -1, active = null, mode = "idle", pending = null;
+let view = { x: 0, y: 0, w: W, h: H }, drag = null, dirty = false, bgMode = "median", tSec = 0;
+let jobTimer = null, frameTimer = null, hover = null;
+
+// ---------------------------------------------------------------- helpers
+async function api(method, path, body) {
+  const r = await fetch(path, { method, headers: { "X-CSD": "1", "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body) });
+  let d = null; try { d = await r.json(); } catch (e) { /* not JSON */ }
+  if (!r.ok) throw new Error((d && d.error) || `${r.status} ${r.statusText}`);
+  return d;
+}
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const r1 = (x) => Math.round(x * 10) / 10;
+const r2 = (x) => Math.round(x * 100) / 100;
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
+const mul = (a, k) => [a[0] * k, a[1] * k];
+const len = (a) => Math.hypot(a[0], a[1]);
+const unit = (a) => { const l = len(a) || 1; return [a[0] / l, a[1] / l]; };
+const mid = (g) => mul(add(g.hog[0], g.hog[1]), 0.5);
+const clampPt = (p) => [r1(clamp(p[0], 0, W)), r1(clamp(p[1], 0, H))];
+const fmtT = (t) => { const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = Math.floor(t % 60);
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0"); };
+function msg(text, kind = "err") { const m = $("msg"); m.className = `msg ${kind}` + (text ? " on" : ""); m.textContent = text || ""; }
+function note(text) { $("note").textContent = text || ""; $("note").classList.toggle("on", !!text); }
+function setDirty(d = true) { dirty = d; }
+
+// geometry, as in csd/calib.py Gate
+function stoneD(g) { return g.stone_px ? +g.stone_px : len(sub(g.hog[1], g.hog[0])) * info.stone_per_sheet_width; }
+function dirU(g) { return unit(sub(g.toward, mid(g))); }
+function bandPoly(g) {
+  const u = dirU(g), b = +g.back_px, f = +g.fwd_px, [p1, p2] = g.hog;
+  return [sub(p1, mul(u, b)), sub(p2, mul(u, b)), add(p2, mul(u, f)), add(p1, mul(u, f))];
+}
+function gaugeC(g) { return g.gauge || mid(g); }
+
+// ---------------------------------------------------------------- view / zoom
+function ppu() { return svg.getBoundingClientRect().width / view.w; }   // screen px per frame px
+function applyView() { svg.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.h}`); render(); }
+function clampView() {
+  view.w = clamp(view.w, W / 16, W); view.h = view.w * H / W;
+  view.x = clamp(view.x, -view.w * 0.25, W - view.w * 0.75);
+  view.y = clamp(view.y, -view.h * 0.25, H - view.h * 0.75);
+}
+function zoomAt(p, factor) {
+  const nw = clamp(view.w / factor, W / 16, W), k = nw / view.w;
+  view.x = p[0] - (p[0] - view.x) * k; view.y = p[1] - (p[1] - view.y) * k;
+  view.w = nw; view.h = nw * H / W;
+  if (nw >= W) { view.x = 0; view.y = 0; }
+  clampView(); applyView();
+}
+function toSvg(e) {
+  const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+  const q = pt.matrixTransform(svg.getScreenCTM().inverse());
+  return [q.x, q.y];
+}
+
+// ---------------------------------------------------------------- background
+function frameURL() {
+  const t = bgMode === "median" ? "" : `&t=${Math.round(tSec)}`;
+  return `/api/frame?v=${encodeURIComponent(VID)}&mode=${bgMode}${t}`;
+}
+function loadFrame() {
+  clearTimeout(frameTimer);
+  frameTimer = setTimeout(() => {
+    $("loading").textContent = bgMode === "median" ? "Building a clean background (a few seconds the first time)…" : "Loading frame…";
+    $("loading").classList.add("on");
+    $("bg").setAttribute("href", frameURL());
+  }, 150);
+}
+$("bg").addEventListener("load", () => $("loading").classList.remove("on"));
+$("bg").addEventListener("error", () => { $("loading").textContent = "Could not load this frame."; });
+function setBg(m) {
+  bgMode = m;
+  document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.bg === m));
+  const timed = m !== "median";
+  $("timeBox").style.opacity = timed ? 1 : .5; $("t").disabled = !timed;
+  $("tBack").disabled = $("tFwd").disabled = !timed;
+  try { localStorage.setItem("csd-cal-bg", m); } catch (e) { /* storage blocked */ }
+  loadFrame();
+}
+function setT(t) {
+  const max = +$("t").max;
+  tSec = clamp(Math.round(t), 0, max); $("t").value = tSec; $("tOut").value = fmtT(tSec);
+  if (bgMode !== "median") loadFrame();
+}
+
+// ---------------------------------------------------------------- drawing
+function render() {
+  const s = ppu(), hr = 6 / s, fs = 13 / s;
+  ov.innerHTML = gates.map((g, i) => {
+    const m = mid(g), poly = bandPoly(g).map(p => p.join(",")).join(" ");
+    const u = dirU(g), tip = g.toward, base = sub(tip, mul(u, 9 / s)), n = [-u[1], u[0]];
+    const head = [tip, add(base, mul(n, 4.5 / s)), sub(base, mul(n, 4.5 / s))].map(p => p.join(",")).join(" ");
+    const c = gaugeC(g), rx = stoneD(g) / 2, ry = rx * g.squash;
+    const isAct = (k) => active && active.g === i && active.k === k ? " active" : "";
+    const [p1, p2] = g.hog;
+    const lx = Math.min(p1[0], p2[0]) + 2 / s, ly = (p1[0] <= p2[0] ? p1[1] : p2[1]) - 7 / s;
+    return `<g class="gate${sel >= 0 && sel !== i ? " dim" : ""}">
+      <polygon class="band" points="${poly}" data-g="${i}" data-k="body"></polygon>
+      <line class="hog" x1="${p1[0]}" y1="${p1[1]}" x2="${p2[0]}" y2="${p2[1]}"></line>
+      <line class="dir" x1="${m[0]}" y1="${m[1]}" x2="${base[0]}" y2="${base[1]}"></line>
+      <polygon class="dirhead" points="${head}"></polygon>
+      <ellipse class="gauge" cx="${c[0]}" cy="${c[1]}" rx="${rx}" ry="${ry}" data-g="${i}" data-k="gauge"></ellipse>
+      <text class="lbl" x="${lx}" y="${ly}" font-size="${fs}">${esc(g.sheet)}</text>
+      <circle class="h p${isAct("p1")}" cx="${p1[0]}" cy="${p1[1]}" r="${hr}" data-g="${i}" data-k="p1"><title>hog line end</title></circle>
+      <circle class="h p${isAct("p2")}" cx="${p2[0]}" cy="${p2[1]}" r="${hr}" data-g="${i}" data-k="p2"><title>hog line end</title></circle>
+      <circle class="h tip${isAct("tip")}" cx="${tip[0]}" cy="${tip[1]}" r="${hr}" data-g="${i}" data-k="tip"><title>direction of play</title></circle>
+      <circle class="h gw${isAct("gw")}" cx="${c[0] + rx}" cy="${c[1]}" r="${hr * 0.8}" data-g="${i}" data-k="gw"><title>stone width</title></circle>
+      <circle class="h gh${isAct("gh")}" cx="${c[0]}" cy="${c[1] + ry}" r="${hr * 0.8}" data-g="${i}" data-k="gh"><title>stone height</title></circle>
+    </g>`;
+  }).join("");
+  renderGhost();
+}
+function renderGhost() {
+  const s = ppu();
+  if (mode === "place2" && pending) {
+    const q = hover || pending;
+    ghost.innerHTML = `<line class="ghost" x1="${pending[0]}" y1="${pending[1]}" x2="${q[0]}" y2="${q[1]}"></line>
+      <circle class="ghostpt" cx="${pending[0]}" cy="${pending[1]}" r="${4 / s}"></circle>`;
+  } else ghost.innerHTML = "";
+}
+
+function renderCards() {
+  if (!gates.length) {
+    $("sheets").innerHTML = `<div class="empty">No sheets yet. Press <b>Add sheet</b> and click the two ends of a hog line${
+      info && info.others.length ? ", or copy another video's calibration" : ""}.</div>`;
+    return;
+  }
+  $("sheets").innerHTML = gates.map((g, i) => {
+    const auto = !g.stone_px;
+    return `<div class="card${i === sel ? " sel" : ""}" data-i="${i}">
+      <div class="row1"><input type="text" value="${esc(g.sheet)}" data-f="sheet" aria-label="Sheet label" maxlength="16">
+        <span class="id">gate id ${esc(g.id)}</span>
+        <button data-a="flip" title="Point the arrow the other way">⇅ Flip</button>
+        <button data-a="del" title="Remove this sheet" aria-label="Remove sheet ${esc(g.sheet)}">✕</button></div>
+      <div class="grid">
+        <label>Stone width</label><span><input type="number" step="0.5" min="2" max="80" data-f="stone_px"
+          value="${auto ? "" : g.stone_px}" placeholder="${r1(stoneD(g))}" ${auto ? "disabled" : ""}> px
+          <label class="small"><input type="checkbox" data-f="auto" ${auto ? "checked" : ""}> auto</label></span>
+        <label>Height / width</label><span><input type="number" step="0.01" min="0.1" max="1.5" data-f="squash" value="${g.squash}"></span>
+      </div>
+      <details><summary>Band size</summary><div class="grid">
+        <label>Before the line</label><span><input type="number" step="1" min="0" max="100" data-f="back_px" value="${g.back_px}"> px</span>
+        <label>After the line</label><span><input type="number" step="1" min="1" max="200" data-f="fwd_px" value="${g.fwd_px}"> px</span>
+      </div></details>
+      <div class="pts">hog (${g.hog[0].join(", ")}) → (${g.hog[1].join(", ")}) · arrow to (${g.toward.join(", ")})</div>
+    </div>`;
+  }).join("");
+}
+function refreshCard(i) {   // update the read-only bits of one card without stealing focus
+  const card = document.querySelector(`.card[data-i="${i}"]`), g = gates[i];
+  if (!card || !g) return;
+  card.querySelector(".pts").textContent = `hog (${g.hog[0].join(", ")}) → (${g.hog[1].join(", ")}) · arrow to (${g.toward.join(", ")})`;
+  const sp = card.querySelector('[data-f="stone_px"]');
+  if (g.stone_px) { sp.value = g.stone_px; sp.disabled = false; card.querySelector('[data-f="auto"]').checked = false; }
+  else sp.placeholder = r1(stoneD(g));
+  card.querySelector('[data-f="squash"]').value = g.squash;
+}
+
+// ---------------------------------------------------------------- editing
+function otherEnds(gi, k) {
+  const pts = [];
+  gates.forEach((g, i) => g.hog.forEach((p, j) => { if (!(i === gi && (k === "p1" ? 0 : 1) === j)) pts.push(p); }));
+  return pts;
+}
+function snap(p, gi, k, e) {
+  if (e && e.altKey) return clampPt(p);
+  const lim = SNAP_PX / ppu();
+  let best = null, bd = lim;
+  for (const q of otherEnds(gi, k)) { const d = len(sub(p, q)); if (d < bd) { bd = d; best = q; } }
+  return best ? [...best] : clampPt(p);
+}
+function setHandle(i, k, p, orig, e) {
+  const g = gates[i];
+  if (k === "p1" || k === "p2") {
+    const j = k === "p1" ? 0 : 1, oldMid = mid(orig);
+    g.hog[j] = snap(p, i, k, e);
+    g.toward = clampPt(add(mid(g), sub(orig.toward, oldMid)));   // the arrow keeps its direction
+  } else if (k === "tip") {
+    g.toward = clampPt(p);
+  } else if (k === "gauge") {
+    g.gauge = [r1(p[0]), r1(p[1])];
+  } else if (k === "gw") {
+    g.stone_px = r1(clamp(2 * Math.abs(p[0] - gaugeC(g)[0]), 2, 80));
+  } else if (k === "gh") {
+    g.squash = r2(clamp(Math.abs(p[1] - gaugeC(g)[1]) / Math.max(1, stoneD(g) / 2), 0.1, 1.5));
+  } else if (k === "body") {
+    const d = sub(p, drag.start);
+    g.hog = orig.hog.map(q => clampPt(add(q, d)));
+    g.toward = clampPt(add(orig.toward, d));
+    if (orig.gauge) g.gauge = clampPt(add(orig.gauge, d));
+  }
+}
+function handlePos(g, k) {
+  const c = gaugeC(g), rx = stoneD(g) / 2;
+  return { p1: g.hog[0], p2: g.hog[1], tip: g.toward, gauge: c, gw: [c[0] + rx, c[1]], gh: [c[0], c[1] + rx * g.squash] }[k];
+}
+function nextLabel() {
+  const used = new Set(gates.map(g => g.sheet));
+  for (let k = 1; ; k++) if (!used.has("S" + k)) return "S" + k;
+}
+function uniqueId(base, skip) {
+  const used = new Set(gates.filter((g, i) => i !== skip).map(g => g.id));
+  if (!used.has(base)) return base;
+  for (let k = 2; ; k++) if (!used.has(`${base}-${k}`)) return `${base}-${k}`;
+}
+function newGate(a, b) {
+  if (a[0] > b[0]) [a, b] = [b, a];          // left end first, like the hand calibrations
+  const d = sub(b, a); let n = unit([-d[1], d[0]]);
+  if (n[1] < 0 || (Math.abs(n[1]) < 1e-6 && n[0] < 0)) n = mul(n, -1);   // default: down the picture
+  const label = nextLabel(), D = info.defaults;
+  const g = { id: uniqueId(label, -1), autoId: true, sheet: label, hog: [a, b], toward: [0, 0],
+    back_px: D.back_px, fwd_px: D.fwd_px, squash: D.squash, stone_px: null, gauge: null };
+  g.toward = clampPt(add(mid(g), mul(n, ARROW_LEN)));
+  return g;
+}
+function startPlacing() {
+  mode = "place1"; pending = null; svg.classList.add("placing");
+  note("Click one end of the hog line (where it meets a side line of the sheet).");
+  $("add").disabled = true;
+}
+function stopPlacing() {
+  mode = "idle"; pending = null; hover = null; svg.classList.remove("placing"); note(""); $("add").disabled = false;
+  renderGhost();
+}
+function select(i) { sel = i; renderCards(); render(); }
+
+// ---------------------------------------------------------------- pointer
+svg.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0 && e.button !== 1) return;
+  const p = toSvg(e), t = e.target.closest("[data-k]");
+  svg.setPointerCapture(e.pointerId);
+  if (t && mode === "idle" && e.button === 0) {
+    const i = +t.dataset.g, k = t.dataset.k;
+    drag = { kind: k, i, start: p, orig: structuredClone(gates[i]), moved: false };
+    if (k !== "body") active = { g: i, k };
+    if (sel !== i) { sel = i; renderCards(); }
+    render(); e.preventDefault(); return;
+  }
+  drag = { kind: "pan", sx: e.clientX, sy: e.clientY, view: { ...view }, moved: false, button: e.button };
+});
+svg.addEventListener("pointermove", (e) => {
+  const p = toSvg(e);
+  $("coords").textContent = `x ${r1(p[0])}, y ${r1(p[1])}`;
+  if (mode === "place2") { hover = snap(p, -1, "", e); renderGhost(); }
+  if (!drag) return;
+  if (drag.kind === "pan") {
+    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    drag.moved = true; svg.classList.add("panning");
+    const s = ppu();
+    view.x = drag.view.x - dx / s; view.y = drag.view.y - dy / s; clampView(); applyView();
+    return;
+  }
+  drag.moved = true;
+  setHandle(drag.i, drag.kind, p, drag.orig, e);
+  setDirty(); render();
+});
+function endDrag(e) {
+  if (!drag) return;
+  const d = drag; drag = null; svg.classList.remove("panning");
+  if (d.kind === "pan") {
+    if (!d.moved && d.button === 0) click(toSvg(e), e);
+    return;
+  }
+  if (d.moved) refreshCard(d.i);
+}
+svg.addEventListener("pointerup", endDrag);
+svg.addEventListener("pointercancel", endDrag);
+svg.addEventListener("pointerleave", () => { $("coords").textContent = "x –, y –"; });
+function click(p, e) {
+  if (p[0] < 0 || p[0] > W || p[1] < 0 || p[1] > H) return;
+  if (mode === "place1") {
+    pending = snap(p, -1, "", e); mode = "place2"; hover = pending;
+    note("Now click the other end of the hog line."); renderGhost();
+  } else if (mode === "place2") {
+    const q = snap(p, -1, "", e);
+    if (len(sub(q, pending)) < 8) { note("The two ends are too close. Click the other end of the hog line."); return; }
+    gates.push(newGate(pending, q)); sel = gates.length - 1; active = { g: sel, k: "tip" };
+    setDirty(); stopPlacing(); renderCards(); render();
+    msg("Now drag the green arrow tip so it points down the sheet, then size the purple stone gauge.", "ok");
+  } else if (sel >= 0) { select(-1); }
+}
+svg.addEventListener("wheel", (e) => { e.preventDefault(); zoomAt(toSvg(e), e.deltaY < 0 ? 1.25 : 0.8); }, { passive: false });
+$("zIn").onclick = () => zoomAt([view.x + view.w / 2, view.y + view.h / 2], 1.5);
+$("zOut").onclick = () => zoomAt([view.x + view.w / 2, view.y + view.h / 2], 1 / 1.5);
+$("zFit").onclick = () => { view = { x: 0, y: 0, w: W, h: H }; applyView(); };
+window.addEventListener("resize", render);
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input, textarea, select")) return;
+  if (e.key === "Escape" && mode !== "idle") { stopPlacing(); return; }
+  const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  if (dirs[e.key] && active && gates[active.g]) {
+    e.preventDefault();
+    const g = gates[active.g], step = e.shiftKey ? 2 : 0.5;
+    const p = add(handlePos(g, active.k), mul(dirs[e.key], step));
+    drag = { start: p };   // setHandle reads drag.start only for "body"
+    setHandle(active.g, active.k, p, structuredClone(g), { altKey: true });
+    drag = null; setDirty(); render(); refreshCard(active.g);
+  } else if (e.key === "+" || e.key === "=") $("zIn").click();
+  else if (e.key === "-") $("zOut").click();
+});
+
+// ---------------------------------------------------------------- side panel
+$("sheets").addEventListener("click", (e) => {
+  const card = e.target.closest(".card"); if (!card) return;
+  const i = +card.dataset.i, a = e.target.closest("[data-a]");
+  if (a && a.dataset.a === "del") {
+    gates.splice(i, 1); sel = -1; active = null; setDirty(); renderCards(); render(); return;
+  }
+  if (a && a.dataset.a === "flip") {
+    const g = gates[i], m = mid(g);
+    g.toward = clampPt(sub(m, sub(g.toward, m))); setDirty(); refreshCard(i); render(); return;
+  }
+  if (sel !== i && !e.target.matches("input, summary")) select(i);
+});
+$("sheets").addEventListener("change", (e) => {
+  const f = e.target.dataset.f; if (!f) return;
+  const i = +e.target.closest(".card").dataset.i, g = gates[i];
+  if (f === "sheet") {
+    g.sheet = e.target.value.trim();
+    if (g.autoId) g.id = uniqueId(g.sheet || "S", i);
+    renderCards();
+  } else if (f === "auto") {
+    g.stone_px = e.target.checked ? null : r1(stoneD(g)); renderCards();
+  } else {
+    const v = parseFloat(e.target.value);
+    if (!isFinite(v)) { e.target.value = g[f] ?? ""; return; }
+    g[f] = f === "squash" ? r2(v) : r1(v);
+  }
+  setDirty(); render();
+});
+$("add").onclick = startPlacing;
+$("copyFrom").addEventListener("change", async () => {
+  const name = $("copyFrom").value; $("copyFrom").value = "";
+  if (!name) return;
+  if (gates.length && !confirm(`Replace the ${gates.length} sheet(s) here with ${name}'s calibration?`)) return;
+  try {
+    const r = await fetch(`/calib/${encodeURIComponent(name)}.json`, { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    gates = ((d.segments && d.segments[0] && d.segments[0].gates) || []).map(fromFile);
+    sel = gates.length ? 0 : -1; active = null; setDirty(); renderCards(); render();
+    msg(`Copied ${gates.length} sheet(s) from ${name}. Check them against this video before running.`, "ok");
+  } catch (e) { msg(`Could not read calib/${name}.json (${e.message}).`); }
+});
+$("notes").addEventListener("input", () => setDirty());
+function fromFile(g) {
+  return { id: g.id || g.sheet, autoId: false, sheet: g.sheet, hog: g.hog.map(p => [+p[0], +p[1]]),
+    toward: [+g.toward[0], +g.toward[1]], back_px: g.back_px ?? info.defaults.back_px,
+    fwd_px: g.fwd_px ?? info.defaults.fwd_px, squash: g.squash ?? info.defaults.squash,
+    stone_px: g.stone_px || null, gauge: null };
+}
+function toFile(g) {
+  const o = { id: g.id, sheet: g.sheet, hog: g.hog, toward: g.toward, back_px: g.back_px, fwd_px: g.fwd_px, squash: g.squash };
+  if (g.stone_px) o.stone_px = g.stone_px;
+  return o;
+}
+
+// ---------------------------------------------------------------- save / run
+async function save() {
+  if (mode !== "idle") stopPlacing();
+  if (!gates.length) { msg("Add at least one sheet first."); return false; }
+  try {
+    const r = await api("POST", `/api/calib?v=${encodeURIComponent(VID)}`, { gates: gates.map(toFile), notes: $("notes").value });
+    setDirty(false);
+    msg(r.changed ? `Saved ${r.path}.` : `No changes: ${r.path} is already up to date.`, "ok");
+    return true;
+  } catch (e) { msg(e.message); return false; }
+}
+$("save").onclick = save;
+$("run").onclick = async () => {
+  $("run").disabled = $("save").disabled = true;
+  try {
+    if (!(await save())) return;
+    const j = await api("POST", `/api/process?v=${encodeURIComponent(VID)}`);
+    showJob(j); pollJob();
+  } catch (e) { msg(e.message); }
+  finally { $("run").disabled = $("save").disabled = false; }
+};
+function showJob(j) {
+  const box = $("job");
+  if (!j || j.state === "none") { box.hidden = true; return; }
+  if (!j.full) {   // proxy only: a status line is enough
+    const s = j.steps[0];
+    $("status").textContent = j.state === "error" ? `proxy failed: ${j.error}` :
+      s.state === "done" ? "proxy ready" : j.state === "queued" ? "proxy queued" : `making the proxy ${Math.round(s.progress * 100)}%`;
+    box.hidden = true; return;
+  }
+  box.hidden = false;
+  const icon = { pending: "○", running: "◐", done: "✓", error: "✕" };
+  const head = j.state === "queued" ? `Waiting for another video to finish${j.queue_position ? ` (#${j.queue_position})` : ""}…`
+    : j.state === "running" ? "Processing…" : j.state === "done" ? `Done: ${j.result.shots} deliveries found. Opening the player…`
+    : `Failed: ${j.error}`;
+  box.innerHTML = `<h2>${esc(head)}</h2>` + j.steps.map(s => `<div class="step ${s.state}"><span class="ic">${icon[s.state]}</span>
+    <span>${esc(s.label)}</span>${s.state === "running" ? `<div class="prog"><i style="width:${Math.round(s.progress * 100)}%"></i></div>` : ""}
+    ${s.note ? `<span class="note">${esc(s.note)}</span>` : ""}</div>`).join("") +
+    (j.state === "error" ? `<pre class="log">${esc(j.log.join("\n"))}</pre>` : "") +
+    (j.state === "done" ? `<p><a class="btn primary" href="${esc(j.result.player)}">Open the player</a></p>` : "");
+  $("status").textContent = j.state === "running" || j.state === "queued" ? "processing" : "";
+}
+function pollJob() {
+  clearTimeout(jobTimer);
+  jobTimer = setTimeout(async () => {
+    let j = null;
+    try { j = await api("GET", `/api/job?v=${encodeURIComponent(VID)}`); } catch (e) { pollJob(); return; }
+    showJob(j);
+    if (j.state === "queued" || j.state === "running") pollJob();
+    else if (j.state === "done" && j.full) { setDirty(false); setTimeout(() => { location.href = j.result.player; }, 900); }
+  }, 1000);
+}
+window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+// ---------------------------------------------------------------- start
+async function init() {
+  if (!VID) { msg("No video given. Go back and pick one."); return; }
+  $("vidName").textContent = VID; document.title = `Calibrate ${VID}`;
+  try { info = await api("GET", `/api/calib?v=${encodeURIComponent(VID)}`); }
+  catch (e) { msg(e.message); return; }
+  const segs = info.calib ? info.calib.segments || [] : [];
+  gates = segs.length ? (segs[0].gates || []).map(fromFile) : [];
+  if (segs.length > 1) msg(`This file has ${segs.length} camera segments; the editor shows the first one and saving keeps one position for the whole video.`, "warn");
+  $("notes").value = info.calib ? info.calib.notes || "" : "";
+  $("copyFrom").innerHTML = `<option value="">Copy from…</option>` + info.others.map(o => `<option>${esc(o)}</option>`).join("");
+  $("copyFrom").disabled = !info.others.length;
+  if (info.shots !== null) { $("watch").hidden = false; $("watch").href = `/player.html?v=${encodeURIComponent(VID)}`; }
+  if (gates.length) $("help").open = false;
+  const d = info.duration_s || 60;
+  $("t").max = Math.max(1, Math.floor(d - 10));
+  setT(d * 0.25);
+  let saved = null; try { saved = localStorage.getItem("csd-cal-bg"); } catch (e) { /* storage blocked */ }
+  setBg(["median", "frame", "trail"].includes(saved) ? saved : "median");
+  renderCards(); render();
+  if (!gates.length) startPlacing();
+  if (info.job) { showJob(info.job); if (info.job.state === "queued" || info.job.state === "running") pollJob(); }
+}
+document.querySelectorAll(".seg button").forEach(b => b.onclick = () => setBg(b.dataset.bg));
+$("t").addEventListener("input", () => setT(+$("t").value));
+$("tBack").onclick = () => setT(tSec - 10);
+$("tFwd").onclick = () => setT(tSec + 10);
+init();
+</script>
+</body>
+</html>

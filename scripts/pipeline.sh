@@ -7,7 +7,8 @@
 #   scripts/pipeline.sh proxies          data/videos/**/*.mp4 -> data/proxies/<name>.mp4 (640x360, 10 fps)
 #   scripts/pipeline.sh detect [VIDEO..] shots/<video>.csv (default: every video with a calib file and a proxy)
 #   scripts/pipeline.sh pages            shots/ends.csv, report/timeline_*.png, review.html, player.html
-#   scripts/pipeline.sh serve            web server for player.html / review.html on $CSD_PORT
+#   scripts/pipeline.sh serve            the app on $CSD_PORT: drop a video, calibrate it, run, watch
+#                                        (scripts/app.py; also serves player.html / review.html)
 #   scripts/pipeline.sh <command ...>    anything else runs as is (bash, python ..., ffprobe ...)
 #
 # Environment: CSD_DRIVE_URL (Drive folder), CSD_JOBS (videos detected in
@@ -72,6 +73,6 @@ case $cmd in
     ;;
   fetch | proxies | pages) "$cmd" ;;
   detect) detect "$@" ;;
-  serve) exec "$PY" scripts/serve.py ;;
+  serve | app) exec "$PY" scripts/app.py ;;
   *) exec "$cmd" "$@" ;;
 esac

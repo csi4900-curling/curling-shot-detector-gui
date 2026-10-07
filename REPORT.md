@@ -17,6 +17,10 @@ detections by eye and `player.html` plays them back.
 Outputs: `shots/<video>.csv` (`shot_idx,time_s,confidence`), `shots/<video>_detail.csv`,
 `shots/ends.csv`, `review.html` (+ `review/thumbs/`), `player.html`, `report/`.
 
+**To use it on a new video:** `docker compose up web`, open <http://localhost:8000/>, drop
+the video, mark each sheet's hog line on a frame, press *Save & run detection*. The shot
+player opens on the new video when processing is done (section 11).
+
 ## 1. Data
 
 5 videos were in the Drive folder (the Drive folder is named `dev`; the 6th video was
@@ -45,11 +49,13 @@ not camera moves. So each video has one calibration.
 
 1. **Proxies**: `scripts/make_proxies.sh` makes 640×360, 10 fps, H.264 proxies with a
    keyframe every 2 s so the player seeks quickly.
-2. **Calibration** (`calib/<video>.json`, done by hand from contrast-enhanced median frames,
-   `tools/grid.py`, `tools/overlay.py`): for every sheet, the hog line at end A (end
+2. **Calibration** (`calib/<video>.json`): for every sheet, the hog line at end A (end
    points on the sheet edges), the direction of play (from the sheet's centre line and
-   from real stone tracks, `tools/trail.py`), and the on-screen stone size. A **gate** is
-   a band across the sheet from 8 px before to 25 px after the hog line.
+   from real stone tracks), and the on-screen stone size. A **gate** is a band across
+   the sheet from 8 px before to 25 px after the hog line. The five videos were
+   calibrated by hand from contrast-enhanced median frames (`tools/grid.py`,
+   `tools/overlay.py`, `tools/trail.py`); new videos are calibrated in the app's editor,
+   which shows the same median frames and motion trails (section 11).
 3. **Per-frame features** (`csd/features.py`): difference each frame with the frame
    0.2 s earlier, threshold it, and label blobs in a box around the gate. The box is
    wider than the gate so that a person standing across it is measured whole. Each blob
@@ -296,6 +302,9 @@ tools/                       calibration and inspection helpers (grid, overlay, 
 scripts/score_judging.py     scores the blind visual check
 scripts/pipeline.sh          one entry point: fetch | proxies | detect | pages | all | serve
 scripts/serve.py             page server with HTTP Range support (needed to seek in the videos)
+scripts/app.py               the app (section 11): upload, frames, calibration API, job runner
+app/                         the app's pages: index.html (drop a video), calibrate.html (editor)
+tests/                       test_app.py (python -m unittest discover -s tests), e2e_app.cjs (browser)
 Dockerfile, docker-compose.yml, .env.example   containerised environment (below)
 ```
 
@@ -303,8 +312,8 @@ Dockerfile, docker-compose.yml, .env.example   containerised environment (below)
 
 ```bash
 docker compose build                          # Python 3.13, ffmpeg, pinned packages (requirements.lock)
-docker compose run --rm csd                   # fetch videos if data/videos is empty -> proxies -> detect -> pages
-docker compose up web                         # http://localhost:8000/player.html and /review.html
+docker compose up web                         # the app: http://localhost:8000/ (also /player.html, /review.html)
+docker compose run --rm csd                   # command line: fetch videos if data/videos is empty -> proxies -> detect -> pages
 docker compose run --rm csd detect proxy_03   # one step: fetch | proxies | detect [VIDEO..] | pages
 ```
 
@@ -318,6 +327,7 @@ environment variables (or a `.env` file, see `.env.example`):
 | `CSD_JOBS` | 1 | videos detected in parallel |
 | `CSD_HOST` | 127.0.0.1 | host address the page server is published on (0.0.0.0 for other machines) |
 | `CSD_PORT` | 8000 | host port of the page server |
+| `CSD_ALLOWED_HOSTS` | empty | extra host names the app answers API calls for (localhost and IP addresses always work) |
 | `CSD_UID`, `CSD_GID` | 1000 | Linux: user and group that own the files written into the repo (`id -u`, `id -g`) |
 
 Checked in this VM: the container reproduces `shots/*.csv`, `shots/ends.csv`,
@@ -335,9 +345,82 @@ scripts/make_proxies.sh data/videos data/proxies
 /opt/venv/bin/python scripts/detect.py --jobs 4
 /opt/venv/bin/python scripts/analyze.py
 /opt/venv/bin/python scripts/make_review.py && /opt/venv/bin/python scripts/make_player.py
-python3 scripts/serve.py         # then open http://localhost:8000/review.html and /player.html
+python3 scripts/app.py           # then open http://localhost:8000/ (the app), /review.html, /player.html
 ```
 
-A new video needs a `calib/<video>.json`: copy one from the same venue and camera
-position (proxy_04 and proxy_05 share theirs), or measure the hog line with
-`tools/grid.py` and check the result with `tools/overlay.py`.
+A new video needs a `calib/<video>.json`. The app's editor writes it (section 11) and can
+start from another video's calibration (proxy_04 and proxy_05 share a camera position).
+Editing the file by hand still works; `tools/grid.py` and `tools/overlay.py` help.
+
+## 11. The app: drop a video, calibrate, run, watch
+
+`docker compose up web` (or `python3 scripts/app.py` without Docker) serves a small local
+web app at <http://localhost:8000/>. It uses only the Python standard library on top of the
+existing code; nothing in the detector changed.
+
+1. **Drop a video** on the home page (MP4, MOV, M4V, MKV, AVI or WebM). It is copied to
+   `data/videos/uploads/<name>.<ext>` (the name is cleaned up to letters, digits, `_` and
+   `-`). The 640×360 proxy starts encoding in the background right away. Very large files
+   can instead be copied into `data/videos/`; they appear in the list. Dropping a file that
+   is already there offers to open the existing copy.
+2. **Calibrate** (`app/calibrate.html`, opens by itself after the upload). The picture is
+   in the proxy's 640×360 coordinates, the space the detector works in, so what is drawn
+   is exactly what `csd/calib.py` builds.
+   * Backgrounds: *Clean* (median of 15 frames across the video, people disappear),
+     *Frame* at any time, and *Motion trail* (what moved in 10 s, red → violet). On the
+     motion trail a sliding stone draws its own path to align the arrow with.
+   * *Add sheet*, then click the two ends of the hog line. An end near another sheet's
+     end snaps to it.
+   * Drag the green arrow tip down the sheet: the direction a stone delivered from the
+     watched end travels.
+   * Size the purple stone gauge on a real stone. It is *auto* by default:
+     hog-line length × 0.29 / 4.75, right when the line spans the sheet.
+   * Band size (8 px before, 25 px after the line) is under each sheet's *Band size*.
+   * Zoom with the mouse wheel; arrow keys nudge the last handle by 0.5 px.
+   * *Copy from…* loads another video's calibration as a starting point.
+3. **Save & run detection** writes `calib/<video>.json` in the existing format (checked
+   with the detector's own `Gate` class; a file saved without changes stays byte for
+   byte the same). Then one background job runs the existing steps unchanged:
+   `scripts/make_proxies.sh` (if the proxy is not ready yet) → `scripts/detect.py` →
+   `scripts/analyze.py` and `scripts/make_player.py`. The page shows each step's
+   progress.
+4. **The shot player opens** on the new video (`player.html?v=<video>`) when the job is
+   done. It now links back to the app (*＋ Add a video*, *Calibrate*).
+
+Choices and limits:
+
+* **One camera position per video.** The editor writes one segment for the whole video.
+  Files with several camera segments still work, but must be edited by hand.
+* **One job at a time.** The steps share `shots/runtime.json`, `player.html` and the CPU;
+  other videos wait in a queue shown on the home page.
+* **Review page not rebuilt.** The app does not rebuild `review.html`, because that
+  rewrites thumbnails for every video (about a minute). Run
+  `docker compose run --rm csd pages` when the review page should include the new video.
+* **Gate ids.** Sheets drawn in the editor get the sheet label as gate id (`S1`). The
+  hand calibrations used `L-S1`. The id only appears in `_detail.csv`.
+* **Safety, for a tool on localhost.** API calls must carry an `X-CSD` header, so other
+  web pages cannot trigger uploads or runs. They must also be addressed to `localhost`,
+  an IP address or a name in `CSD_ALLOWED_HOSTS`, which protects against DNS
+  rebinding. Video ids are looked up, never used as paths. Upload names are cleaned.
+
+Tests (this VM, CPU only):
+
+* `python -m unittest discover -s tests`: 6 tests, passing on the host and inside the
+  Docker image. They cover upload, proxy job, the three backgrounds, calibration save
+  and validation, request guards and static Range requests. Each existing calibration
+  round-trips byte for byte.
+* `tests/e2e_app.cjs`, a real browser (Playwright, Chromium) driving the pages with
+  mouse clicks and drags:
+  * **Unchanged saves:** opening each of the five videos' calibration and pressing
+    *Save* leaves all five files unchanged (on the host and in Docker).
+  * **Redraw from scratch:** all sheets were deleted and drawn again by clicking the
+    hog-line ends and dragging the arrow at the hand-calibrated coordinates. The
+    points came out exact (0 px error). *Save & run* opened the player by itself in
+    82–91 s per video. All five `shots/<video>.csv` were byte-identical to the
+    committed ones (136 / 200 / 95 / 140 / 159).
+  * **Upload in Docker:** a 10-minute clip of proxy_03 named
+    `Practice session 03 (10 min).mp4` was uploaded and opened in the editor. After
+    *Copy from proxy_03* and *Save & run*, the container made the proxy, ran
+    detection and opened the player in 35 s with 6 deliveries. The full proxy_03 run
+    has the same 6 in its first 10 minutes.
+* BLIND_RESULTS

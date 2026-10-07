@@ -1,8 +1,8 @@
 # Wheelchair curling shot detector: CPU-only runtime (Python 3.13, OpenCV, ffmpeg).
 #
 #   docker compose build
-#   docker compose run --rm csd            # fetch videos if needed -> proxies -> detect -> pages
-#   docker compose up web                  # http://localhost:8000/player.html and /review.html
+#   docker compose up web                  # the app: http://localhost:8000/ (drop, calibrate, run, watch)
+#   docker compose run --rm csd            # command line: fetch videos if needed -> proxies -> detect -> pages
 #
 # The compose file mounts this repo at /app, so outputs (shots/, report/,
 # review/, *.html) and data/ land in the working copy.

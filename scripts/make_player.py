@@ -11,6 +11,16 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"}
+
+
+def sources(videos) -> dict:
+    """Original file of each video (same lookup as make_proxies.sh: file name without extension)."""
+    found = {}
+    for p in sorted((ROOT / "data" / "videos").rglob("*")):
+        if p.is_file() and p.suffix.lower() in VIDEO_EXTS and not p.name.startswith("."):
+            found.setdefault(p.name[: -len(p.suffix)], p.relative_to(ROOT).as_posix())
+    return {v: found[v] for v in videos if v in found}
 
 
 def main():
@@ -28,8 +38,8 @@ def main():
                       "direction": r["direction"]} for r in rows]
         durations[v] = rt[v]["duration_s"]
     html = (ROOT / "scripts" / "player_template.html").read_text()
-    html = html.replace("/*__DATA__*/null", json.dumps({"videos": videos, "durations": durations},
-                                                       separators=(",", ":")))
+    html = html.replace("/*__DATA__*/null", json.dumps({"videos": videos, "durations": durations,
+                                                        "sources": sources(videos)}, separators=(",", ":")))
     (ROOT / "player.html").write_text(html)
     print("wrote player.html:", {v: len(s) for v, s in videos.items()})
 
