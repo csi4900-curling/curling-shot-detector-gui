@@ -294,7 +294,39 @@ scripts/make_player.py       -> player.html
 tools/                       calibration and inspection helpers (grid, overlay, trail, timeline,
                              camera_moves, event_sheet, make_judging)
 scripts/score_judging.py     scores the blind visual check
+scripts/pipeline.sh          one entry point: fetch | proxies | detect | pages | all | serve
+scripts/serve.py             page server with HTTP Range support (needed to seek in the videos)
+Dockerfile, docker-compose.yml, .env.example   containerised environment (below)
 ```
+
+### With Docker (any machine with Docker; nothing else to install)
+
+```bash
+docker compose build                          # Python 3.13, ffmpeg, pinned packages (requirements.lock)
+docker compose run --rm csd                   # fetch videos if data/videos is empty -> proxies -> detect -> pages
+docker compose up web                         # http://localhost:8000/player.html and /review.html
+docker compose run --rm csd detect proxy_03   # one step: fetch | proxies | detect [VIDEO..] | pages
+```
+
+The compose file mounts the repository at `/app`, so `data/`, `shots/`, `report/`,
+`review/` and the two pages are written into the working copy. Settings are optional
+environment variables (or a `.env` file, see `.env.example`):
+
+| Variable | Default | Use |
+|---|---|---|
+| `CSD_DRIVE_URL` | the Drive folder in CLAUDE.md | where `fetch` downloads the videos from |
+| `CSD_JOBS` | 1 | videos detected in parallel |
+| `CSD_HOST` | 127.0.0.1 | host address the page server is published on (0.0.0.0 for other machines) |
+| `CSD_PORT` | 8000 | host port of the page server |
+| `CSD_UID`, `CSD_GID` | 1000 | Linux: user and group that own the files written into the repo (`id -u`, `id -g`) |
+
+Checked in this VM: the container reproduces `shots/*.csv`, `shots/ends.csv`,
+`review.html`, its thumbnails and `player.html` byte for byte from the same proxies
+(the timeline PNGs differ only in font). A proxy of proxy_03 encoded by the container's
+ffmpeg (7.1; the host has 6.1) gave the same `shots/proxy_03.csv` byte for byte; the other
+four videos were not re-encoded in the container. Docker image: about 1.5 GB on disk.
+
+### Without Docker
 
 ```bash
 /opt/venv/bin/pip install -r requirements.txt          # numpy, scipy, opencv-python-headless, gdown (+ matplotlib for plots)
@@ -303,7 +335,7 @@ scripts/make_proxies.sh data/videos data/proxies
 /opt/venv/bin/python scripts/detect.py --jobs 4
 /opt/venv/bin/python scripts/analyze.py
 /opt/venv/bin/python scripts/make_review.py && /opt/venv/bin/python scripts/make_player.py
-python3 -m http.server 8000      # then open http://localhost:8000/review.html and /player.html
+python3 scripts/serve.py         # then open http://localhost:8000/review.html and /player.html
 ```
 
 A new video needs a `calib/<video>.json`: copy one from the same venue and camera

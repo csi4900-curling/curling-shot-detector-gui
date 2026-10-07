@@ -18,7 +18,11 @@ def main():
     rt = json.loads((ROOT / "shots" / "runtime.json").read_text())
     for p in sorted((ROOT / "calib").glob("*.json")):
         v = p.stem
-        rows = list(csv.DictReader(open(ROOT / "shots" / f"{v}_detail.csv")))
+        det = ROOT / "shots" / f"{v}_detail.csv"
+        if not det.exists() or v not in rt:
+            print(f"skip {v}: run scripts/detect.py {v} first")
+            continue
+        rows = list(csv.DictReader(open(det)))
         videos[v] = [{"shot_idx": int(r["shot_idx"]), "time_s": float(r["time_s"]),
                       "confidence": float(r["confidence"]), "sheet": r["sheet"],
                       "direction": r["direction"]} for r in rows]

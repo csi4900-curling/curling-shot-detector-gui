@@ -64,8 +64,13 @@ def main():
     videos = sorted(p.stem for p in (ROOT / "calib").glob("*.json"))
     items = []
     for vi, v in enumerate(videos):
-        rows = list(csv.DictReader(open(ROOT / "shots" / f"{v}_detail.csv")))
-        cap = cv2.VideoCapture(str(ROOT / "data" / "proxies" / f"{v}.mp4"))
+        proxy, det = ROOT / "data" / "proxies" / f"{v}.mp4", ROOT / "shots" / f"{v}_detail.csv"
+        missing = [x.relative_to(ROOT).as_posix() for x in (proxy, det) if not x.exists()]
+        if missing:
+            print(f"skip {v}: missing {', '.join(missing)}", flush=True)
+            continue
+        rows = list(csv.DictReader(open(det)))
+        cap = cv2.VideoCapture(str(proxy))
         dur = cap.get(cv2.CAP_PROP_FRAME_COUNT) / FPS
         outdir = ROOT / "review" / "thumbs" / v
         outdir.mkdir(parents=True, exist_ok=True)

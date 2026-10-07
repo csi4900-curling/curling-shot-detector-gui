@@ -126,7 +126,7 @@ vid.addEventListener("error", () => {
   const w = $("warn");
   w.innerHTML = `Could not play <code>${vid.getAttribute("src")}</code> (file missing, or this browser lacks H.264).
     Videos are not in the repository: download them, run <code>scripts/make_proxies.sh</code>, switch Source, or use “Choose file…”.
-    Open this page through a local web server (e.g. <code>python -m http.server</code>) if the browser blocks local files.`;
+    Open this page through <code>python scripts/serve.py</code> or <code>docker compose up web</code> (both support seeking) if the browser blocks local files.`;
   w.classList.add("on");
 });
 

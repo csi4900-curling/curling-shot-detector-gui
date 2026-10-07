@@ -60,8 +60,12 @@ def main():
     all_rows, summary = [], {}
     for p in sorted((ROOT / "calib").glob("*.json")):
         v = p.stem
+        det = ROOT / "shots" / f"{v}_detail.csv"
+        if not det.exists() or v not in rt:
+            print(f"skip {v}: run scripts/detect.py {v} first")
+            continue
         rows = [dict(r, time_s=float(r["time_s"]), confidence=float(r["confidence"]))
-                for r in csv.DictReader(open(ROOT / "shots" / f"{v}_detail.csv"))]
+                for r in csv.DictReader(open(det))]
         sheets = sorted({r["sheet"] for r in rows})
         vs = {"detections": len(rows), "sheets": {}}
         fig, axes = plt.subplots(len(sheets), 1, figsize=(13, 1.7 * len(sheets) + 0.6), squeeze=False)
