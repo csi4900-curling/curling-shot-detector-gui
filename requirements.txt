@@ -2,3 +2,4 @@ numpy>=1.26
 scipy>=1.11
 opencv-python-headless>=4.8
 gdown>=5
+matplotlib>=3.8      # report plots only

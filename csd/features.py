@@ -6,8 +6,9 @@ For every proxy frame we difference against the frame LAG frames earlier
 whole) into connected components.  Components touching the gate are classed
 by their full area relative to the expected stone area at that gate:
 
-  stone-like : MIN_REL..MAX_REL x stone area  (a moving stone gives one or two
-               such blobs: leading and trailing edge)
+  stone-like : MIN_REL..MAX_REL x stone area and compact (a moving stone
+               gives one or two such blobs: leading and trailing edge;
+               delivery sticks and swinging ropes give thin, elongated ones)
   big        : > MAX_REL x stone area          (people, wheelchairs, sticks)
 
 Per gate and frame we store:
@@ -32,6 +33,8 @@ LAG = 2              # frames between differenced frames (0.2 s at 10 fps)
 DIFF_T = 22          # grey-level change threshold
 MIN_REL = 0.15       # min component area (x stone area) to count as stone-like
 MAX_REL = 3.0        # above this a component is "big" (person / chair)
+MAX_ELONG = 4.0      # stone blobs are compact: bbox long side / short side
+MIN_FILL = 0.25      # ... and fill their bbox (thin sticks / ropes do not)
 NFEAT = 6
 MARGIN_D = 4.0      # grow the gate box by this many stone diameters
 _KERNEL = np.ones((2, 2), np.uint8)
@@ -102,7 +105,12 @@ def extract(proxy_path: str, calib: Calib, t0: float = 0.0, t1: float | None = N
                 continue
             areas = stats[1:, cv2.CC_STAT_AREA].astype(np.float32) / g.stone_area
             cs = cents[1:] + [X0, Y0]
-            stone = inside & (areas >= MIN_REL) & (areas <= MAX_REL)
+            bw = stats[1:, cv2.CC_STAT_WIDTH].astype(np.float32)
+            bh = stats[1:, cv2.CC_STAT_HEIGHT].astype(np.float32)
+            elong = np.maximum(bw, bh) / np.maximum(1.0, np.minimum(bw, bh))
+            fill = stats[1:, cv2.CC_STAT_AREA] / np.maximum(1.0, bw * bh)
+            compact = (elong <= MAX_ELONG) & (fill >= MIN_FILL)
+            stone = inside & (areas >= MIN_REL) & (areas <= MAX_REL) & compact
             big = inside & (areas > MAX_REL)
             row[1] = areas[big].sum()
             if stone.any():
