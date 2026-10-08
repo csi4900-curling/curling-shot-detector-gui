@@ -1,0 +1,12 @@
+#!/bin/sh
+# Checks CSD_BACKEND_URL before nginx's template step uses it (sourced by the image's entrypoint).
+set -eu
+CSD_BACKEND_URL="${CSD_BACKEND_URL%/}"
+case "$CSD_BACKEND_URL" in
+  http://*/* | https://*/*)
+    echo "CSD_BACKEND_URL must be scheme://host[:port] without a path (got '$CSD_BACKEND_URL')" >&2; exit 1 ;;
+  http://?* | https://?*) ;;
+  *) echo "CSD_BACKEND_URL must start with http:// or https:// (got '$CSD_BACKEND_URL')" >&2; exit 1 ;;
+esac
+export CSD_BACKEND_URL
+echo "csd: forwarding /api/ to $CSD_BACKEND_URL"

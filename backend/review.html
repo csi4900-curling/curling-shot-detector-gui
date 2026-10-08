@@ -105,6 +105,8 @@ try { verdicts = JSON.parse(localStorage.getItem(STORE_KEY) || "{}") || {}; } ca
 function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(verdicts)); } catch (e) { /* storage unavailable */ } }
 
 const $ = (id) => document.getElementById(id);
+// the frontend's shot player (make_review.py: CSD_PLAYER_URL)
+const PLAYER = "http://localhost:8000/player.html";
 const items = DATA.items;
 const videos = [...new Set(items.map(i => i.video))];
 $("fVideo").innerHTML = '<option value="all">All videos</option>' + videos.map(v => `<option>${v}</option>`).join("");
@@ -143,7 +145,7 @@ function card(it, i) {
     `<figure><img loading="lazy" src="${src}" alt="frame at ${DATA.offsets[j] >= 0 ? "+" : ""}${DATA.offsets[j]} s" data-i="${i}">
      <figcaption>${DATA.offsets[j] >= 0 ? "+" : "−"}${Math.abs(DATA.offsets[j])} s</figcaption></figure>`).join("");
   return `<div class="card ${vd ? "v-" + vd : ""}" id="c${i}" data-i="${i}">
-    <div class="meta">${head}<a href="player.html?v=${encodeURIComponent(it.video)}&t=${it.time_s}" target="_blank" rel="noopener">open in player ↗</a></div>
+    <div class="meta">${head}<a href="${PLAYER}?v=${encodeURIComponent(it.video)}&t=${it.time_s}" target="_blank" rel="noopener">open in player ↗</a></div>
     <div class="thumbs">${figs}</div>
     <div class="verdict">
       <button class="ok ${vd === "correct" ? "on" : ""}" data-v="correct" data-i="${i}">${okL}</button>
@@ -208,7 +210,7 @@ document.addEventListener("keydown", (e) => {
   else if (k === "n" || k === "2") { setVerdict(focusIdx, "wrong", false); setFocus(focusIdx + 1); }
   else if (k === "u" || k === "0") setVerdict(focusIdx, null);
   else if (k === "Enter") openLightbox(focusIdx);
-  else if (k === "p") { const it = shown[focusIdx]; if (it) window.open(`player.html?v=${encodeURIComponent(it.video)}&t=${it.time_s}`, "_blank"); }
+  else if (k === "p") { const it = shown[focusIdx]; if (it) window.open(`${PLAYER}?v=${encodeURIComponent(it.video)}&t=${it.time_s}`, "_blank"); }
 });
 ["fVideo", "fKind", "fConf", "fTodo", "fSort"].forEach(id => $(id).addEventListener("change", () => { focusIdx = 0; render(); }));
 $("btnExport").addEventListener("click", () => {

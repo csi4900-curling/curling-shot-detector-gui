@@ -1,0 +1,24 @@
+# Curling shot detector, frontend: the GUI and the gateway that forwards /api/ to the backend.
+# Settings come from the environment or a .env file next to this one (see .env.example).
+#
+#   docker compose up -d --build        then open http://localhost:${CSD_PORT:-8000}/
+#   docker compose logs -f web          gateway log (each request, and errors reaching the backend)
+#   docker compose down
+#
+# The backend runs from its own folder: `docker compose up -d` there first. It joins the Docker
+# network "csd" as csd-backend, where this gateway sends /api/ by default. A backend elsewhere:
+# set CSD_BACKEND_URL; the network must still exist (`docker network create csd` once).
+services:
+  web:
+    build: .
+    image: csd-frontend
+    environment:
+      CSD_BACKEND_URL: ${CSD_BACKEND_URL:-http://csd-backend:8001}
+    ports:
+      - "${CSD_HOST:-127.0.0.1}:${CSD_PORT:-8000}:8000"
+    networks: [csd]
+
+networks:
+  csd:
+    name: ${CSD_NETWORK:-csd}
+    external: true    # created by the backend's docker compose

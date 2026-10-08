@@ -2,7 +2,7 @@
 
 Finds the timestamp of every stone delivery in the fixed-camera training videos and
 lists them in `shots/<video>.csv` (`shot_idx,time_s,confidence`). `review.html` checks
-detections by eye and `player.html` plays them back.
+detections by eye and the frontend's shot player plays them back.
 
 **Status: runs end to end on all 5 videos (the 6th was not in the Drive folder yet).**
 
@@ -15,11 +15,12 @@ detections by eye and `player.html` plays them back.
 | runtime, 2-h video on 4 CPU cores, no GPU | about **3–4.5 min** (proxy about 2–3.5 min + detection about 1 min) |
 
 Outputs: `shots/<video>.csv` (`shot_idx,time_s,confidence`), `shots/<video>_detail.csv`,
-`shots/ends.csv`, `review.html` (+ `review/thumbs/`), `player.html`, `report/`.
+`shots/ends.csv`, `review.html` (+ `review/thumbs/`), `report/`.
 
-**To use it on a new video:** `docker compose up web`, open <http://localhost:8000/>, drop
-the video, mark each sheet's hog line on a frame, press *Save & run detection*. The shot
-player opens on the new video when processing is done (section 11).
+**To use it on a new video:** `docker compose up -d` here (the backend), then in the
+frontend's folder; open <http://localhost:8000/>, drop the video, mark each sheet's hog
+line on a frame, press *Save & run detection*. The shot player opens on the new video when
+processing is done (sections 11 and 12).
 
 ## 1. Data
 
@@ -296,41 +297,43 @@ csd/events.py                peaks, direction fit, confidence, cleanup rules
 scripts/detect.py            -> shots/<video>.csv, shots/<video>_detail.csv, shots/runtime.json
 scripts/analyze.py           -> shots/ends.csv, report/ends_summary.json, report/timeline_*.png
 scripts/make_review.py       -> review.html + review/thumbs/
-scripts/make_player.py       -> player.html
 tools/                       calibration and inspection helpers (grid, overlay, trail, timeline,
                              camera_moves, event_sheet, make_judging)
 scripts/score_judging.py     scores the blind visual check
 scripts/pipeline.sh          one entry point: fetch | proxies | detect | pages | all | serve
-scripts/serve.py             page server with HTTP Range support (needed to seek in the videos)
-scripts/app.py               the app (section 11): upload, frames, calibration API, job runner
-app/                         the app's pages: index.html (drop a video), calibrate.html (editor)
-tests/                       test_app.py (python -m unittest discover -s tests), e2e_app.cjs (browser)
+scripts/serve.py             static files with HTTP Range support (api/server.py uses it for videos)
+api/server.py                the HTTP API (sections 11, 12): upload, frames, calibration, jobs, shots
+tests/test_api.py            python -m unittest discover -s tests
 Dockerfile, docker-compose.yml, .env.example   containerised environment (below)
 ```
+
+The GUI (home page, calibration editor, shot player) is the frontend, a separate folder
+that reaches this API through its own gateway (section 12).
 
 ### With Docker (any machine with Docker; nothing else to install)
 
 ```bash
 docker compose build                          # Python 3.13, ffmpeg, pinned packages (requirements.lock)
-docker compose up web                         # the app: http://localhost:8000/ (also /player.html, /review.html)
+docker compose up -d                          # the API for the frontend: http://localhost:8001/api/videos
 docker compose run --rm csd                   # command line: fetch videos if data/videos is empty -> proxies -> detect -> pages
 docker compose run --rm csd detect proxy_03   # one step: fetch | proxies | detect [VIDEO..] | pages
 ```
 
-The compose file mounts the repository at `/app`, so `data/`, `shots/`, `report/`,
-`review/` and the two pages are written into the working copy. Settings are optional
+The compose file mounts this folder at `/app`, so `data/`, `calib/`, `shots/`, `report/`,
+`review/` and `review.html` are written into the working copy. Settings are optional
 environment variables (or a `.env` file, see `.env.example`):
 
 | Variable | Default | Use |
 |---|---|---|
 | `CSD_DRIVE_URL` | the Drive folder in CLAUDE.md | where `fetch` downloads the videos from |
 | `CSD_JOBS` | 1 | videos detected in parallel |
-| `CSD_HOST` | 127.0.0.1 | host address the page server is published on (0.0.0.0 for other machines) |
-| `CSD_PORT` | 8000 | host port of the page server |
-| `CSD_ALLOWED_HOSTS` | empty | extra host names the app answers to, pages and API (localhost and IP addresses always work) |
-| `CSD_UID`, `CSD_GID` | 1000 | Linux: user and group that own the files written into the repo (`id -u`, `id -g`) |
+| `CSD_HOST` | 127.0.0.1 | host address the API is published on (0.0.0.0 for other machines) |
+| `CSD_PORT` | 8001 | host port of the API |
+| `CSD_NETWORK` | `csd` | Docker network shared with the frontend |
+| `CSD_ALLOWED_HOSTS` | empty | extra host names requests may be addressed to (localhost and IP addresses always work) |
+| `CSD_UID`, `CSD_GID` | 1000 | Linux: user and group that own the files written into the folder (`id -u`, `id -g`) |
 
-Checked in this VM: the container reproduces `shots/*.csv`, `shots/ends.csv`,
+Checked in this VM, before the split: the container reproduces `shots/*.csv`, `shots/ends.csv`,
 `review.html`, its thumbnails and `player.html` byte for byte from the same proxies
 (the timeline PNGs differ only in font). A proxy of proxy_03 encoded by the container's
 ffmpeg (7.1; the host has 6.1) gave the same `shots/proxy_03.csv` byte for byte; the other
@@ -344,8 +347,8 @@ four videos were not re-encoded in the container. Docker image: about 1.5 GB on 
 scripts/make_proxies.sh data/videos data/proxies
 /opt/venv/bin/python scripts/detect.py --jobs 4
 /opt/venv/bin/python scripts/analyze.py
-/opt/venv/bin/python scripts/make_review.py && /opt/venv/bin/python scripts/make_player.py
-python3 scripts/app.py           # then open http://localhost:8000/ (the app), /review.html, /player.html
+/opt/venv/bin/python scripts/make_review.py
+python3 api/server.py            # the API on http://localhost:8001/, for the frontend
 ```
 
 A new video needs a `calib/<video>.json`. The app's editor writes it (section 11) and can
@@ -354,7 +357,12 @@ Editing the file by hand still works; `tools/grid.py` and `tools/overlay.py` hel
 
 ## 11. The app: drop a video, calibrate, run, watch
 
-`docker compose up web` (or `python3 scripts/app.py` without Docker) serves a small local
+*Written, and tested, before the split into frontend and backend (section 12). Paths are
+as they were then: `scripts/app.py` is now `api/server.py`; `app/index.html`,
+`app/calibrate.html` and `player.html` are now the frontend's `web/` pages, and the
+player reads the shots from the API instead of `scripts/make_player.py` building it.*
+
+`docker compose up web` (or `python3 scripts/app.py` without Docker) served a small local
 web app at <http://localhost:8000/>. It uses only the Python standard library on top of the
 existing code. The detector (`csd/`) did not change.
 
@@ -491,3 +499,42 @@ Tests (this VM, CPU only):
   * images built before this change need `CSD_BIND`, which compose now sets.
 
   All 12 are fixed, and the browser and unit tests were run again afterwards.
+
+## 12. Split into frontend and backend
+
+The project is now two folders, each with its own Dockerfile, compose file and README,
+ready to become two repositories. The aim: the same GUI in front of another detection
+engine.
+
+* **Backend** (this folder): the HTTP API (`api/server.py`, port 8001) and the engine
+  (`csd/`, `scripts/`, `tools/`), unchanged. The API no longer serves pages or files: only
+  `/api/...`. Two endpoints were added for what the pages used to read as files:
+  `GET /api/shots[?v=]` (the `_detail.csv` rows as JSON, with the video's length) and
+  `GET /api/video?v=&kind=proxy|source` (the video, with Range requests). A detection job's
+  last step is now only the per-end summary (`scripts/analyze.py`); `scripts/make_player.py`
+  and the generated `player.html` are gone, because the player is a page of the frontend.
+* **Frontend**: the three pages, a facade (`web/facades/backend.js`, the only code that
+  calls the backend) and an nginx gateway (port 8000) that serves the pages and forwards
+  `/api/` to the backend. The browser sees one origin, so the backend needs no CORS. The
+  frontend's `API.md` is the contract a replacement engine has to serve.
+* **Between them**: the backend's compose file creates the Docker network `csd`, on which
+  the API answers as `csd-backend`; the frontend's compose file joins it. The gateway
+  passes the browser's `Host` header on, so the backend's DNS-rebinding check still sees
+  the name the user typed.
+* `review.html` stays here as an evaluation page of this engine. Its *open in player* links
+  now go to the frontend's player (`CSD_PLAYER_URL`, default
+  `http://localhost:8000/player.html`).
+
+Checked in this VM after the split:
+
+* Both images build from their own folders (`csd-backend` 1.5 GB, `csd-frontend` 93 MB),
+  and each starts from its own compose file.
+* One detection through the whole chain: the browser test (`tests/e2e.cjs run proxy_03`
+  in the frontend) opened proxy_03's saved calibration through the gateway, pressed *Save &
+  run detection*, and the player opened by itself with 95 deliveries (91 s and 105 s, two
+  runs). `shots/proxy_03.csv` and `_detail.csv` came out byte-identical to the committed
+  ones. The second run came right after the backend container was recreated with a new
+  address, which the gateway picked up by itself.
+* Through the gateway: video Range requests (206), frames, the five videos' shot lists,
+  and the request guards (wrong `Host`, cross-site, missing `X-CSD`: all 403).
+* The 17 unit tests pass, on the host and in the backend's container.

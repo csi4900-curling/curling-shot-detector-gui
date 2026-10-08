@@ -1,10 +1,10 @@
-"""Tests for scripts/app.py (stdlib unittest; needs ffmpeg).
+"""Tests for api/server.py (stdlib unittest; needs ffmpeg).
 
   python -m unittest discover -s tests -v
 
 Uploads, proxies, calibrations and caches go to a temporary directory; the
-repository's calib/ files are only read.  Detection itself is exercised by
-tests/e2e_app.cjs, which runs the real pipeline through the browser.
+folder's calib/ and shots/ files are only read.  The frontend's tests/e2e.cjs
+runs a real detection through the pages, the gateway and this API.
 """
 import http.client
 import json
@@ -21,8 +21,8 @@ import cv2
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
-import app  # noqa: E402
+sys.path.insert(0, str(ROOT / "api"))
+import server as app  # noqa: E402
 from csd.calib import load_calib  # noqa: E402
 
 GATE = {"id": "S1", "sheet": "S1", "hog": [[40, 220], [300, 224]], "toward": [168, 252],
@@ -66,7 +66,7 @@ class AppTest(unittest.TestCase):
         data = r.read()
         c.close()
         ctype = r.getheader("Content-Type", "")
-        return r.status, (json.loads(data) if "json" in ctype else data), r
+        return r.status, (json.loads(data) if "json" in ctype and data else data), r
 
     def upload(self, path: Path, name=None):
         return self.req("POST", f"/api/upload?name={name or path.name}".replace(" ", "%20"),
@@ -191,7 +191,7 @@ class AppTest(unittest.TestCase):
     def test_request_guards(self):
         st, d, _ = self.req("GET", "/api/videos", headers={"Host": "attacker.example:8000"})
         self.assertEqual(st, 403)
-        for path in ("/calib/proxy_01.json", "/app/index.html", "/"):   # files too (DNS rebinding)
+        for path in ("/calib/proxy_01.json", "/api/shots", "/"):   # every path (DNS rebinding)
             with self.subTest(path=path):
                 st, _, _ = self.req("GET", path, headers={"Host": "attacker.example"})
                 self.assertEqual(st, 403)
@@ -271,7 +271,7 @@ class AppTest(unittest.TestCase):
             release.wait(10)
         jobs._proxy = lambda j: None
         jobs._detect = fake_detect
-        jobs._pages = lambda j: None
+        jobs._summary = lambda j: None
         jobs.start()
         jobs.submit("v", full=True)
         self.assertTrue(started.wait(10))
@@ -289,7 +289,7 @@ class AppTest(unittest.TestCase):
         self.assertIsNot(runs[0], runs[1])
 
     def test_pipeline_survives_a_video_with_no_deliveries(self):
-        """detect.py, analyze.py and make_player.py on a video where nothing moves (used to crash)."""
+        """detect.py, analyze.py and make_review.py on a video where nothing moves (used to crash)."""
         root = self.tmp / "repo"
         for d in ("csd", "scripts", "tools"):
             shutil.copytree(ROOT / d, root / d, ignore=shutil.ignore_patterns("__pycache__"))
@@ -300,13 +300,12 @@ class AppTest(unittest.TestCase):
                         "-pix_fmt", "yuv420p", str(root / "data/proxies/still.mp4")], check=True)
         (root / "calib/still.json").write_text(json.dumps(
             {"video": "still", "segments": [{"start_s": 0, "end_s": 21, "gates": [{**GATE, "end": "A"}]}]}))
-        for script in ("detect.py", "analyze.py", "make_player.py", "make_review.py"):
+        for script in ("detect.py", "analyze.py", "make_review.py"):
             with self.subTest(script=script):
                 r = subprocess.run([sys.executable, f"scripts/{script}"] + (["still"] if script == "detect.py" else []),
                                    cwd=root, capture_output=True, text=True)
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual((root / "shots/still.csv").read_text().strip(), "shot_idx,time_s,confidence")
-        self.assertIn('"still":[]', (root / "player.html").read_text())
 
     def test_review_moments_survive_a_rebuild(self):
         import make_review
@@ -316,17 +315,75 @@ class AppTest(unittest.TestCase):
         self.assertEqual(make_review.random_moments(20.0, np.array([]), 20, np.random.default_rng(1)), [10.1])
         self.assertEqual(make_review.random_moments(2.0, np.array([]), 20, np.random.default_rng(1)), [1.0])
 
-    def test_static_pages_and_range(self):
-        st, _, r = self.req("GET", "/")
-        self.assertEqual((st, r.getheader("Location")), (302, "/app/index.html"))
-        for page in ("/app/index.html", "/app/calibrate.html", "/player.html"):
-            st, _, r = self.req("GET", page)
-            self.assertEqual(st, 200, page)
-            self.assertEqual(r.getheader("Cache-Control"), "no-cache", page)   # player.html changes after a run
-        st, body, r = self.req("GET", "/app/app.css", headers={"Range": "bytes=0-9"})
-        self.assertEqual(st, 206)
-        self.assertEqual(len(body), 10)
+    def test_api_only(self):
+        for path in ("/", "/calib/proxy_01.json", "/index.html", "/review.html"):   # no files outside /api/
+            with self.subTest(path=path):
+                st, d, _ = self.req("GET", path)
+                self.assertEqual(st, 404)
+                self.assertIn("backend API", d["error"])
 
+    def test_shots(self):
+        for f in ("proxy_03_detail.csv", "runtime.json"):
+            shutil.copy(ROOT / "shots" / f, app.SHOTS / f)
+        try:
+            st, d, _ = self.req("GET", "/api/shots?v=proxy_03")
+            self.assertEqual(st, 200, d)
+            self.assertEqual(d["id"], "proxy_03")
+            self.assertEqual(d["duration_s"], json.loads((ROOT / "shots/runtime.json").read_text())["proxy_03"]["duration_s"])
+            with open(ROOT / "shots/proxy_03_detail.csv") as f:
+                n = sum(1 for _ in f) - 1
+            self.assertEqual(len(d["shots"]), n)
+            s0 = d["shots"][0]
+            self.assertEqual(sorted(s0), ["confidence", "direction", "sheet", "shot_idx", "t_cross", "time_s"])
+            self.assertIsInstance(s0["shot_idx"], int)
+            self.assertIsInstance(s0["time_s"], float)
+            long = "Practice_session_03_10_min_from_the_far_camera"   # upload ids reach 60 characters
+            shutil.copy(ROOT / "shots/proxy_03_detail.csv", app.SHOTS / f"{long}_detail.csv")
+            st, d, _ = self.req("GET", "/api/shots")
+            self.assertEqual(st, 200)
+            self.assertEqual([x["id"] for x in d["videos"]], [long, "proxy_03"])
+            self.assertIsNone(d["videos"][0]["duration_s"])       # not in runtime.json, no video file
+            st, d, _ = self.req("GET", f"/api/shots?v={long}")
+            self.assertEqual((st, len(d["shots"])), (200, n))
+            for vid in ("nope", "../shots/proxy_03", ".x"):
+                with self.subTest(vid=vid):
+                    st, _, _ = self.req("GET", f"/api/shots?v={vid}")
+                    self.assertEqual(st, 404)
+        finally:
+            for f in app.SHOTS.iterdir():
+                f.unlink()
+
+    def test_calibration_without_its_video(self):
+        """The editor's "Copy from" reads calibrations whose video files are not here."""
+        shutil.copy(ROOT / "calib/proxy_02.json", app.CALIB / "proxy_02.json")
+        st, d, _ = self.req("GET", "/api/calib?v=proxy_02")
+        self.assertEqual(st, 200, d)
+        self.assertEqual(d["calib"], json.loads((ROOT / "calib/proxy_02.json").read_text()))
+        self.assertFalse(d["has_source"] or d["has_proxy"])
+        st, d, _ = self.req("GET", "/api/frame?v=proxy_02&mode=frame")   # no frames without the video
+        self.assertEqual(st, 404)
+
+    def test_video_file_with_range(self):
+        vid = "rangeclip"
+        shutil.copy(self.clip, app.VIDEOS / f"{vid}.mp4")
+        try:
+            size = self.clip.stat().st_size
+            st, body, r = self.req("GET", f"/api/video?v={vid}&kind=source", headers={"Range": "bytes=0-9"})
+            self.assertEqual(st, 206)
+            self.assertEqual(body, self.clip.read_bytes()[:10])
+            self.assertEqual(r.getheader("Content-Range"), f"bytes 0-9/{size}")
+            st, body, r = self.req("GET", f"/api/video?v={vid}&kind=source")
+            self.assertEqual((st, len(body), r.getheader("Content-Type")), (200, size, "video/mp4"))
+            st, body, r = self.req("HEAD", f"/api/video?v={vid}&kind=source")
+            self.assertEqual((st, body, r.getheader("Content-Length")), (200, b"", str(size)))
+            st, d, _ = self.req("GET", f"/api/video?v={vid}&kind=proxy")     # not made in this test
+            self.assertEqual(st, 404)
+            st, d, _ = self.req("GET", f"/api/video?v={vid}&kind=other")
+            self.assertEqual(st, 400)
+            st, d, _ = self.req("HEAD", "/api/video?v=nope&kind=source")
+            self.assertEqual(st, 404)
+        finally:
+            (app.VIDEOS / f"{vid}.mp4").unlink()
 
 if __name__ == "__main__":
     unittest.main()

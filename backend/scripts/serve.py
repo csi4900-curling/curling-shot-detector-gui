@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Serve the repo (player.html, review.html, data/proxies/*.mp4) over HTTP.
+"""Serve this folder (review.html, report/) over HTTP, with HTTP Range support.
 
-Unlike `python -m http.server`, this answers HTTP Range requests, which the
-browser needs to seek inside the videos (jumping to a shot in player.html).
+Unlike `python -m http.server`, this answers HTTP Range requests, which a
+browser needs to seek inside videos; api/server.py reuses Handler for that.
+review.html also opens straight from the disk; this is for viewing it from
+another machine.
 
-  python scripts/serve.py [--port 8000] [--bind 0.0.0.0]
+  python scripts/serve.py [--port 8002] [--bind 127.0.0.1]
 """
 import argparse
 import os
@@ -70,11 +72,11 @@ class Handler(SimpleHTTPRequestHandler):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", type=int, default=int(os.environ.get("CSD_PORT", 8000)))
-    ap.add_argument("--bind", default="0.0.0.0")
+    ap.add_argument("--port", type=int, default=8002)
+    ap.add_argument("--bind", default="127.0.0.1")
     a = ap.parse_args()
     srv = ThreadingHTTPServer((a.bind, a.port), partial(Handler, directory=str(ROOT)))
-    print(f"serving {ROOT} on port {a.port}: open /player.html or /review.html", flush=True)
+    print(f"serving {ROOT} on port {a.port}: open /review.html", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

@@ -188,6 +188,7 @@
     </div>
   </aside>
 </div>
+<script src="facades/backend.js"></script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -199,13 +200,7 @@ let view = { x: 0, y: 0, w: W, h: H }, drag = null, dirty = false, bgMode = "med
 let jobTimer = null, frameTimer = null, hover = null, busy = false, shotTimes = [];
 
 // ---------------------------------------------------------------- helpers
-async function api(method, path, body) {
-  const r = await fetch(path, { method, headers: { "X-CSD": "1", "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body) });
-  let d = null; try { d = await r.json(); } catch (e) { /* not JSON */ }
-  if (!r.ok) throw new Error((d && d.error) || `${r.status} ${r.statusText}`);
-  return d;
-}
+const playerHref = () => `player.html?v=${encodeURIComponent(VID)}`;
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const num = (x, d) => { const v = Number(x); return Number.isFinite(v) ? v : d; };
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -229,7 +224,7 @@ function msg(text, kind = "err") { const m = $("msg"); m.className = `msg ${kind
 function note(text) { $("note").textContent = text || ""; $("note").classList.toggle("on", !!text); }
 function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
 
-// geometry, as in csd/calib.py Gate
+// gate geometry, as API.md (Calibration) describes it
 function autoStone(g) { return len(sub(g.hog[1], g.hog[0])) * info.stone_per_sheet_width; }
 function stoneD(g) { return g.stone_px ? +g.stone_px : autoStone(g); }
 function dirU(g) { return unit(sub(g.toward, mid(g))); }
@@ -274,8 +269,7 @@ function toSvg(e) {
 
 // ---------------------------------------------------------------- background and time
 function frameURL() {
-  const t = bgMode === "median" ? "" : `&t=${Math.round(tSec)}`;
-  return `/api/frame?v=${encodeURIComponent(VID)}&mode=${bgMode}${t}`;
+  return Backend.frameURL(VID, bgMode, bgMode === "median" ? undefined : tSec);
 }
 function loadFrame() {
   clearTimeout(frameTimer);
@@ -660,14 +654,13 @@ $("copyFrom").addEventListener("change", async () => {
   if (!name) return;
   if (gates.length && !confirm(`Replace the ${gates.length} sheet(s) here with ${name}'s calibration?`)) return;
   try {
-    const r = await fetch(`/calib/${encodeURIComponent(name)}.json`, { cache: "no-store" });
-    if (!r.ok) throw new Error(r.status);
-    const d = await r.json();
+    const d = (await Backend.getCalibration(name)).calib;
+    if (!d) throw new Error("it has none");
     gates = ((d.segments && d.segments[0] && d.segments[0].gates) || []).map(fromFile);
     stopPlacing(true);
     sel = gates.length ? 0 : -1; active = null; dirty = true; renderCards(); render();
     msg(`Copied ${gates.length} sheet(s) from ${name}. Check them against this video before running.`, "ok");
-  } catch (e) { msg(`Could not read calib/${name}.json (${e.message}).`); }
+  } catch (e) { msg(`Could not read ${name}'s calibration (${e.message}).`); }
 });
 $("notes").addEventListener("input", () => { dirty = true; });
 function fromFile(g) {
@@ -694,7 +687,7 @@ async function save() {
   if (mode !== "idle") { stopPlacing(); render(); }
   if (!gates.length) { msg("Add at least one sheet first."); return null; }
   try {
-    const r = await api("POST", `/api/calib?v=${encodeURIComponent(VID)}`, { gates: gates.map(toFile), notes: $("notes").value });
+    const r = await Backend.saveCalibration(VID, gates.map(toFile), $("notes").value);
     dirty = false;
     msg(r.changed ? `Saved ${r.path}.` : `No changes: ${r.path} is already up to date.`, "ok");
     return r;
@@ -708,7 +701,7 @@ $("run").onclick = async () => {
   try {
     const r = await save();
     if (!r) return;
-    const j = await api("POST", `/api/process?v=${encodeURIComponent(VID)}`);
+    const j = await Backend.startDetection(VID);
     msg(r.changed ? "Calibration saved. Running detection…" : "Calibration unchanged. Running detection…", "ok");
     started = true; showJob(j); pollJob();
   } catch (e) { msg(e.message); }
@@ -734,26 +727,26 @@ function showJob(j) {
     <span>${esc(s.label)}</span>${s.state === "running" ? `<div class="prog"><i style="width:${Math.round(s.progress * 100)}%"></i></div>` : ""}
     ${s.note ? `<span class="note">${esc(s.note)}</span>` : ""}</div>`).join("") +
     (j.state === "error" ? `<pre class="log">${esc(j.log.join("\n"))}</pre>` : "") +
-    (j.state === "done" ? `<p><a class="btn primary" href="${esc(j.result.player)}">Open the player</a></p>` : "");
+    (j.state === "done" ? `<p><a class="btn primary" href="${esc(playerHref())}">Open the player</a></p>` : "");
   $("status").textContent = active_ ? "processing" : "";
 }
 function pollJob() {
   clearTimeout(jobTimer);
   jobTimer = setTimeout(async () => {
     let j = null;
-    try { j = await api("GET", `/api/job?v=${encodeURIComponent(VID)}`); } catch (e) { pollJob(); return; }
+    try { j = await Backend.getJob(VID); } catch (e) { pollJob(); return; }
     showJob(j);
     if (j.state === "queued" || j.state === "running") pollJob();
     else if (j.state === "done" && !j.full) refreshLength();
     else if (j.state === "done" && j.full) {
       if (dirty) msg("Detection finished, but you changed the calibration since. Save & run again, or open the player below.", "warn");
-      else { msg("Opening the player…", "ok"); setTimeout(() => { location.href = j.result.player; }, 700); }
+      else { msg("Opening the player…", "ok"); setTimeout(() => { location.href = playerHref(); }, 700); }
     }
   }, 1000);
 }
 async function refreshLength() {   // the proxy is ready: its length is known even when the original's was not
   try {
-    const d = await api("GET", `/api/calib?v=${encodeURIComponent(VID)}`);
+    const d = await Backend.getCalibration(VID);
     if (d.duration_s) { info.duration_s = d.duration_s; $("t").max = Math.max(1, Math.floor(d.duration_s - 10)); }
   } catch (e) { /* keep the old length */ }
 }
@@ -762,19 +755,16 @@ window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault()
 // ---------------------------------------------------------------- start
 async function loadShots() {
   try {
-    const r = await fetch(`/shots/${encodeURIComponent(VID)}_detail.csv`, { cache: "no-store" });
-    if (!r.ok) return;
-    const [head, ...rows] = (await r.text()).trim().split("\n");
-    const k = head.split(",").indexOf("t_cross");
-    if (k < 0) return;
-    shotTimes = rows.map(l => parseFloat(l.split(",")[k])).filter(Number.isFinite).sort((a, b) => a - b);
+    const d = await Backend.getShots(VID);
+    // t_cross: when the stone crosses the gate, i.e. is visible in the frame (time_s may be estimated)
+    shotTimes = d.shots.map(s => s.t_cross ?? s.time_s).filter(Number.isFinite).sort((a, b) => a - b);
     if (shotTimes.length) { $("shotnav").hidden = false; setT(tSec); }
   } catch (e) { /* no shots yet */ }
 }
 async function init() {
   if (!VID) { msg("No video given. Go back and pick one."); return; }
   $("vidName").textContent = VID; document.title = `Calibrate ${VID}`;
-  try { info = await api("GET", `/api/calib?v=${encodeURIComponent(VID)}`); }
+  try { info = await Backend.getCalibration(VID); }
   catch (e) { msg(e.message); return; }
   const segs = info.calib ? info.calib.segments || [] : [];
   gates = segs.length ? (segs[0].gates || []).map(fromFile) : [];
@@ -782,7 +772,7 @@ async function init() {
   $("notes").value = info.calib ? String(info.calib.notes || "") : "";
   $("copyFrom").innerHTML = `<option value="">Copy from…</option>` + info.others.map(o => `<option>${esc(o)}</option>`).join("");
   $("copyFrom").disabled = !info.others.length;
-  if (info.shots !== null) { $("watch").hidden = false; $("watch").href = `/player.html?v=${encodeURIComponent(VID)}`; }
+  if (info.shots !== null) { $("watch").hidden = false; $("watch").href = playerHref(); }
   if (gates.length) $("help").open = false;
   const d = info.duration_s || 60;
   $("t").max = Math.max(1, Math.floor(d - 10));

@@ -1,29 +1,29 @@
 #!/usr/bin/env python3
-"""Local web app: drop a video, calibrate it, run the pipeline, watch the shots.
+"""Backend HTTP API: videos, uploads, frames for calibration, calibrations, detection jobs, shots.
 
-  python scripts/app.py [--port 8000] [--bind 0.0.0.0]     (Docker: docker compose up web)
+  python api/server.py [--port 8001] [--bind 0.0.0.0]        (Docker: docker compose up -d api)
 
-Pages
-  /                               app/index.html: drop or pick a video
-  /app/calibrate.html?v=<video>   draw the hog-line gates, then run
-  /player.html?v=<video>          opened when processing finishes
-Everything else in the repo is served as static files (with Range support, scripts/serve.py).
+The GUI lives in the frontend (a separate folder / repository). It reaches this API through
+its gateway, which forwards /api/ here; ../frontend/API.md is the contract both sides follow.
 
-API (JSON unless noted; POST needs the header X-CSD: 1)
+Endpoints (JSON unless noted; POST needs the header X-CSD: 1)
   GET  /api/videos                     every video found in data/videos, data/proxies
   POST /api/upload?name=<file name>    raw file body -> data/videos/uploads/<id>.<ext>, starts its proxy
+  GET  /api/video?v=&kind=proxy|source the video file itself (Range requests; HEAD too)
   GET  /api/frame?v=&mode=&t=          JPEG, 1280x720 = 2x the proxy frame the gates live in;
                                        mode frame (at t) | median (people-free) | trail (motion t..t+10 s)
   GET  /api/calib?v=                   calib/<id>.json (null if none) + what the editor needs
   POST /api/calib?v=                   {"gates": [...], "notes": "..."} -> calib/<id>.json
-  POST /api/process?v=                 queue: proxy (if missing) -> detect -> pages
+  POST /api/process?v=                 queue: proxy (if missing) -> detect -> per-end summary
   GET  /api/job?v=                     state, per-step progress, log tail
+  GET  /api/shots[?v=]                 detected deliveries of one video, or of every video that has some
 
-The pipeline steps are the existing scripts, run unchanged as subprocesses:
-scripts/make_proxies.sh, scripts/detect.py, scripts/analyze.py, scripts/make_player.py.
+The engine steps are the existing scripts, run unchanged as subprocesses:
+scripts/make_proxies.sh, scripts/detect.py, scripts/analyze.py.
 """
 import argparse
 import collections
+import csv
 import ipaddress
 import json
 import math
@@ -35,10 +35,9 @@ import sys
 import threading
 import time
 import traceback
-from functools import partial
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import cv2
 import numpy as np
@@ -70,7 +69,7 @@ GATE_ID_RE = re.compile(r"^[A-Za-z0-9_.-]{1,24}$")
 # ---------------------------------------------------------------- video registry
 
 def rel(p: Path) -> str:
-    """Path as the browser sees it (relative to the repo root, which the server serves)."""
+    """Path relative to the backend folder, as shown in the video list."""
     try:
         return p.relative_to(ROOT).as_posix()
     except ValueError:
@@ -384,7 +383,10 @@ def save_calib(vid: str, v: dict, body: dict) -> dict:
             "gates": preview}
 
 
-def calib_payload(vid: str, v: dict) -> dict:
+def calib_payload(vid: str, v: dict | None) -> dict:
+    """What the calibration editor needs.  v is None for a calibration whose video files are not
+    here (the editor reads those only to copy their gates)."""
+    v = v or {"source": None, "proxy": None}
     path = CALIB / f"{vid}.json"
     others = sorted(p.stem for p in CALIB.glob("*.json") if p.stem != vid)
     return {"id": vid, "calib": json.loads(path.read_text()) if path.exists() else None,
@@ -395,9 +397,44 @@ def calib_payload(vid: str, v: dict) -> dict:
             **shots_info(vid), "job": JOBS.state(vid)}
 
 
+# ---------------------------------------------------------------- detected shots
+
+SHOT_FIELDS = {"shot_idx": int, "time_s": float, "confidence": float, "sheet": str, "direction": str,
+               "t_cross": float}
+
+
+def shot_list(vid: str) -> dict | None:
+    """shots/<id>_detail.csv as JSON, with the video length the detector saw (for timelines)."""
+    det = SHOTS / f"{vid}_detail.csv"
+    if not safe_id(vid) or not det.exists():
+        return None
+    with open(det, newline="") as f:
+        rows = [{k: conv(r[k]) for k, conv in SHOT_FIELDS.items() if r.get(k) not in (None, "")}
+                for r in csv.DictReader(f)]
+    dur = None
+    rt = SHOTS / "runtime.json"
+    if rt.exists():
+        try:
+            dur = json.loads(rt.read_text()).get(vid, {}).get("duration_s")
+        except ValueError:
+            dur = None
+    if dur is None and vid in (vids := scan()):
+        dur = video_duration(vids[vid])
+    return {"id": vid, "duration_s": dur, "shots": rows}
+
+
+def all_shots() -> list:
+    out = []
+    for det in sorted(SHOTS.glob("*_detail.csv")):
+        s = shot_list(det.name[: -len("_detail.csv")])
+        if s is not None:
+            out.append(s)
+    return out
+
+
 # ---------------------------------------------------------------- background jobs
 
-STEPS = [("proxy", "Make the 640x360 proxy"), ("detect", "Detect deliveries"), ("pages", "Build the player")]
+STEPS = [("proxy", "Make the 640x360 proxy"), ("detect", "Detect deliveries"), ("summary", "Summarize the ends")]
 
 
 class Job:
@@ -422,7 +459,7 @@ class Job:
 
 
 class Jobs:
-    """One worker, one job at a time: the steps share runtime.json, player.html and the CPU."""
+    """One worker, one job at a time: the steps share runtime.json, ends.csv and the CPU."""
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -448,7 +485,7 @@ class Jobs:
         """A running detection read the old calibration: run again when it is done."""
         with self.lock:
             j = self.jobs.get(vid)
-            if j and j.state == "running" and j.full and j.step in ("detect", "pages"):
+            if j and j.state == "running" and j.full and j.step in ("detect", "summary"):
                 j.rerun = True
 
     def submit(self, vid: str, full: bool) -> dict:
@@ -483,9 +520,8 @@ class Jobs:
                         j.state = "done"
                 if full:
                     self._detect(j)
-                    self._pages(j)
-                    j.result = {"shots": shots_info(j.vid)["shots"],
-                                "player": f"/player.html?v={quote(j.vid)}"}
+                    self._summary(j)
+                    j.result = {"shots": shots_info(j.vid)["shots"]}
                     j.state = "done"
             except Exception as e:   # noqa: BLE001 - shown to the user with the log tail
                 j.error = str(e)
@@ -554,14 +590,12 @@ class Jobs:
         self._cmd(j, "detect", [sys.executable, "scripts/detect.py", j.vid], parse)
         self._done(j, "detect", f"{shots_info(j.vid)['shots']} deliveries")
 
-    def _pages(self, j: Job):
-        self._cmd(j, "pages", [sys.executable, "scripts/make_player.py"])
-        j.steps["pages"]["progress"] = 0.5
-        try:   # per-end summary and timeline figures: useful, but the player does not need them
-            self._cmd(j, "pages", [sys.executable, "scripts/analyze.py"])
-            self._done(j, "pages")
+    def _summary(self, j: Job):
+        try:   # shots/ends.csv and the timeline figures: useful, but the shot list does not need them
+            self._cmd(j, "summary", [sys.executable, "scripts/analyze.py"])
+            self._done(j, "summary")
         except RuntimeError:
-            self._done(j, "pages", "per-end summary (scripts/analyze.py) failed; see the log")
+            self._done(j, "summary", "per-end summary (scripts/analyze.py) failed; see the log")
 
 
 JOBS = Jobs()
@@ -646,26 +680,30 @@ def _allowed_host(host: str) -> bool:
         return False
 
 
-class AppHandler(Handler):
+def safe_id(vid: str) -> bool:
+    """A video id that names a file inside one folder (ids come from file names)."""
+    return bool(vid) and Path(vid).name == vid and not vid.startswith(".")
+
+
+class ApiHandler(Handler):
+    """/api/ only; every other path is 404 (the pages belong to the frontend).
+    serve.Handler supplies HTTP Range for /api/video, which the player needs to seek."""
+    _file = None    # the file /api/video sends
+
     def log_request(self, code="-", size="-"):
-        if self.command != "GET" or str(code)[:1] not in ("2", "3"):
+        if self.command not in ("GET", "HEAD") or str(code)[:1] not in ("2", "3"):
             super().log_request(code, size)
 
+    def translate_path(self, path):
+        return str(self._file) if self._file else ""
+
     def _host_ok(self) -> bool:
-        """Every request, pages and files included, must be addressed to this machine."""
+        """Every request must be addressed to this machine by a known name (DNS rebinding).
+        Through the frontend's gateway this is the name the browser used."""
         if _allowed_host(self.headers.get("Host", "")):
             return True
-        if urlsplit(self.path).path.startswith("/api/"):
-            self._json({"error": "unexpected Host header; add the host name to CSD_ALLOWED_HOSTS"}, 403)
-        else:
-            self.send_error(403, "unexpected Host header; add the host name to CSD_ALLOWED_HOSTS")
+        self._json({"error": "unexpected Host header; add the host name to CSD_ALLOWED_HOSTS"}, 403)
         return False
-
-    def end_headers(self):
-        # generated pages and data change under the same URL (player.html after a run)
-        if self.command in ("GET", "HEAD") and urlsplit(self.path).path.endswith((".html", ".json", ".csv")):
-            self.send_header("Cache-Control", "no-cache")
-        super().end_headers()
 
     def _json(self, obj, status=200):
         data = json.dumps(obj).encode()
@@ -674,7 +712,8 @@ class AppHandler(Handler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(data)
+        if self.command != "HEAD":
+            self.wfile.write(data)
 
     def _api(self, method: str):
         url = urlsplit(self.path)
@@ -692,8 +731,35 @@ class AppHandler(Handler):
                 return self._json(receive_upload(self, q.get("name", "")))
             if route == ("GET", "/api/job"):
                 return self._json(JOBS.state(q.get("v", "")) or {"state": "none"})
-            v = lookup(q.get("v", ""))
-            vid = q["v"]
+            if route == ("GET", "/api/shots"):
+                if "v" not in q:
+                    return self._json({"videos": all_shots()})
+                s = shot_list(q["v"]) if safe_id(q["v"]) else None
+                if s is None:
+                    raise ApiError(404, f"no shots for {q['v']!r} yet")
+                return self._json(s)
+            vid = q.get("v", "")
+            if route == ("GET", "/api/calib"):   # also for calibrations without their video (copy from)
+                v = scan().get(vid)
+                if v is None and not (safe_id(vid) and (CALIB / f"{vid}.json").exists()):
+                    raise ApiError(404, f"unknown video {vid!r}")
+                return self._json(calib_payload(vid, v))
+            v = lookup(vid)
+            if route in (("GET", "/api/video"), ("HEAD", "/api/video")):
+                kind = q.get("kind", "proxy")
+                if kind not in ("proxy", "source"):
+                    raise ApiError(400, "kind must be proxy or source")
+                if v[kind] is None:
+                    raise ApiError(404, f"{vid} has no {kind} file")
+                self._file = v[kind]
+                f = self.send_head()
+                if f:
+                    try:
+                        if method == "GET":
+                            self.copyfile(f, self.wfile)
+                    finally:
+                        f.close()
+                return None
             if route == ("GET", "/api/frame"):
                 try:
                     t = float(q.get("t", 0))
@@ -709,8 +775,6 @@ class AppHandler(Handler):
                 self.send_header("Cache-Control", "no-store" if mode != "median" else "max-age=600")
                 self.end_headers()
                 return self.wfile.write(data)
-            if route == ("GET", "/api/calib"):
-                return self._json(calib_payload(vid, v))
             if route == ("POST", "/api/calib"):
                 r = save_calib(vid, v, self._body())
                 if r["changed"]:
@@ -723,6 +787,8 @@ class AppHandler(Handler):
                     raise ApiError(404, "no video file")
                 return self._json(JOBS.submit(vid, full=True))
             raise ApiError(404, "no such API route")
+        except (BrokenPipeError, ConnectionResetError):
+            raise   # the browser dropped a video range it no longer needs: serve.Handler.handle ends quietly
         except Exception as e:   # noqa: BLE001 - always answer, with a JSON error
             status, message = (e.status, e.message) if isinstance(e, ApiError) else (500, f"server error: {e}")
             if status == 500:
@@ -746,22 +812,22 @@ class AppHandler(Handler):
             raise ApiError(400, "expected a JSON object")
         return body
 
+    def _not_api(self):
+        self._json({"error": "this is the backend API (/api/...); the pages are served by the frontend"}, 404)
+
     def do_GET(self):
         if not self._host_ok():
             return
-        path = urlsplit(self.path).path
-        if path == "/":
-            self.send_response(302)
-            self.send_header("Location", "/app/index.html")
-            self.send_header("Content-Length", "0")
-            return self.end_headers()
-        if path.startswith("/api/"):
+        if urlsplit(self.path).path.startswith("/api/"):
             return self._api("GET")
-        return super().do_GET()
+        self._not_api()
 
     def do_HEAD(self):
-        if self._host_ok():
-            super().do_HEAD()
+        if not self._host_ok():
+            return
+        if urlsplit(self.path).path == "/api/video":
+            return self._api("HEAD")
+        self._not_api()
 
     def do_POST(self):
         if not self._host_ok():
@@ -769,23 +835,24 @@ class AppHandler(Handler):
             return
         if urlsplit(self.path).path.startswith("/api/"):
             return self._api("POST")
-        self.send_error(405)
+        self.close_connection = True
+        self._not_api()
 
 
 def make_server(bind: str, port: int) -> ThreadingHTTPServer:
     JOBS.start()
-    return ThreadingHTTPServer((bind, port), partial(AppHandler, directory=str(ROOT)))
+    return ThreadingHTTPServer((bind, port), ApiHandler)
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", type=int, default=int(os.environ.get("CSD_PORT", 8000)))
+    ap.add_argument("--port", type=int, default=int(os.environ.get("CSD_PORT", 8001)))
     ap.add_argument("--bind", default=os.environ.get("CSD_BIND", "127.0.0.1"),
                     help="address to listen on (default 127.0.0.1; the Docker image sets CSD_BIND=0.0.0.0 and "
                          "docker-compose.yml publishes the port on CSD_HOST, 127.0.0.1 by default)")
     a = ap.parse_args()
     srv = make_server(a.bind, a.port)
-    print(f"shot detector app on port {a.port}: open http://localhost:{a.port}/", flush=True)
+    print(f"shot detector API on port {a.port}: http://localhost:{a.port}/api/videos", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

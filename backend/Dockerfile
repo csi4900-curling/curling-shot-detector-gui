@@ -1,11 +1,11 @@
-# Wheelchair curling shot detector: CPU-only runtime (Python 3.13, OpenCV, ffmpeg).
+# Curling shot detector, backend: the HTTP API (api/server.py) and the detection engine
+# (csd/, scripts/, tools/). CPU only: Python 3.13, OpenCV, ffmpeg.
 #
-#   docker compose build
-#   docker compose up web                  # the app: http://localhost:8000/ (drop, calibrate, run, watch)
-#   docker compose run --rm csd            # command line: fetch videos if needed -> proxies -> detect -> pages
+#   docker compose up -d --build                 the API on port 8001, for the frontend
+#   docker compose run --rm csd                  command line: fetch videos if needed -> proxies -> detect -> pages
 #
-# The compose file mounts this repo at /app, so outputs (shots/, report/,
-# review/, *.html) and data/ land in the working copy.
+# The compose file mounts this folder at /app, so data/, calib/, shots/, report/ and
+# review/ land in the working copy.
 FROM python:3.13-slim-trixie
 
 RUN apt-get update \
@@ -17,7 +17,7 @@ COPY requirements.lock /tmp/requirements.lock
 RUN pip install --no-cache-dir --root-user-action=ignore -r /tmp/requirements.lock
 
 # HOME=/tmp: writable whatever uid compose runs as (gdown and matplotlib keep caches there).
-# CSD_BIND: the app listens on all interfaces inside the container; docker-compose.yml
+# CSD_BIND: the API listens on all interfaces inside the container; docker-compose.yml
 # publishes the port on CSD_HOST (127.0.0.1 by default).
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -30,6 +30,6 @@ COPY --chown=1000:1000 . .
 RUN mkdir -p data && chown 1000:1000 data
 USER 1000:1000
 
-EXPOSE 8000
+EXPOSE 8001
 ENTRYPOINT ["bash", "scripts/pipeline.sh"]
-CMD ["all"]
+CMD ["serve"]

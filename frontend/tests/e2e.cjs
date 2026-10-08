@@ -1,12 +1,16 @@
-// End-to-end test of the app in a real browser (Playwright, Chromium).
+// End-to-end test of the GUI in a real browser (Playwright, Chromium), through the gateway
+// to a running backend: pages, facade, gateway, API and engine together.
 //
-//   NODE_PATH=<dir with node_modules/playwright> node tests/e2e_app.cjs BASE_URL FLOW [ARGS]
+//   NODE_PATH=<dir with node_modules/playwright> node tests/e2e.cjs BASE_URL FLOW [ARGS]
 //
+// BASE_URL is the frontend, e.g. http://localhost:8000
 // FLOW
+//   run VIDEO                  open VIDEO's saved calibration, press "Save & run" (nothing changes in
+//                              the calibration) and wait for the shot player
 //   unchanged [VIDEO..]        open each video's calibration and press Save: the file must not change
 //   redraw VIDEO [--run]       delete every sheet and draw it again with mouse clicks and drags at the
-//                              coordinates of calib/VIDEO.json; --run then presses "Save & run" and
-//                              waits for the shot player
+//                              coordinates of VIDEO's saved calibration; --run then presses "Save & run"
+//                              and waits for the shot player
 //   upload FILE COPY_FROM      drop FILE on the home page, copy COPY_FROM's calibration in the editor,
 //                              run, wait for the shot player
 // Prints one JSON line per check; exits 1 if any check failed.
@@ -22,7 +26,7 @@ function check(name, ok, detail) {
 }
 
 async function openCalib(page, vid) {
-  await page.goto(`${base}/app/calibrate.html?v=${encodeURIComponent(vid)}`);
+  await page.goto(`${base}/calibrate.html?v=${encodeURIComponent(vid)}`);
   await page.waitForFunction(() => document.querySelector("#sheets").children.length > 0);
   await page.waitForFunction(() => !document.querySelector("#loading").classList.contains("on"), null, { timeout: 60000 });
 }
@@ -95,7 +99,7 @@ async function waitPlayer(page, vid, timeoutMs) {
 }
 
 async function redraw(page, vid, run) {
-  const orig = await (await page.request.get(`${base}/calib/${vid}.json`)).json();
+  const orig = (await (await page.request.get(`${base}/api/calib?v=${encodeURIComponent(vid)}`)).json()).calib;
   const want = orig.segments[0].gates;
   await openCalib(page, vid);
   page.on("dialog", d => d.accept());
@@ -122,6 +126,20 @@ async function redraw(page, vid, run) {
   await page.click("#run");
   const n = await waitPlayer(page, vid, 15 * 60 * 1000);
   check(`run:${vid}`, n > 0, { detections: n, seconds: Math.round((Date.now() - t0) / 1000) });
+}
+
+async function run(page, vid) {
+  await openCalib(page, vid);
+  const sheets = await page.evaluate(() => gates.length);
+  const t0 = Date.now();
+  await page.click("#run");
+  await page.waitForFunction(() => /Running|unchanged|saved/i.test(document.querySelector("#msg").textContent));
+  const msg = await msgText(page);
+  const n = await waitPlayer(page, vid, 15 * 60 * 1000);
+  const api = await (await page.request.get(`${base}/api/shots?v=${encodeURIComponent(vid)}`)).json();
+  check(`run:${vid}`, n > 0 && n === api.shots.length,
+    { sheets, editor_msg: msg, detections_in_player: n, detections_in_api: api.shots.length,
+      seconds: Math.round((Date.now() - t0) / 1000) });
 }
 
 async function upload(page, file, copyFrom) {
@@ -164,7 +182,8 @@ async function upload(page, file, copyFrom) {
   page.on("pageerror", e => errors.push(String(e)));
   page.on("console", m => { if (m.type() === "error" && !/Failed to load resource|MEDIA_ERR|video/i.test(m.text())) errors.push(m.text()); });
   try {
-    if (flow === "unchanged") await unchanged(page, args.length ? args : ["proxy_01", "proxy_02", "proxy_03", "proxy_04", "proxy_05"]);
+    if (flow === "run") await run(page, args[0]);
+    else if (flow === "unchanged") await unchanged(page, args.length ? args : ["proxy_01", "proxy_02", "proxy_03", "proxy_04", "proxy_05"]);
     else if (flow === "redraw") await redraw(page, args[0], args.includes("--run"));
     else if (flow === "upload") await upload(page, args[0], args[1]);
     else throw new Error(`unknown flow ${flow}`);
