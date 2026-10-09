@@ -36,16 +36,16 @@ the editor halves every click. Videos of any size or aspect ratio are scaled to 
 
 | method and path | answer | used by |
 |---|---|---|
-| `GET /api/videos` | `{"videos": [Video]}` | home page |
+| `GET /api/videos` | `{"videos": [Video]}` | home page, labelling |
 | `POST /api/upload?name=<file name>` | `{"id", "source"}` | home page |
 | `GET /api/frame?v=&mode=&t=` | JPEG, 1280×720 | editor |
-| `GET /api/calib?v=` | CalibrationInfo | editor |
+| `GET /api/calib?v=` | CalibrationInfo | editor, labelling (sheet names) |
 | `POST /api/calib?v=` | SaveResult | editor |
 | `POST /api/process?v=` | Job | editor |
 | `GET /api/job?v=` | Job, or `{"state": "none"}` | editor |
-| `GET /api/shots?v=` | Shots | editor, player |
+| `GET /api/shots?v=` | Shots | editor, player, labelling |
 | `GET /api/shots` | `{"videos": [Shots]}` | player |
-| `GET /api/video?v=&kind=` (and `HEAD`) | the video file | player |
+| `GET /api/video?v=&kind=` (and `HEAD`) | the video file | player, labelling |
 
 ### `GET /api/videos`
 
@@ -59,7 +59,7 @@ Every video the backend has, in display order.
 | `size` | integer or null | the original's size in bytes, same purpose |
 | `duration_s` | number or null | length in seconds, null if unknown |
 | `gates` | integer or null | sheets in its calibration; null: not calibrated |
-| `shots` | integer or null | deliveries found by the last run; null: never run |
+| `shots` | integer or null | deliveries found by the last run; null: never run (the labelling page then suggests nothing) |
 | `stale` | boolean | the calibration changed after the last run |
 | `job` | Job or null | its latest job since the backend started |
 

@@ -13,8 +13,15 @@
 //                              and waits for the shot player
 //   upload FILE COPY_FROM      drop FILE on the home page, copy COPY_FROM's calibration in the editor,
 //                              run, wait for the shot player
+//   label VIDEO [OUT.csv]      on the labelling page of VIDEO (which has detections): confirm suggestions and
+//                              shots of your own, undo, reload, export the CSV (also written to OUT.csv),
+//                              clear the list and load the CSV back
+//   label-upload FILE [OUT.csv]  switch the home page to Labelling, drop FILE (a video Chromium plays, e.g.
+//                              WebM; it must have no detections), confirm shots with the keyboard while it
+//                              plays, export the CSV
 // Prints one JSON line per check; exits 1 if any check failed.
 const { chromium } = require("playwright");
+const fs = require("fs");
 
 const [base, flow, ...args] = process.argv.slice(2);
 const results = [];
@@ -175,6 +182,134 @@ async function upload(page, file, copyFrom) {
     { text: (await page.textContent("#dropTitle")).trim() });
 }
 
+// labelling page
+const CSV_HEAD = "video,shot_idx,time_s,time,sheet,confirmed_by,detected_shot_idx,detected_t_cross,note";
+async function exportCSV(page, out) {
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#btnExport")]);
+  const path = await dl.path(), text = fs.readFileSync(path, "utf8");
+  if (out) fs.writeFileSync(out, text);
+  return { name: dl.suggestedFilename(), path, text, lines: text.replace(/\r\n$/, "").split("\r\n") };
+}
+const seekTo = (page, t) => page.evaluate((t) => new Promise((ok) => {   // resolves once the frame is there
+  if (vid.readyState < 1) { seek(t, false); ok(); return; }
+  vid.addEventListener("seeked", ok, { once: true }); seek(t, false);
+}), t);
+
+async function label(page, id, out) {
+  const api = await (await page.request.get(`${base}/api/shots?v=${encodeURIComponent(id)}`)).json();
+  await page.goto(`${base}/label.html?v=${encodeURIComponent(id)}`);
+  await page.waitForFunction(() => sugg && document.querySelectorAll("#sugList .row").length === sugg.length);
+  const sug = await page.evaluate(() => sugg.map(s => ({ shot_idx: s.shot_idx, t: s.t, sheet: s.sheet })));
+  check("label:suggestions", sug.length === api.shots.length && sug.length > 8,
+    { video: id, suggestions: sug.length, detections_in_api: api.shots.length });
+  const r2 = (x) => Math.round(x * 100) / 100;
+  // a suggestion with no other within 10 s, and a moment with none within 30 s
+  const alone = sug.findIndex((s, i) => i >= 5 && sug[i + 1] && s.t - sug[i - 1].t > 10 && sug[i + 1].t - s.t > 10);
+  const gap = sug.findIndex((s, i) => i > 0 && s.t - sug[i - 1].t > 60);
+  const far = Math.round((sug[gap].t + sug[gap - 1].t) / 2 * 10) / 10;
+  const chosen = await page.inputValue("#sheet");              // preset when the calibration has one sheet
+  await page.click('#sugList [data-acc="1"]');                // accepted at the detected time
+  await page.click('#sugList [data-acc="3"]');
+  await seekTo(page, sug[alone].t + 1.5);                      // Enter near a suggestion: paired with it
+  await page.keyboard.press("Enter");
+  await seekTo(page, far);                                     // the button far from any: a shot detection missed
+  await page.click("#btnConfirm");
+  await page.keyboard.press("Enter");                          // same moment again: refused
+  const dup = (await page.textContent("#flash")).trim();
+  const farRow = await page.evaluate((t) => labels.findIndex(l => l.t === t), far);
+  await page.fill(`#labList [data-note="${farRow}"]`, 'missed, "far" shot');
+  await page.press(`#labList [data-note="${farRow}"]`, "Tab");
+  await page.click('#labList [data-del="0"]');
+  const afterDel = await page.evaluate(() => labels.length);
+  await page.keyboard.press("Control+z");
+  const want = [
+    { t: r2(sug[1].t), by: "suggestion", det: sug[1].shot_idx, note: "" },
+    { t: r2(sug[3].t), by: "suggestion", det: sug[3].shot_idx, note: "" },
+    { t: r2(sug[alone].t + 1.5), by: "playhead", det: sug[alone].shot_idx, note: "" },
+    { t: far, by: "playhead", det: null, note: 'missed, "far" shot' },
+  ].sort((a, b) => a.t - b.t);
+  const got = await page.evaluate(() => { matchAll(); return labels.map((l, i) => ({ t: l.t, by: l.by,
+    det: match.lab.has(i) ? sugg[match.lab.get(i)].shot_idx : null, note: l.note })); });
+  check("label:confirmed", JSON.stringify(got) === JSON.stringify(want) && /already confirmed/.test(dup) && afterDel === 3,
+    { labels: got, second_enter: dup, after_remove: afterDel });
+  const counts = await page.evaluate(() => document.querySelector("#sugCount").textContent);
+  check("label:suggestions-confirmed", counts === `3 of ${sug.length} confirmed`, { count: counts });
+  await page.reload();                                         // kept in this browser
+  await page.waitForFunction(() => sugg && document.querySelectorAll("#labList .row").length === 4);
+  check("label:restored", (await page.evaluate(() => JSON.stringify(labels.map(l => l.t)))) === JSON.stringify(want.map(w => w.t)), {});
+  const csv = await exportCSV(page, out);
+  const expect = want.map((w, i) => {
+    const s = sug.find(x => x.shot_idx === w.det);
+    const note = w.note ? `"${w.note.replace(/"/g, '""')}"` : "";
+    return [id, i, w.t.toFixed(2), null, s ? s.sheet : chosen, w.by, s ? s.shot_idx : "", s ? s.t : "", note];
+  });
+  const lineOk = (line, e) => { const c = line.split(","); return e.every((x, k) => x === null || String(x) === (k === 8 ? c.slice(8).join(",") : c[k])); };
+  check("label:export", csv.name === `${id}_labels.csv` && csv.lines[0] === CSV_HEAD && csv.lines.length === 5 &&
+    expect.every((e, i) => lineOk(csv.lines[i + 1], e)), { file: csv.name, csv: csv.lines });
+  page.on("dialog", d => d.accept());
+  await page.click("#btnClear");
+  const cleared = await page.evaluate(() => labels.length);
+  await page.setInputFiles("#csvFile", csv.path);
+  await page.waitForFunction(() => labels.length === 4);
+  const again = await exportCSV(page);
+  check("label:import", cleared === 0 && again.text === csv.text, { cleared_to: cleared });
+  await page.click("#btnClear");
+}
+
+async function labelUpload(page, file, out) {
+  const t0 = Date.now();
+  await page.goto(`${base}/?mode=label`);
+  await page.waitForFunction(() => !document.querySelector("#rows").textContent.includes("Loading"));
+  const pressed = await page.getAttribute('.seg [data-mode="label"]', "aria-pressed");
+  const rows = await page.locator("#rows tr").count(), btns = await page.locator('td.act a.btn.primary[href^="label.html"]').count();
+  check("label-upload:home-mode", pressed === "true" && rows > 0 && btns === rows,
+    { drop_title: (await page.textContent("#dropTitle")).trim(), videos: rows, label_buttons: btns });
+  await page.setInputFiles("#file", file);
+  const choice = page.locator("#choice.on"), failed = page.locator("#msg.on");
+  await Promise.race([page.waitForURL(/label\.html/, { timeout: 15 * 60 * 1000 }), choice.waitFor({ timeout: 15 * 60 * 1000 }),
+    failed.waitFor({ timeout: 15 * 60 * 1000 })]);
+  if (!/label\.html/.test(page.url()) && await failed.count()) throw new Error((await failed.textContent()).trim());
+  if (await choice.count()) { await page.click("#choice a.primary"); await page.waitForURL(/label\.html/); }
+  const id = new URL(page.url()).searchParams.get("v");
+  await page.waitForFunction(() => /No detection has been run/.test(document.querySelector("#sugNote").textContent));
+  check("label-upload:no-suggestions", (await page.locator("#sugList .row").count()) === 0 && await page.evaluate(() => sugg === null),
+    { video: id, seconds: Math.round((Date.now() - t0) / 1000), note: (await page.textContent("#sugNote")).trim().slice(0, 80) });
+  await page.selectOption("#selSrc", "source");                // the proxy is H.264, which Playwright's Chromium lacks
+  await page.waitForFunction(() => vid.readyState >= 2, null, { timeout: 60000 });
+  check("label-upload:video-plays", true, { source: await page.inputValue("#selSrc"), duration_s: await page.evaluate(() => vid.duration) });
+  await seekTo(page, 12.34);
+  await page.keyboard.press("c");
+  await page.keyboard.press(" ");                              // play
+  await page.waitForFunction(() => !vid.paused && vid.currentTime > 12.6, null, { timeout: 10000 });
+  await page.keyboard.press(" ");                              // pause
+  const paused = await page.evaluate(() => vid.paused), t1 = await page.evaluate(() => vid.currentTime);
+  const seeked = page.evaluate(() => new Promise((ok) => vid.addEventListener("seeked", ok, { once: true })));
+  await page.keyboard.press("ArrowRight");
+  await seeked;
+  const t2 = await page.evaluate(() => vid.currentTime);
+  await page.keyboard.press("Enter");
+  await page.focus("#vid");                                    // as after clicking the video's own controls
+  await page.keyboard.press(" ");
+  await page.waitForTimeout(400);
+  const playing = await page.evaluate(() => !vid.paused);
+  await page.keyboard.press(" ");
+  await page.waitForTimeout(200);
+  const pausedAgain = await page.evaluate(() => vid.paused), t3 = await page.evaluate(() => vid.currentTime);
+  const seeked2 = page.evaluate(() => new Promise((ok) => vid.addEventListener("seeked", ok, { once: true })));
+  await page.keyboard.press("ArrowLeft");
+  await seeked2;
+  await page.waitForTimeout(300);
+  const t4 = await page.evaluate(() => vid.currentTime);
+  check("label-upload:keys", paused && Math.abs(t2 - t1 - 5) < 0.05 && playing && pausedAgain && Math.abs(t3 - t4 - 5) < 0.05,
+    { paused_by_space: paused, arrow_right_s: Math.round((t2 - t1) * 1000) / 1000, space_on_focused_video_plays: playing,
+      and_pauses: pausedAgain, arrow_left_on_focused_video_s: Math.round((t4 - t3) * 1000) / 1000 });
+  const csv = await exportCSV(page, out);
+  const c = csv.lines.slice(1).map(l => l.split(","));
+  check("label-upload:export", csv.lines[0] === CSV_HEAD && c.length === 2 && c[0][2] === "12.34" &&
+    c[1][2] === (Math.round(t2 * 100) / 100).toFixed(2) && c.every(r => r[0] === id && r[5] === "playhead" && r[6] === ""),
+    { file: csv.name, csv: csv.lines });
+}
+
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
@@ -186,6 +321,8 @@ async function upload(page, file, copyFrom) {
     else if (flow === "unchanged") await unchanged(page, args.length ? args : ["proxy_01", "proxy_02", "proxy_03", "proxy_04", "proxy_05"]);
     else if (flow === "redraw") await redraw(page, args[0], args.includes("--run"));
     else if (flow === "upload") await upload(page, args[0], args[1]);
+    else if (flow === "label") await label(page, args[0], args[1]);
+    else if (flow === "label-upload") await labelUpload(page, args[0], args[1]);
     else throw new Error(`unknown flow ${flow}`);
   } catch (e) {
     check(`${flow}:exception`, false, { error: String(e).slice(0, 500) });

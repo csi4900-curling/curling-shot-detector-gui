@@ -105,7 +105,7 @@
 </head>
 <body>
 <header class="top">
-  <a href="index.html">← Videos</a>
+  <a href="index.html" id="back">← Videos</a>
   <h1>Calibrate <span id="vidName"></span></h1>
   <span class="tag" id="status"></span>
   <span class="spacer"></span>
@@ -201,6 +201,10 @@ let jobTimer = null, frameTimer = null, hover = null, busy = false, shotTimes = 
 
 // ---------------------------------------------------------------- helpers
 const playerHref = () => `player.html?v=${encodeURIComponent(VID)}`;
+// opened from the labelling page (&then=label): go back there, not to the player, when detection is done
+const THEN_LABEL = new URLSearchParams(location.search).get("then") === "label";
+const labelHref = () => `label.html?v=${encodeURIComponent(VID)}`;
+const doneHref = () => THEN_LABEL ? labelHref() : playerHref();
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const num = (x, d) => { const v = Number(x); return Number.isFinite(v) ? v : d; };
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -727,7 +731,7 @@ function showJob(j) {
     <span>${esc(s.label)}</span>${s.state === "running" ? `<div class="prog"><i style="width:${Math.round(s.progress * 100)}%"></i></div>` : ""}
     ${s.note ? `<span class="note">${esc(s.note)}</span>` : ""}</div>`).join("") +
     (j.state === "error" ? `<pre class="log">${esc(j.log.join("\n"))}</pre>` : "") +
-    (j.state === "done" ? `<p><a class="btn primary" href="${esc(playerHref())}">Open the player</a></p>` : "");
+    (j.state === "done" ? `<p><a class="btn primary" href="${esc(doneHref())}">${THEN_LABEL ? "Back to labelling" : "Open the player"}</a></p>` : "");
   $("status").textContent = active_ ? "processing" : "";
 }
 function pollJob() {
@@ -740,7 +744,7 @@ function pollJob() {
     else if (j.state === "done" && !j.full) refreshLength();
     else if (j.state === "done" && j.full) {
       if (dirty) msg("Detection finished, but you changed the calibration since. Save & run again, or open the player below.", "warn");
-      else { msg("Opening the player…", "ok"); setTimeout(() => { location.href = playerHref(); }, 700); }
+      else { msg(THEN_LABEL ? "Back to labelling…" : "Opening the player…", "ok"); setTimeout(() => { location.href = doneHref(); }, 700); }
     }
   }, 1000);
 }
@@ -764,6 +768,7 @@ async function loadShots() {
 async function init() {
   if (!VID) { msg("No video given. Go back and pick one."); return; }
   $("vidName").textContent = VID; document.title = `Calibrate ${VID}`;
+  if (THEN_LABEL) { $("back").href = labelHref(); $("back").textContent = "← Labelling"; }
   try { info = await Backend.getCalibration(VID); }
   catch (e) { msg(e.message); return; }
   const segs = info.calib ? info.calib.segments || [] : [];

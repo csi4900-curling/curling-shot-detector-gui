@@ -1,4 +1,4 @@
-/* Shared look for index.html and calibrate.html (same tokens as player.html). */
+/* Shared look for index.html, calibrate.html and label.html (same tokens as player.html). */
 :root {
   --bg: #f6f6f4; --panel: #ffffff; --ink: #1d1f22; --muted: #62666d; --line: #dcdcd8;
   --accent: #2458c6; --sel: #e6eefc; --ok: #1f7a3a; --err: #b42318; --err-bg: #fdecea;

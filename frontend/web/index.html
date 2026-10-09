@@ -24,16 +24,29 @@ td.act .btn { margin-left: 4px; }
 .state.ok { color: var(--ok); }
 .state .prog { width: 120px; display: inline-block; vertical-align: middle; margin-left: 6px; }
 .steps { margin: 0; padding-left: 20px; color: var(--muted); font-size: 13px; }
+.modes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 10px; }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; position: relative; }
 @media (max-width: 700px) { .hide-sm { display: none; } td.act { white-space: normal; } }
 </style>
 </head>
 <body>
 <header class="top">
   <h1>Curling shot detector</h1>
-  <span class="tag">drop a video → calibrate it → watch every delivery</span>
+  <span class="tag" id="tagline">drop a video → calibrate it → watch every delivery</span>
 </header>
 <main class="main">
   <section>
+    <div class="modes">
+      <div class="seg" role="group" aria-label="Mode">
+        <button data-mode="detect" title="Upload, calibrate and run the detector, then watch the deliveries it found">Detection</button>
+        <button data-mode="label" title="Upload and go through the video yourself, confirming each shot, then export a CSV">Labelling</button>
+      </div>
+      <span class="muted small" id="modeHint"></span>
+    </div>
     <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a video to upload">
       <div class="big" id="dropTitle">Drop a video here, or click to choose one</div>
       <div class="muted small" id="dropSub">MP4, MOV, M4V, MKV, AVI or WebM from a fixed camera. Very large files can
@@ -53,10 +66,16 @@ td.act .btn { margin-left: 4px; }
   </section>
   <section class="panel">
     <h2>What happens</h2>
-    <ol class="steps">
+    <ol class="steps" id="stepsDetect">
       <li>The video is uploaded to the backend, which makes a 640×360, 10 fps proxy of it in the background.</li>
       <li>You mark each sheet's hog line, the direction of play and the stone size on a frame of the video.</li>
       <li>Detection runs on the proxy (about 1 minute per hour of video), then the shot player opens.</li>
+    </ol>
+    <ol class="steps" id="stepsLabel" hidden>
+      <li>The video is uploaded to the backend, and the labelling page opens on it.</li>
+      <li>You play the video and press <b>Confirm shot</b> each time a stone crosses the hog line; the list is kept in this browser.</li>
+      <li>If the video was calibrated and went through detection, its detected shots are suggested; otherwise nothing is.</li>
+      <li><b>Export CSV</b> downloads the shots you confirmed.</li>
     </ol>
   </section>
 </main>
@@ -64,7 +83,7 @@ td.act .btn { margin-left: 4px; }
 <script>
 const $ = (id) => document.getElementById(id);
 const EXTS = [".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"];
-let videos = [], timer = null, busy = false;
+let videos = null, timer = null, busy = false, mode = "detect";   // videos: null until the first answer
 
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 function dur(s) {
@@ -76,6 +95,23 @@ function mb(n) { return n >= 1e9 ? (n / 1e9).toFixed(2) + " GB" : (n / 1e6).toFi
 function showMsg(text, kind = "err") { const m = $("msg"); m.className = `msg ${kind}` + (text ? " on" : ""); m.textContent = text || ""; }
 function calHref(id) { return `calibrate.html?v=${encodeURIComponent(id)}`; }
 function playerHref(id) { return `player.html?v=${encodeURIComponent(id)}`; }
+function labelHref(id) { return `label.html?v=${encodeURIComponent(id)}`; }
+const openHref = (id) => mode === "label" ? labelHref(id) : calHref(id);   // where a new upload opens
+const DROP_TITLE = { detect: "Drop a video here, or click to choose one", label: "Drop a video to label, or click to choose one" };
+
+function setMode(m) {
+  mode = m === "label" ? "label" : "detect";
+  try { localStorage.setItem("csd-home-mode", mode); } catch (e) { /* not kept */ }
+  history.replaceState(null, "", mode === "label" ? "?mode=label" : location.pathname);
+  document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === mode));
+  $("tagline").textContent = mode === "label" ? "drop a video → confirm each shot by hand → export a CSV"
+    : "drop a video → calibrate it → watch every delivery";
+  $("modeHint").textContent = mode === "label" ? "Find the shots yourself; detected shots are suggested when the video went through detection."
+    : "The detector finds the shots after you calibrate the video.";
+  $("stepsDetect").hidden = mode === "label"; $("stepsLabel").hidden = mode !== "label";
+  if (!busy && !$("choice").classList.contains("on")) $("dropTitle").textContent = DROP_TITLE[mode];
+  if (videos) render();
+}
 
 function status(v) {
   const j = v.job;
@@ -104,8 +140,9 @@ function render() {
     <td>${v.gates ? `${v.gates} sheet${v.gates > 1 ? "s" : ""}` : `<span class="muted">none</span>`}</td>
     <td>${v.shots === null ? `<span class="muted">–</span>` : v.shots}</td>
     <td>${status(v)}</td>
-    <td class="act"><a class="btn${v.gates ? "" : " primary"}" href="${calHref(v.id)}">${v.gates ? "Calibrate" : "Calibrate…"}</a>${
-      v.shots !== null ? `<a class="btn primary" href="${playerHref(v.id)}">Watch shots</a>` : ""}</td></tr>`).join("");
+    <td class="act"><a class="btn${v.gates || mode === "label" ? "" : " primary"}" href="${calHref(v.id)}">${v.gates ? "Calibrate" : "Calibrate…"}</a>${
+      v.shots !== null ? `<a class="btn${mode === "label" ? "" : " primary"}" href="${playerHref(v.id)}">Watch shots</a>` : ""}<a
+      class="btn${mode === "label" ? " primary" : ""}" href="${labelHref(v.id)}" title="Confirm the shots by hand and export them as a CSV">Label</a></td></tr>`).join("");
 }
 
 async function refresh() {
@@ -114,7 +151,7 @@ async function refresh() {
     videos = await Backend.listVideos();
     render();
   } catch (e) { showMsg("Cannot reach the backend: " + e.message); }
-  const active = videos.some(v => v.job && (v.job.state === "queued" || v.job.state === "running"));
+  const active = (videos || []).some(v => v.job && (v.job.state === "queued" || v.job.state === "running"));
   timer = setTimeout(refresh, active ? 1500 : 8000);
 }
 
@@ -129,13 +166,13 @@ function upload(f) {
     bar.style.width = (loaded / total * 100).toFixed(1) + "%";
     const rate = loaded / Math.max(0.001, (performance.now() - t0) / 1000);
     $("dropSub").textContent = `${mb(loaded)} of ${mb(total)} · ${mb(rate)}/s`;
-  }).then((d) => { location.href = calHref(d.id); })
+  }).then((d) => { location.href = openHref(d.id); })
     .catch((e) => { reset(); showMsg("Upload failed: " + e.message + "."); });
 }
 function reset() {
   busy = false;
   $("upProg").hidden = true; $("upProg").firstElementChild.style.width = "0";
-  $("dropTitle").textContent = "Drop a video here, or click to choose one";
+  $("dropTitle").textContent = DROP_TITLE[mode];
   $("dropSub").innerHTML = "MP4, MOV, M4V, MKV, AVI or WebM from a fixed camera. Very large files can also be copied into the backend's <code>data/videos/</code> folder; they show up in the list below.";
   $("choice").classList.remove("on");
 }
@@ -148,12 +185,12 @@ async function handleFile(f) {
   try { videos = await Backend.listVideos(); } catch (e) { /* the upload reports it */ }
   // the backend stores uploads under a cleaned-up name (API.md, POST /api/upload): compare with both
   const clean = (f.name.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^[_-]+|[_-]+$/g, "").slice(0, 60) || "video") + ext;
-  const same = videos.find(v => v.size === f.size && (v.source_name === f.name || v.source_name === clean ||
+  const same = (videos || []).find(v => v.size === f.size && (v.source_name === f.name || v.source_name === clean ||
     (v.source_name || "").startsWith(clean.slice(0, -ext.length) + "_")));
   if (!same) { upload(f); return; }
   $("dropTitle").textContent = `${f.name} is already here as “${same.id}”.`;
   $("dropSub").textContent = "Open it, or upload it again as a separate copy.";
-  $("choice").innerHTML = `<a class="btn primary" href="${calHref(same.id)}">Open ${esc(same.id)}</a>
+  $("choice").innerHTML = `<a class="btn primary" href="${openHref(same.id)}">Open ${esc(same.id)}</a>
     <button id="again">Upload a copy</button><button id="cancel">Cancel</button>`;
   $("choice").classList.add("on");
   $("again").onclick = (e) => { e.stopPropagation(); upload(f); };
@@ -170,6 +207,10 @@ drop.addEventListener("drop", (e) => { e.preventDefault(); handleFile(e.dataTran
 // a file dropped outside the box should not replace the page
 window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("drop", (e) => { e.preventDefault(); if (!e.target.closest("#drop")) handleFile(e.dataTransfer.files[0]); });
+document.querySelectorAll(".seg button").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+// index.html?mode=label opens in Labelling mode; otherwise the last mode used
+let savedMode = null; try { savedMode = localStorage.getItem("csd-home-mode"); } catch (e) { /* none */ }
+setMode(new URLSearchParams(location.search).get("mode") || savedMode);
 refresh();
 </script>
 </body>
