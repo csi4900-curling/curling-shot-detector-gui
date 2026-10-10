@@ -71,10 +71,13 @@ the labelling page opens on it instead of the editor. Every video in the list al
 the page does when there is no backend. Its labels are kept under the name the backend
 would give the file, so they are still there if it is uploaded later.
 
+Under the timeline, the controls have one row each: the confirm buttons, then moving in
+the video (*Undo* on the left; −5 s, −1 s, −0.5 s, play/pause, +0.5 s, +1 s, +5 s).
+
 * Play the video, and when a stone crosses the hog line (the moment the detector's times
   stand for), press the button of its sheet and of the end it was delivered from. There
-  are four, each with its own colour, which also marks the shot in the list and on the
-  timeline:
+  are four (end A's two, then end B's), each with its own colour, which also marks the
+  shot in the list and on the timeline:
 
   | button | key | colour |
   |---|---|---|
@@ -85,8 +88,8 @@ would give the file, so they are still there if it is uploaded later.
 
   End A is the end the camera watches (a stone delivered from there crosses the hog line in
   view); end B is the far end. When the video is calibrated, sheet 1 and sheet 2 are its
-  first two sheets, in the calibration's order, and the buttons show their names (e.g.
-  *Sheet 1 (S7)*). Without a calibration, decide which sheet is 1 and keep to it.
+  first two sheets, in the calibration's order, and a button's tooltip gives its sheet's
+  name (e.g. *S7*). Without a calibration, decide which sheet is 1 and keep to it.
 * Other keys: <kbd>Space</kbd> plays or pauses; <kbd>←</kbd> / <kbd>→</kbd> move 5 s
   (<kbd>Shift</kbd>: 1 s); <kbd>,</kbd> / <kbd>.</kbd> pause and move 0.5 s; the buttons
   under the video move 0.5 s (and pause), 1 s or 5 s either way; <kbd>[</kbd> /
