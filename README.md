@@ -1,15 +1,18 @@
-# Curling Shot Detector: frontend
+# Curling shot detector: GUI
 
-The GUI of the curling shot detector. You drop a video, mark the hog lines on a frame, and
-a shot player opens with every delivery the backend found. In *Labelling* mode you go
-through a video yourself, confirm each shot, and export the list as a CSV. It has no
-detection code: it talks to a backend over the HTTP API in [API.md](API.md), so it can sit
-in front of any engine that serves that API.
+The web interface of the curling shot detector. You drop a video, mark the hog lines on a
+frame, and a shot player opens with every delivery the backend found. In *Labelling* mode
+you go through a video yourself, confirm each shot, and export the list as a CSV.
+
+It has no detection code. It talks to a backend over the HTTP API described in
+[API.md](API.md), so it can sit in front of any engine that serves that API. The detector
+that does is
+[csi4900-curling/curling-motion-trail-detector-api](https://github.com/csi4900-curling/curling-motion-trail-detector-api).
 
 ## Run (Docker)
 
-The backend must be running first (its own folder or repository: `docker compose up -d`
-there). Then:
+Start the backend first, in a clone of the backend repository: `docker compose up -d --build`
+there. It creates the Docker network `csd` this GUI joins. Then, here:
 
 ```bash
 docker compose up -d --build
@@ -18,14 +21,33 @@ docker compose up -d --build
 Open <http://localhost:8000/>:
 
 1. **Drop a video** (MP4, MOV, M4V, MKV, AVI or WebM). It is uploaded to the backend, which
-   starts preparing it.
+   starts preparing it. A file that is already there is offered to *Open* instead.
 2. **Calibrate.** The editor opens by itself. For each sheet the camera sees, click the two
    ends of the hog line, drag the green arrow down the sheet, and check the stone size. The
    *How to calibrate* box on the page walks through it.
 3. **Save & run detection.** The page shows the backend's progress, then opens the shot
-   player. ← / → jump between deliveries; each jump starts 5 s before the shot.
+   player.
 
-`docker compose down` stops it.
+The home page lists every video on the backend with *Calibrate*, *Watch shots* (once it has
+results) and *Label* buttons. `docker compose down` stops the GUI; `docker compose logs -f
+web` shows the gateway's log.
+
+## The pages
+
+**Calibration editor** (`calibrate.html?v=<video>`). The frame behind the gates can be
+*Clean* (a median of frames, people removed), a *Frame* at a chosen time, or a *Motion
+trail* of the next 10 s. The time bar moves by 10 s or 1 min, takes a typed time, and after
+a first run steps through detected deliveries. Scroll to zoom, drag to pan; arrow keys nudge
+the selected handle (<kbd>Shift</kbd>: further), <kbd>Esc</kbd> cancels, <kbd>+</kbd> /
+<kbd>−</kbd> zoom. *Copy from…* starts from another video's calibration (filmed from the
+same spot). *Save* only saves; *Save & run detection* also starts a run.
+
+**Shot player** (`player.html?v=<video>&t=<s>`). <kbd>←</kbd> / <kbd>→</kbd> jump between
+deliveries, each jump starting *Lead-in* seconds (5) before the shot; <kbd>Space</kbd> plays
+or pauses, <kbd>R</kbd> replays. *Min confidence* hides weaker detections. *Source* plays the
+backend's 640×360 proxy, the original video, or a file chosen on this computer.
+
+**Labelling** (`label.html?v=<video>`), below.
 
 ## Labelling
 
@@ -34,16 +56,20 @@ the labelling page opens on it instead of the editor. Every video in the list al
 *Label* button, and the player has a *Label* link.
 
 * Play the video and press **Confirm shot** (or <kbd>Enter</kbd> / <kbd>C</kbd>) when a stone
-  crosses the hog line, the moment the detector's times stand for. ← / → move 5 s
-  (<kbd>Shift</kbd>: 1 s), <kbd>,</kbd> / <kbd>.</kbd> 0.1 s, <kbd>[</kbd> / <kbd>]</kbd> change
-  the speed (up to 16×), <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes. When the calibration names
-  several sheets, pick the sheet in the menu (or with keys 1–9) before confirming.
+  crosses the hog line, the moment the detector's times stand for.
+* Keys: <kbd>Space</kbd> plays or pauses; <kbd>←</kbd> / <kbd>→</kbd> move 5 s
+  (<kbd>Shift</kbd>: 1 s); <kbd>,</kbd> / <kbd>.</kbd> pause and move 0.1 s; <kbd>[</kbd> /
+  <kbd>]</kbd> change the speed (0.25× to 16×); <kbd>N</kbd> / <kbd>P</kbd> go to the next /
+  previous suggestion; <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes. Clicking the timeline seeks.
+* When the calibration names sheets, a *Sheet* menu appears (keys 1–9; 0: not given). Pick
+  the sheet before confirming a stone on another sheet.
 * **Suggestions.** If the video was calibrated and went through detection, its detected
   shots are listed and marked on the timeline: click one to watch it, then confirm it
   yourself or press its *✓ Confirm* to take the detected time. They are only hints;
   shots the detection missed are confirmed the same way. If the video never went through
   detection, nothing is suggested (the page links to the editor to run it, and comes back
   when it is done).
+* Each confirmed shot can carry a note, and can be removed (✕) or cleared all at once.
 * The list is kept in this browser (localStorage), per video, as you go; nothing is sent to
   the backend. **Export CSV** downloads it as `<video>_labels.csv`; **Open CSV…** loads such
   a file back, e.g. in another browser.
@@ -54,10 +80,10 @@ The CSV has one row per confirmed shot, in time order:
 |---|---|
 | `video` | video id |
 | `shot_idx` | number of the shot, from 0 |
-| `time_s`, `time` | when it was confirmed, in seconds and as h:mm:ss.ss from the start of the video |
+| `time_s`, `time` | the shot's time, in seconds and as h:mm:ss.ss from the start of the video: the playhead when confirmed, or the detected time for a suggestion taken with *✓ Confirm* |
 | `sheet` | the sheet chosen, or the suggestion's sheet; empty if not given |
-| `confirmed_by` | `playhead` (Confirm shot at that moment) or `suggestion` (*✓ Confirm* on a suggestion, at its detected time) |
-| `detected_shot_idx`, `detected_t_cross` | the detection paired with it (its `shot_idx`, and when its stone crossed the gate); empty: not among the suggestions, or no detection |
+| `confirmed_by` | `playhead` (Confirm shot at that moment) or `suggestion` (*✓ Confirm* on a suggestion) |
+| `detected_shot_idx`, `detected_t_cross` | the detection paired with it (its `shot_idx`, and when its stone crossed the hog line); empty: not among the suggestions, or no detection |
 | `note` | free text typed in the list |
 
 A confirmed shot and a detection are paired when they are at most 5 s apart (on the same
@@ -65,23 +91,36 @@ sheet when both name one), closest pairs first. So rows with an empty `detected_
 shots the detection missed, and the suggestions no row points to are the detections nobody
 confirmed.
 
+## Where the files go
+
+This repository holds only the GUI's code; a session leaves nothing in it to commit.
+
+* Uploaded videos, calibrations and detection results are stored by the backend, in its own
+  folder (it keeps them out of git too).
+* Labels live in the browser until exported; the CSV goes to the browser's download folder.
+* `.gitignore` leaves out `.env`, `node_modules/`, and video and CSV files saved anywhere in
+  the working copy (test clips, exported or test-written label lists). `.dockerignore`
+  keeps them out of the image's build context.
+
 ## How it reaches the backend
 
 ```
-browser ──> frontend (nginx, port 8000)
+browser ──> GUI (nginx, port 8000)
               ├─ /           the pages in web/
               └─ /api/...  ──> backend (CSD_BACKEND_URL)
 ```
 
-The browser only sees the frontend. nginx serves the pages and forwards every `/api/`
-request to the backend unchanged (`gateway/default.conf.template`). By default the backend
-is the container `csd-backend` on the Docker network `csd`, which the backend's compose
-file creates. The frontend's compose file joins that network, so start the backend first;
-otherwise `docker compose up` stops with *network csd declared as external, but could not
-be found*.
+The browser only sees the GUI. nginx serves the pages and forwards every `/api/` request
+to the backend unchanged (`gateway/default.conf.template`), with no size limit on uploads.
+By default the backend is `csd-backend` on the Docker network `csd`: the name the backend's
+compose file gives its API. The GUI's compose file joins that network, so start the backend
+first; otherwise `docker compose up` stops because the external network `csd` does not
+exist. nginx resolves the backend's name while it runs, not only at start, so the backend
+may also start or restart later.
 
-For a backend somewhere else, set `CSD_BACKEND_URL`, e.g. `http://192.168.1.20:8001`. The
-network must still exist: `docker network create csd` once.
+For a backend somewhere else, set `CSD_BACKEND_URL`, e.g. `http://192.168.1.20:8001` (the
+backend must then be published on `0.0.0.0`). The network must still exist:
+`docker network create csd` once.
 
 ## Settings
 
@@ -92,7 +131,7 @@ them.
 |---|---|---|
 | `CSD_PORT` | 8000 | port of the GUI on this machine |
 | `CSD_HOST` | 127.0.0.1 | address the GUI is published on; `0.0.0.0` makes it reachable from other machines (there is no login) |
-| `CSD_BACKEND_URL` | `http://csd-backend:8001` | the backend API, as `scheme://host:port` |
+| `CSD_BACKEND_URL` | `http://csd-backend:8001` | the backend API, as `scheme://host:port` (no path) |
 | `CSD_NETWORK` | `csd` | Docker network shared with the backend |
 
 The backend refuses requests addressed to host names it does not know (protection against
@@ -103,13 +142,13 @@ DNS rebinding); localhost and IP addresses always work. To open the GUI as, say,
 ## Code
 
 ```
-web/index.html          drop a video; list of videos and their status
+web/index.html          home page: drop a video, Detection / Labelling mode, list of videos and their status
 web/calibrate.html      calibration editor (SVG over a frame of the video), runs detection
 web/player.html         shot player: video, shot list, timeline, ←/→
 web/label.html          labelling: confirm shots by hand, suggestions from detection, CSV export
 web/app.css             shared look of index.html, calibrate.html and label.html
 web/facades/backend.js  the facade: every call to the backend goes through it
-gateway/                nginx: serves web/, forwards /api/ to the backend
+gateway/                nginx: serves web/, forwards /api/ to the backend (checks CSD_BACKEND_URL at start)
 API.md                  the HTTP API the facade expects
 tests/e2e.cjs           browser tests through the gateway to a running backend
 Dockerfile, docker-compose.yml, .env.example
@@ -122,22 +161,28 @@ call the engine's own API and return the same shapes.
 
 ## Tests
 
-`tests/e2e.cjs` drives the real pages in Chromium with Playwright, against a running
-frontend and backend. Install Playwright (`npm install playwright`, then
-`npx playwright install chromium`) and set `NODE_PATH` to that `node_modules` folder:
+`tests/e2e.cjs` drives the real pages in Chromium with Playwright, against a running GUI
+and backend. It needs Node.js and Playwright; install Playwright outside the repository and
+point `NODE_PATH` at it:
 
 ```bash
-NODE_PATH=/path/to/node_modules node tests/e2e.cjs http://localhost:8000 run proxy_03
-NODE_PATH=/path/to/node_modules node tests/e2e.cjs http://localhost:8000 unchanged
-NODE_PATH=/path/to/node_modules node tests/e2e.cjs http://localhost:8000 redraw proxy_03 --run
-NODE_PATH=/path/to/node_modules node tests/e2e.cjs http://localhost:8000 upload clip.mp4 proxy_03
-NODE_PATH=/path/to/node_modules node tests/e2e.cjs http://localhost:8000 label proxy_03 proxy_03_labels.csv
-NODE_PATH=/path/to/node_modules node tests/e2e.cjs http://localhost:8000 label-upload clip.webm clip_labels.csv
+mkdir -p ~/csd-e2e && (cd ~/csd-e2e && npm install playwright && npx playwright install chromium)
+export NODE_PATH=~/csd-e2e/node_modules
+node tests/e2e.cjs http://localhost:8000 run proxy_03
+node tests/e2e.cjs http://localhost:8000 unchanged
+node tests/e2e.cjs http://localhost:8000 redraw proxy_03 --run
+node tests/e2e.cjs http://localhost:8000 upload clip.mp4 proxy_03
+node tests/e2e.cjs http://localhost:8000 label proxy_03 proxy_03_labels.csv
+node tests/e2e.cjs http://localhost:8000 label-upload clip.webm clip_labels.csv
 ```
 
+It prints one JSON line per check and exits with 1 if any failed.
+
 * `run VIDEO` runs detection on a video that is already calibrated and waits for the player.
-* `unchanged` saves each video's calibration without changes; nothing may change.
-* `redraw VIDEO` deletes every sheet and draws it again with the mouse.
+* `unchanged [VIDEO..]` saves each video's calibration without changes (default: `proxy_01`
+  to `proxy_05`); nothing may change.
+* `redraw VIDEO [--run]` deletes every sheet, draws it again with the mouse and saves
+  (`--run`: and runs detection).
 * `upload FILE COPY_FROM` uploads a file, copies another video's calibration, and runs it.
 * `label VIDEO [OUT.csv]` labels a video that has detections: accepts suggestions, confirms
   shots of its own, undoes, reloads, exports the CSV (and keeps a copy as `OUT.csv`), then
@@ -146,9 +191,11 @@ NODE_PATH=/path/to/node_modules node tests/e2e.cjs http://localhost:8000 label-u
   suggested, confirms shots with the keyboard while it plays, and exports the CSV. `FILE`
   must be a video Playwright's Chromium plays (WebM), never run through detection.
 
-These flows use the backend's training videos. `run`, `redraw --run` and `upload` change
-results and calibrations on the backend; restore them there with git afterwards. `upload`
-and `label-upload` leave the uploaded video on the backend (`data/videos/uploads/`).
+These flows use the backend's training videos, calibrated and with results: see the
+backend's README (*The training videos*). `run`, `redraw` and `upload` change calibrations
+and results on the backend; to undo that, copy its `reference/calib` and `reference/shots`
+into place again there. `upload` and `label-upload` leave the uploaded video on the backend
+(`data/videos/uploads/`). Test clips and `OUT.csv` files saved here are ignored by git.
 
 Playwright's own Chromium cannot play H.264, so the tests check the shot list, not the
 picture; `label-upload` plays the uploaded WebM original instead of the proxy.

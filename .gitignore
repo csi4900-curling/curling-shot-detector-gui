@@ -1,2 +1,21 @@
+# Local settings (a copy of .env.example)
 .env
+
+# Playwright for tests/e2e.cjs, if installed here
 node_modules/
+
+# Files of one calibration or labelling session, wherever they are saved in the working copy:
+# videos dropped on the pages or given to tests/e2e.cjs, label lists exported by the labelling
+# page or written by tests/e2e.cjs (<video>_labels.csv), and other CSV downloads.
+# Calibrations, detection results and uploads live on the backend, not here.
+*.mp4
+*.mov
+*.m4v
+*.mkv
+*.avi
+*.webm
+*.csv
+
+# Operating-system files
+.DS_Store
+Thumbs.db
