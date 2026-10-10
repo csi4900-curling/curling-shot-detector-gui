@@ -36,6 +36,8 @@ video { width: 100%; background: #000; border-radius: 6px; display: block; aspec
 .ctrl .row1 { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-around; padding: 6px 0; }
 .ctrl .row2 { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; padding: 6px 0;
   border-top: 1px solid var(--line); }
+.ctrl .row3 { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: center; padding: 8px 0 2px;
+  border-top: 1px solid var(--line); }
 @media (max-width: 640px) { .ctrl .row2 { grid-template-columns: 1fr; justify-items: center; } }
 .ctrl .confirm { font-size: 15px; font-weight: 600; padding: 8px 12px; color: #fff; border-color: transparent; }
 .ctrl .confirm:hover:not(:disabled) { border-color: var(--ink); }
@@ -112,8 +114,7 @@ video { width: 100%; background: #000; border-radius: 6px; display: block; aspec
     <video id="vid" controls preload="metadata" playsinline></video>
     <div class="now"><span class="clock" id="clock">0:00.0</span><span class="tag" id="nowInfo"></span></div>
     <div class="timeline" id="timeline" title="Click to go to that moment"></div>
-    <div class="legend">shots you confirmed: <i style="background:var(--k1)"></i>sheet 1, from A<i style="background:var(--k2)"></i>sheet 1, from B<i
-      style="background:var(--k3)"></i>sheet 2, from A<i style="background:var(--k4)"></i>sheet 2, from B
+    <div class="legend">shots you confirmed: <span id="legendLab"></span>
       <span id="legendSug"><i style="background:var(--muted)"></i>suggested by detection (faded once confirmed)</span></div>
     <div class="ctrl">
       <div class="row1 confirms" id="confirms" aria-label="Confirm a shot"></div>
@@ -126,11 +127,18 @@ video { width: 100%; background: #000; border-radius: 6px; display: block; aspec
             data-step="1" title="1 s forward (Shift+→)">+1 s</button><button data-step="5" title="5 s forward (→)">+5 s</button>
         </div>
       </div>
+      <div class="row3" aria-label="Which buttons to show">
+        <label title="How many sheets this video shows: one button per sheet and end">Sheets <select id="selSheets">
+          <option value="2">2</option><option value="1">1</option></select></label>
+        <label title="Whether stones are delivered from both ends of the sheets, or from one">Directions <select id="selDirs">
+          <option value="AB">Bidirectional (from A and from B)</option><option value="A">Unidirectional, from A</option>
+          <option value="B">Unidirectional, from B</option></select></label>
+      </div>
     </div>
     <div class="msg" id="flash" role="status" aria-live="polite"></div>
     <div class="hint">When a stone crosses the hog line, as the detector times it, press the button of its sheet and of
       the end it was delivered from (end A: the end the camera watches; end B: the far end), or its key
-      <kbd>1</kbd>–<kbd>4</kbd>. <kbd>Space</kbd> play/pause, <kbd>←</kbd>/<kbd>→</kbd> 5 s
+      (<span id="keyRange"><kbd>1</kbd>–<kbd>4</kbd></span>). <b>Sheets</b> and <b>Directions</b> say which buttons this video needs. <kbd>Space</kbd> play/pause, <kbd>←</kbd>/<kbd>→</kbd> 5 s
       (<kbd>Shift</kbd>: 1 s), <kbd>,</kbd>/<kbd>.</kbd> 0.5 s (and pause), <kbd>[</kbd>/<kbd>]</kbd> slower/faster,
       <kbd>N</kbd>/<kbd>P</kbd> next/previous suggestion, <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo.
       The list is saved in this browser as you go; <b>Export CSV</b> downloads it.</div>
@@ -176,6 +184,7 @@ let sheetNames = [], sheetEnd = {};   // the calibration's sheets: names of shee
 let match = { lab: new Map(), sug: new Map() };   // label index <-> suggestion index (see matchAll)
 let curLab = -1, curSug = -1, undo = [], rate = 1, stored = true, lastExport = "[]";
 let fileURL = null, jobTimer = null, flashTimer = null, lastPosSave = 0, pending = null;
+let layout = { sheets: 2, dirs: "AB" };   // which buttons show: how many sheets, which ends stones come from
 let local = false;               // playing a file from this computer, without the backend
 const EXTS = [".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"];
 
@@ -328,6 +337,8 @@ function renderSuggestions() {
       : `<button data-acc="${j}" title="Confirm this shot at the detected time (${fmt(s.t)})">✓ Confirm</button>`}</div>`).join("");
 }
 function renderTimeline() {
+  const on = shown(), used = BUTTONS.map((b, i) => i).filter(i => on.includes(i) || labels.some(l => kind(l) === "k" + (i + 1)));
+  $("legendLab").innerHTML = used.map(i => `<i style="background:var(--k${i + 1})"></i>sheet ${BUTTONS[i].sheet}, from ${BUTTONS[i].from}`).join("");
   const d = dur(), pos = (t) => (Math.min(1, Math.max(0, t / d)) * 100).toFixed(3) + "%";
   $("timeline").innerHTML = (sugg || []).map((s, j) =>
       `<div class="tick sug${match.sug.has(j) ? " done" : ""}${j === curSug ? " cur" : ""}" style="left:${pos(s.t)}"></div>`).join("") +
@@ -465,15 +476,33 @@ async function loadSheets() {
   }
   sheetNames = names; sheetEnd = end;
   labels = cleanLabels(labels);   // labels saved with a sheet's name get its number
+  loadLayout();
+}
+// the buttons this video needs (indexes into BUTTONS); their keys are 1, 2, ... in this order
+const shown = () => BUTTONS.map((b, i) => i).filter(i => +BUTTONS[i].sheet <= layout.sheets && layout.dirs.includes(BUTTONS[i].from));
+// the video's choice of Sheets and Directions, else one sheet if its calibration has one, else 2 sheets both ways
+function loadLayout() {
+  let l = null; try { l = JSON.parse(pref("layout:" + video) || "null"); } catch (e) { l = null; }
+  layout = { sheets: l ? (l.sheets === 1 ? 1 : 2) : sheetNames.length === 1 ? 1 : 2,
+    dirs: l && (l.dirs === "A" || l.dirs === "B") ? l.dirs : "AB" };
+  $("selSheets").value = String(layout.sheets); $("selDirs").value = layout.dirs;
   drawButtons();
+}
+function setLayout() {
+  layout = { sheets: +$("selSheets").value === 1 ? 1 : 2, dirs: $("selDirs").value };
+  if (video) pref("layout:" + video, JSON.stringify(layout));
+  drawButtons(); renderTimeline();
 }
 // the buttons of end A first, then those of end B, each with its key
 function drawButtons() {
-  const btn = (b, i) => `<button class="confirm k${i + 1}" data-b="${i}" title="A stone on sheet ${b.sheet}${
+  const btn = (b, i, k) => `<button class="confirm k${i + 1}" data-b="${i}" title="A stone on sheet ${b.sheet}${
     sheetName(b.sheet) ? ` (${esc(sheetName(b.sheet))})` : ""}, delivered from end ${b.from}${b.from === "A" ? " (the end the camera watches)" : " (the far end)"
-    }, crosses the hog line now (${i + 1})">✓ Sheet ${b.sheet} · from ${b.from}<kbd>${i + 1}</kbd></button>`;
-  $("confirms").innerHTML = BUTTONS.map((b, i) => [b, i]).sort((x, y) => x[0].from.localeCompare(y[0].from))
-    .map(([b, i]) => btn(b, i)).join("");
+    }, crosses the hog line now (${k})">✓ Sheet ${b.sheet} · from ${b.from}<kbd>${k}</kbd></button>`;
+  const on = shown();
+  let k = 0;
+  $("confirms").innerHTML = on.map(i => [BUTTONS[i], i, ++k]).sort((x, y) => x[0].from.localeCompare(y[0].from))
+    .map(([b, i, n]) => btn(b, i, n)).join("");
+  $("keyRange").innerHTML = on.length > 1 ? `<kbd>1</kbd>–<kbd>${on.length}</kbd>` : "<kbd>1</kbd>";
 }
 function sourceOptions() {
   const o = [...$("selSrc").options];
@@ -605,6 +634,7 @@ $("selVideo").addEventListener("change", () => { location.href = "label.html?v="
 $("selSrc").addEventListener("change", () => { pref("src", $("selSrc").value === "file" ? "" : $("selSrc").value); loadSource(); $("selSrc").blur(); });
 $("speed").addEventListener("change", () => { setSpeed(parseFloat($("speed").value)); $("speed").blur(); });
 $("leadIn").addEventListener("change", () => pref("lead", $("leadIn").value));
+for (const id of ["selSheets", "selDirs"]) $(id).addEventListener("change", () => { setLayout(); $(id).blur(); });
 // a button clicked with the mouse gives the keyboard back to the shortcuts (Space must not press it again)
 document.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b && e.detail > 0) b.blur(); });
 // capture phase, on window: a key pressed while the <video> has focus (after a click on its own controls)
@@ -615,7 +645,7 @@ window.addEventListener("keydown", (e) => {
   const k = e.key;
   if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === "z") { undoLast(); e.preventDefault(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (/^[1-4]$/.test(k)) confirmShot(+k - 1);
+  if (/^[1-4]$/.test(k)) { const on = shown(); if (+k <= on.length) confirmShot(on[+k - 1]); }
   else if (k === " ") playPause();
   else if (k === "ArrowLeft" || k === "ArrowRight") step((k === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 1 : 5));
   else if (k === "," || k === ".") { vid.pause(); step(k === "," ? -0.5 : 0.5); }
@@ -675,6 +705,7 @@ async function start() {
 // the labels kept in this browser for `video`
 function restore() {
   labels = []; undo = []; curLab = -1; lastExport = "[]";
+  sheetNames = []; sheetEnd = {}; loadLayout();
   try {
     const d = JSON.parse(localStorage.getItem(key()) || "null");
     if (d) {

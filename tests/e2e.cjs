@@ -13,7 +13,7 @@
 //                              and waits for the shot player
 //   upload FILE COPY_FROM      drop FILE on the home page, copy COPY_FROM's calibration in the editor,
 //                              run, wait for the shot player
-//   label VIDEO [OUT.csv]      on the labelling page of VIDEO (which has detections): confirm suggestions and
+//   label VIDEO [OUT.csv]      on the labelling page of VIDEO (which has detections): the control rows; confirm suggestions and
 //                              shots of your own, undo, reload, export the CSV (also written to OUT.csv),
 //                              clear the list and load the CSV back
 //   label-upload FILE [OUT.csv]  switch the home page to Labelling, drop FILE (a video Chromium plays, e.g.
@@ -22,7 +22,7 @@
 //   label-local FILE [OUT.csv]  with no backend running: the home page in Labelling mode opens the labelling
 //                              page on a file from this computer (FILE, e.g. WebM), nothing is uploaded or
 //                              suggested; step buttons and keys, confirm a shot, export the CSV, reload and
-//                              open FILE again
+//                              open FILE again; the play button; Sheets 1 and Directions B leave one button
 // Prints one JSON line per check; exits 1 if any check failed.
 const { chromium } = require("playwright");
 const fs = require("fs");
@@ -205,9 +205,16 @@ async function label(page, id, out) {
   await page.waitForFunction(() => sugg && document.querySelectorAll("#sugList .row").length === sugg.length);
   const sug = await page.evaluate(() => sugg.map(s => ({ shot_idx: s.shot_idx, t: s.t, sheet: s.sheet, from: s.from, name: s.name })));
   const names = await page.evaluate(() => sheetNames);
-  const buttons = await page.$$eval("#confirms [data-b]", bs => bs.map(b => [b.textContent, getComputedStyle(b).backgroundColor]));
-  check("label:buttons", buttons.length === 4 && new Set(buttons.map(b => b[1])).size === 4 && sug.every(s => s.name === names[+s.sheet - 1]),
-    { buttons, sheets: names });
+  const buttons = await page.$$eval("#confirms [data-b]", bs => bs.map(b => [b.dataset.b, b.textContent, getComputedStyle(b).backgroundColor]));
+  // one row: end A's buttons, then end B's; the next row moves in the video, around play/pause
+  const rows = await page.evaluate(() => ["#confirms", ".ctrl .row2", ".ctrl .row3"].map(s => {
+    const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }));
+  const tops = await page.$$eval("#confirms [data-b]", bs => bs.map(b => Math.round(b.getBoundingClientRect().top)));
+  const nav = await page.$$eval("#steps button", bs => bs.map(b => b.dataset.step || b.id));
+  check("label:buttons", buttons.length === 4 && buttons.map(b => b[0]).join("") === "0213" && new Set(buttons.map(b => b[2])).size === 4 &&
+    new Set(tops).size === 1 && rows[0][1] <= rows[1][0] && rows[1][1] <= rows[2][0] &&
+    nav.join(" ") === "-5 -1 -0.5 btnPlay 0.5 1 5" && sug.every(s => s.name === names[+s.sheet - 1]),
+    { buttons, sheets: names, rows, nav });
   check("label:suggestions", sug.length === api.shots.length && sug.length > 8,
     { video: id, suggestions: sug.length, detections_in_api: api.shots.length });
   const r2 = (x) => Math.round(x * 100) / 100;
@@ -358,6 +365,29 @@ async function labelLocal(page, file, out) {
   await page.setInputFiles("#localFile", file);
   await page.waitForFunction(() => labels.length === 1);
   check("label-local:restored", true, {});
+  await page.click("#btnPlay");                                // the play/pause button
+  await page.waitForFunction(() => !vid.paused);
+  await page.click("#btnPlay");
+  await page.waitForFunction(() => vid.paused);
+  check("label-local:play-button", true, {});
+  // one sheet, stones from end B only: one button, key 1; kept for this video
+  await page.selectOption("#selSheets", "1");
+  await page.selectOption("#selDirs", "B");
+  const one = await page.$$eval("#confirms [data-b]", bs => bs.map(b => b.dataset.b + ":" + b.textContent));
+  await seekTo(page, 15);
+  await page.keyboard.press("2");                              // no second button: nothing
+  await page.keyboard.press("1");
+  await page.waitForFunction(() => labels.length === 2);
+  const added = await page.evaluate(() => labels.find(l => l.t === 15));
+  await page.reload();
+  await page.waitForFunction(() => local && !document.querySelector("#pick").hidden);
+  await page.setInputFiles("#localFile", file);
+  await page.waitForFunction(() => labels.length === 2);
+  const kept = await page.evaluate(() => [$("selSheets").value, $("selDirs").value, document.querySelectorAll("#confirms [data-b]").length]);
+  check("label-local:sheets-directions", one.length === 1 && one[0] === "1:✓ Sheet 1 · from B1" && added && added.sheet === "1" &&
+    added.from === "B" && kept.join() === "1,B,1", { buttons: one, added, kept });
+  await page.selectOption("#selSheets", "2");
+  await page.selectOption("#selDirs", "AB");
   page.on("dialog", d => d.accept());
   await page.click("#btnClear");
 }
