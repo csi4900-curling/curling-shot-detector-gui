@@ -1,2 +1,0 @@
-# Shell scripts run inside the Linux container; keep LF endings on Windows checkouts.
-*.sh text eol=lf
