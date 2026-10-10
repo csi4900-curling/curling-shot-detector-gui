@@ -71,10 +71,14 @@ the labelling page opens on it instead of the editor. Every video in the list al
 the page does when there is no backend. Its labels are kept under the name the backend
 would give the file, so they are still there if it is uploaded later.
 
+Under the timeline, the controls have one row each: the confirm buttons; moving in the
+video (*Undo* on the left; −5 s, −1 s, −0.5 s, play/pause, +0.5 s, +1 s, +5 s); and which
+confirm buttons the video needs (*Sheets*, *Directions*).
+
 * Play the video, and when a stone crosses the hog line (the moment the detector's times
   stand for), press the button of its sheet and of the end it was delivered from. There
-  are four, each with its own colour, which also marks the shot in the list and on the
-  timeline:
+  are four (end A's two, then end B's), each with its own colour, which also marks the
+  shot in the list and on the timeline:
 
   | button | key | colour |
   |---|---|---|
@@ -85,8 +89,15 @@ would give the file, so they are still there if it is uploaded later.
 
   End A is the end the camera watches (a stone delivered from there crosses the hog line in
   view); end B is the far end. When the video is calibrated, sheet 1 and sheet 2 are its
-  first two sheets, in the calibration's order, and the buttons show their names (e.g.
-  *Sheet 1 (S7)*). Without a calibration, decide which sheet is 1 and keep to it.
+  first two sheets, in the calibration's order, and a button's tooltip gives its sheet's
+  name (e.g. *S7*). Without a calibration, decide which sheet is 1 and keep to it.
+* **Sheets and Directions.** Not every video shows two sheets, or has stones delivered from
+  both ends. *Sheets* (1 or 2) and *Directions* (*Bidirectional*, or *Unidirectional* from A
+  or from B) hide the buttons the video does not need; the keys are then <kbd>1</kbd> to the
+  number of buttons left, in the table's order (one sheet, from B only: *Sheet 1 · from B*
+  is <kbd>1</kbd>). The choice is kept per video in this browser. By default a video has
+  two sheets and both directions, or one sheet if its calibration has only one. Shots
+  already confirmed keep their sheet and end whatever is chosen.
 * Other keys: <kbd>Space</kbd> plays or pauses; <kbd>←</kbd> / <kbd>→</kbd> move 5 s
   (<kbd>Shift</kbd>: 1 s); <kbd>,</kbd> / <kbd>.</kbd> pause and move 0.5 s; the buttons
   under the video move 0.5 s (and pause), 1 s or 5 s either way; <kbd>[</kbd> /
@@ -219,8 +230,8 @@ It prints one JSON line per check and exits with 1 if any failed.
 * `redraw VIDEO [--run]` deletes every sheet, draws it again with the mouse and saves
   (`--run`: and runs detection).
 * `upload FILE COPY_FROM` uploads a file, copies another video's calibration, and runs it.
-* `label VIDEO [OUT.csv]` labels a video that has detections: checks the four buttons and
-  their colours, accepts suggestions, confirms shots of its own with keys and buttons, undoes, reloads, exports the CSV (and keeps a copy as `OUT.csv`), then
+* `label VIDEO [OUT.csv]` labels a video that has detections: checks the four buttons, their
+  colours and order, and the control rows, accepts suggestions, confirms shots of its own with keys and buttons, undoes, reloads, exports the CSV (and keeps a copy as `OUT.csv`), then
   loads it back. It changes nothing on the backend.
 * `label-upload FILE [OUT.csv]` uploads `FILE` in Labelling mode, checks that nothing is
   suggested, confirms shots with the keyboard while it plays, and exports the CSV. `FILE`
@@ -228,7 +239,9 @@ It prints one JSON line per check and exits with 1 if any failed.
 * `label-local FILE [OUT.csv]` needs the backend stopped: the home page sends Labelling to
   the labelling page, which opens `FILE` from this computer, suggests nothing, checks the
   0.5 s, 1 s and 5 s steps, exports the
-  CSV, and after a reload finds the shots again when `FILE` is opened again.
+  CSV, and after a reload finds the shots again when `FILE` is opened again. Then it checks
+  the play button, and that one sheet, from B only, leaves one button on key 1 and is kept
+  after a reload.
 
 These flows use the backend's training videos, calibrated and with results: see the
 backend's README (*The training videos*). `run`, `redraw` and `upload` change calibrations
