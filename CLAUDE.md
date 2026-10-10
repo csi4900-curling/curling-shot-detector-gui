@@ -1,8 +1,8 @@
-# Wheelchair curling shot detector (prototype)
-Two parts, to become two repositories; each has its own CLAUDE.md, README, Dockerfile and compose file:
-- frontend/: the GUI (web/), the facade web/facades/backend.js (the only code that calls the backend),
-  the nginx gateway (gateway/). Run: `docker compose up -d --build` in frontend/, then http://localhost:8000/
-- backend/: the HTTP API (api/server.py) and the detection engine (csd/, scripts/, tools/).
-  Run: `docker compose up -d --build` in backend/ (start it first: it creates the Docker network "csd").
-They talk only over HTTP, as described in frontend/API.md: nothing in one folder may read, import or
-reference files of the other. Change API.md, the facade and api/server.py together.
+# Wheelchair curling shot detector: frontend (GUI)
+Static pages in web/ (no build step, no libraries) served by nginx (gateway/), which forwards /api/
+to the backend (CSD_BACKEND_URL; default csd-backend:8001 on the Docker network "csd").
+Pages call the backend only through web/facades/backend.js; API.md is the contract with the backend.
+web/label.html (labelling) keeps its labels in the browser (localStorage) and exports CSV; the backend
+never sees them. It suggests detected shots only when /api/videos gives the video a shot count.
+Run: `docker compose up -d --build` (backend first), then http://localhost:8000/.
+Tests: tests/e2e.cjs (Playwright) against a running frontend and backend.
