@@ -8,17 +8,18 @@ It has no detection code. It talks to a backend over the HTTP API described in
 [API.md](API.md), so it can sit in front of any engine that serves that API. The detector
 that does is
 [csi4900-curling/curling-motion-trail-detector-api](https://github.com/csi4900-curling/curling-motion-trail-detector-api).
+Labelling also works without any backend, on videos from your computer
+([below](#without-a-backend)).
 
 ## Run (Docker)
-
-Start the backend first, in a clone of the backend repository: `docker compose up -d --build`
-there. It creates the Docker network `csd` this GUI joins. Then, here:
 
 ```bash
 docker compose up -d --build
 ```
 
-Open <http://localhost:8000/>:
+Open <http://localhost:8000/>. For detection, also start the backend, in a clone of the
+backend repository: `docker compose up -d --build` there, before or after this one. With
+both running:
 
 1. **Drop a video** (MP4, MOV, M4V, MKV, AVI or WebM). It is uploaded to the backend, which
    starts preparing it. A file that is already there is offered to *Open* instead.
@@ -31,6 +32,18 @@ Open <http://localhost:8000/>:
 The home page lists every video on the backend with *Calibrate*, *Watch shots* (once it has
 results) and *Label* buttons. `docker compose down` stops the GUI; `docker compose logs -f
 web` shows the gateway's log.
+
+### Without a backend
+
+To label videos by hand, the GUI is enough: run only `docker compose up -d --build` here.
+The home page then says no backend is running; in *Labelling* mode, a click on the drop box
+opens the labelling page, where you drop or choose a video from this computer. It is played
+in the browser, never uploaded, and nothing is suggested. Labels are kept and exported as
+with a backend (see [Labelling](#labelling)). The browser must be able to play the file:
+MP4 (H.264), WebM and most MOV files work.
+
+The calibration editor, the shot player and *Detection* mode need the backend. If it is
+started later, the pages pick it up without restarting the GUI.
 
 ## The pages
 
@@ -53,7 +66,10 @@ backend's 640×360 proxy, the original video, or a file chosen on this computer.
 
 Switch the home page to **Labelling** (or open `index.html?mode=label`) and drop a video:
 the labelling page opens on it instead of the editor. Every video in the list also has a
-*Label* button, and the player has a *Label* link.
+*Label* button, and the player has a *Label* link. *Label a file from this computer*
+(`label.html?local`) plays a video from your computer without uploading it, which is what
+the page does when there is no backend. Its labels are kept under the name the backend
+would give the file, so they are still there if it is uploaded later.
 
 * Play the video and press **Confirm shot** (or <kbd>Enter</kbd> / <kbd>C</kbd>) when a stone
   crosses the hog line, the moment the detector's times stand for.
@@ -96,7 +112,7 @@ confirmed.
 This repository holds only the GUI's code; a session leaves nothing in it to commit.
 
 * Uploaded videos, calibrations and detection results are stored by the backend, in its own
-  folder (it keeps them out of git too).
+  folder (it keeps them out of git too). A video labelled from this computer stays where it is.
 * Labels live in the browser until exported; the CSV goes to the browser's download folder.
 * `.gitignore` leaves out `.env`, `node_modules/`, and video and CSV files saved anywhere in
   the working copy (test clips, exported or test-written label lists). `.dockerignore`
@@ -113,14 +129,15 @@ browser ──> GUI (nginx, port 8000)
 The browser only sees the GUI. nginx serves the pages and forwards every `/api/` request
 to the backend unchanged (`gateway/default.conf.template`), with no size limit on uploads.
 By default the backend is `csd-backend` on the Docker network `csd`: the name the backend's
-compose file gives its API. The GUI's compose file joins that network, so start the backend
-first; otherwise `docker compose up` stops because the external network `csd` does not
-exist. nginx resolves the backend's name while it runs, not only at start, so the backend
-may also start or restart later.
+compose file gives its API. Both compose files declare that network, so either can start
+first and creates it; the second prints a warning that the network already exists, which
+is expected. nginx resolves the backend's name while it runs, not only at start, so the
+backend may start, stop or restart at any time. While none answers, `/api/` returns 503
+with `{"error": "no backend is running at ...", "no_backend": true}`, and the pages switch
+to working without it.
 
 For a backend somewhere else, set `CSD_BACKEND_URL`, e.g. `http://192.168.1.20:8001` (the
-backend must then be published on `0.0.0.0`). The network must still exist:
-`docker network create csd` once.
+backend must then be published on `0.0.0.0`).
 
 ## Settings
 
@@ -162,7 +179,7 @@ call the engine's own API and return the same shapes.
 ## Tests
 
 `tests/e2e.cjs` drives the real pages in Chromium with Playwright, against a running GUI
-and backend. It needs Node.js and Playwright; install Playwright outside the repository and
+and (except `label-local`) backend. It needs Node.js and Playwright; install Playwright outside the repository and
 point `NODE_PATH` at it:
 
 ```bash
@@ -174,6 +191,7 @@ node tests/e2e.cjs http://localhost:8000 redraw proxy_03 --run
 node tests/e2e.cjs http://localhost:8000 upload clip.mp4 proxy_03
 node tests/e2e.cjs http://localhost:8000 label proxy_03 proxy_03_labels.csv
 node tests/e2e.cjs http://localhost:8000 label-upload clip.webm clip_labels.csv
+node tests/e2e.cjs http://localhost:8000 label-local clip.webm clip_labels.csv
 ```
 
 It prints one JSON line per check and exits with 1 if any failed.
@@ -190,6 +208,9 @@ It prints one JSON line per check and exits with 1 if any failed.
 * `label-upload FILE [OUT.csv]` uploads `FILE` in Labelling mode, checks that nothing is
   suggested, confirms shots with the keyboard while it plays, and exports the CSV. `FILE`
   must be a video Playwright's Chromium plays (WebM), never run through detection.
+* `label-local FILE [OUT.csv]` needs the backend stopped: the home page sends Labelling to
+  the labelling page, which opens `FILE` from this computer, suggests nothing, exports the
+  CSV, and after a reload finds the shots again when `FILE` is opened again.
 
 These flows use the backend's training videos, calibrated and with results: see the
 backend's README (*The training videos*). `run`, `redraw` and `upload` change calibrations

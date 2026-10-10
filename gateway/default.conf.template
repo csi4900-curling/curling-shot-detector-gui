@@ -33,5 +33,15 @@ server {
         # the first "clean" frame of a long video takes a while to compute
         proxy_read_timeout 300s;
         proxy_send_timeout 300s;
+
+        # no backend (not started, not resolvable, not answering): a JSON error the pages show,
+        # instead of nginx's HTML page. Errors the backend itself returns pass through unchanged.
+        error_page 502 503 504 = @nobackend;
+    }
+
+    location @nobackend {
+        default_type application/json;
+        add_header Cache-Control "no-store" always;
+        return 503 '{"error": "no backend is running at ${CSD_BACKEND_URL}", "no_backend": true}';
     }
 }

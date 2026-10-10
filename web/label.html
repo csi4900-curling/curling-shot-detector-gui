@@ -50,6 +50,10 @@ video { width: 100%; background: #000; border-radius: 6px; display: block; aspec
 .empty { color: var(--muted); font-size: 13px; padding: 4px 0; }
 .list .empty { padding: 4px 14px; }
 .foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+.pick { border: 2px dashed var(--line); border-radius: 10px; padding: 48px 16px; text-align: center; cursor: pointer;
+  aspect-ratio: 16 / 9; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+.pick.over { border-color: var(--accent); background: var(--sel); }
+.pick .big { font-size: 17px; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -65,8 +69,10 @@ video { width: 100%; background: #000; border-radius: 6px; display: block; aspec
 <div class="wrap">
   <section class="panel">
     <div class="bar">
-      <label>Video <select id="selVideo"></select></label>
-      <label>Source <select id="selSrc">
+      <label id="videoBox">Video <select id="selVideo"></select></label>
+      <button id="btnOpen" hidden title="Label another video from this computer">Open video…</button>
+      <input id="localFile" type="file" accept="video/*,.mkv,.avi,.m4v" hidden>
+      <label id="srcBox">Source <select id="selSrc">
         <option value="proxy">Proxy (640×360)</option>
         <option value="source">Original</option>
         <option value="file">Choose file…</option>
@@ -75,9 +81,15 @@ video { width: 100%; background: #000; border-radius: 6px; display: block; aspec
       <label>Speed <select id="speed"></select></label>
       <label title="How far before a shot the video starts when you jump to it">Lead-in (s)
         <input id="leadIn" type="number" min="0" max="30" step="1" value="5"></label>
+      <a id="lnkLocal" class="small" href="label.html?local" hidden title="Play a video from this computer without uploading it; nothing is suggested">Label a file from this computer</a>
     </div>
     <div class="msg" id="msg"></div>
     <div class="msg warn" id="warn"></div>
+    <div class="pick" id="pick" hidden tabindex="0" role="button" aria-label="Choose a video to label">
+      <div class="big">Drop a video here, or click to choose one</div>
+      <div class="muted small">It is played from this computer: nothing is uploaded. Browsers play MP4 (H.264) and WebM,
+        and most MOV files.</div>
+    </div>
     <video id="vid" controls preload="metadata" playsinline></video>
     <div class="now"><span class="clock" id="clock">0:00.0</span><span class="tag" id="nowInfo"></span></div>
     <div class="timeline" id="timeline" title="Click to go to that moment"></div>
@@ -119,6 +131,9 @@ video { width: 100%; background: #000; border-radius: 6px; display: block; aspec
 // through detection (Backend.listVideos() gives it a shot count), the detected shots are offered as
 // suggestions; otherwise nothing is suggested. The labels never go to the backend: they are kept in
 // this browser's localStorage, per video, until exported.
+// Without a backend (or with label.html?local) the page plays a video chosen on this computer; its id
+// is the file name cleaned up the way the backend names uploads, so the labels stay under the same key
+// if the video is uploaded later.
 const $ = (id) => document.getElementById(id);
 const vid = $("vid");
 const q = new URLSearchParams(location.search);
@@ -131,6 +146,8 @@ let sugg = null;                 // detected shots [{shot_idx, t, confidence, sh
 let match = { lab: new Map(), sug: new Map() };   // label index <-> suggestion index (see matchAll)
 let curLab = -1, curSug = -1, undo = [], rate = 1, stored = true, lastExport = "[]";
 let fileURL = null, jobTimer = null, flashTimer = null, lastPosSave = 0, pending = null;
+let local = false;               // playing a file from this computer, without the backend
+const EXTS = [".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"];
 
 // ---------------------------------------------------------------- helpers
 function fmt(t) {
@@ -334,7 +351,7 @@ $("file").addEventListener("change", () => {
 });
 vid.addEventListener("error", async () => {
   const sel = $("selSrc").value;
-  if (sel === "file") { warn("This browser cannot play the chosen file."); return; }
+  if (local || sel === "file") { warn("This browser cannot play the chosen file. Try an MP4 (H.264) or WebM copy."); return; }
   const what = sel === "proxy" ? "proxy" : "original video", src = vid.getAttribute("src") || "";
   let found = null;   // does the backend have the file?
   try { found = (await fetch(src, { method: "HEAD", cache: "no-store" })).ok; } catch (e) { found = null; }
@@ -554,10 +571,20 @@ async function start() {
   $("speed").innerHTML = SPEEDS.map(x => `<option value="${x}">${x}×</option>`).join("");
   setSpeed(parseFloat(pref("speed")) || 1);
   const savedLead = pref("lead"); if (savedLead) $("leadIn").value = savedLead;
+  if (q.has("local")) {   // &again: dropped on the home page, which cannot hand the file over
+    startLocal(q.has("again") ? "Drop the video here again, or click to choose it: the home page cannot pass a file on to this page." : "");
+    return;
+  }
   let videos;
   try { videos = await Backend.listVideos(); }
-  catch (e) { msg(`Cannot reach the backend: ${esc(e.message)}`); return; }
-  if (!videos.length) { msg(`No videos yet. <a href="index.html?mode=label">Add one</a> to label it.`, "warn"); return; }
+  catch (e) {
+    startLocal(e.noBackend ? "No backend is running, so videos are played from this computer and nothing is suggested."
+      : `Cannot reach the backend (${esc(e.message)}), so videos are played from this computer and nothing is suggested.`);
+    return;
+  }
+  if (!videos.length) { msg(`The backend has no videos yet. <a href="index.html?mode=label">Add one</a>, or
+    <a href="label.html?local">label a file from this computer</a>.`, "warn"); return; }
+  $("lnkLocal").hidden = false;
   const want = q.get("v");
   info = videos.find(v => v.id === want) || videos.find(v => v.id === pref("video")) || videos[0];
   if (want && info.id !== want) msg(`The backend has no video “${esc(want)}”; showing ${esc(info.id)}.`, "warn");
@@ -566,13 +593,7 @@ async function start() {
   document.title = `Label ${video}`; $("vidName").textContent = video;
   $("selVideo").innerHTML = videos.map(v => `<option>${esc(v.id)}</option>`).join("");
   $("selVideo").value = video;
-  try {
-    const d = JSON.parse(localStorage.getItem(key()) || "null");
-    if (d) {
-      labels = cleanLabels(d.labels); lastExport = JSON.stringify(labels);
-      if (labels.length) flash(`${labels.length} confirmed shot${labels.length === 1 ? "" : "s"} restored from this browser (last saved ${new Date(d.saved_at).toLocaleString()}).`);
-    }
-  } catch (e) { stored = false; }
+  restore();
   sourceOptions();
   const saved = [...$("selSrc").options].find(o => o.value === pref("src") && o.value !== "file" && !o.disabled);
   $("selSrc").value = saved ? saved.value : info.proxy ? "proxy" : "source";
@@ -585,6 +606,60 @@ async function start() {
   render();
   watchJob();
 }
+// the labels kept in this browser for `video`
+function restore() {
+  labels = []; undo = []; curLab = -1; lastExport = "[]";
+  try {
+    const d = JSON.parse(localStorage.getItem(key()) || "null");
+    if (d) {
+      labels = cleanLabels(d.labels); lastExport = JSON.stringify(labels);
+      if (labels.length) flash(`${labels.length} confirmed shot${labels.length === 1 ? "" : "s"} restored from this browser (last saved ${new Date(d.saved_at).toLocaleString()}).`);
+    }
+  } catch (e) { stored = false; }
+}
+
+// ---------------------------------------------------------------- a video from this computer (no backend)
+function startLocal(note) {
+  local = true;
+  if (note) msg(note, "warn");
+  $("videoBox").hidden = $("srcBox").hidden = $("lnkLocal").hidden = true;
+  $("btnOpen").hidden = false;
+  $("vidName").textContent = "a video from this computer";
+  sugNote("Videos played from this computer get no suggestions: find the shots in the video." +
+    (note ? "" : ` To get suggestions, <a href="index.html">upload it</a> and run detection.`));
+  showPick(true); render();
+}
+function showPick(on) { $("pick").hidden = !on; vid.hidden = on; }
+function openLocal(f) {
+  if (!f) return;
+  const ext = (f.name.match(/\.[^.]+$/) || [""])[0].toLowerCase();
+  if (!EXTS.includes(ext)) { msg(`${esc(f.name)} is not a video type this tool reads (${EXTS.join(", ")}).`); return; }
+  if (video) pref("t:" + video, r2(now()));
+  // the id the backend would give it (API.md, POST /api/upload), so its labels keep their key
+  video = f.name.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^[_-]+|[_-]+$/g, "").slice(0, 60) || "video";
+  document.title = `Label ${video}`; $("vidName").textContent = video;
+  msg(""); $("warn").classList.remove("on");
+  if (fileURL) URL.revokeObjectURL(fileURL);
+  fileURL = URL.createObjectURL(f);
+  showPick(false);
+  vid.src = fileURL; vid.defaultPlaybackRate = vid.playbackRate = rate;
+  restore();
+  const t0 = parseFloat(pref("t:" + video));
+  if (Number.isFinite(t0) && t0 > 0) seek(t0, false);
+  render();
+}
+$("btnOpen").onclick = () => $("localFile").click();
+$("pick").addEventListener("click", () => $("localFile").click());
+$("pick").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); $("localFile").click(); } });
+$("localFile").addEventListener("change", () => { openLocal($("localFile").files[0]); $("localFile").value = ""; });
+// a video dropped anywhere on the page opens it (only without the backend); never let the browser navigate to it
+window.addEventListener("dragover", (e) => { e.preventDefault(); if (local) $("pick").classList.add("over"); });
+window.addEventListener("dragleave", () => $("pick").classList.remove("over"));
+window.addEventListener("drop", (e) => {
+  e.preventDefault(); $("pick").classList.remove("over");
+  if (local && e.dataTransfer.files[0]) openLocal(e.dataTransfer.files[0]);
+});
+
 start();
 </script>
 </body>

@@ -19,6 +19,9 @@
 //   label-upload FILE [OUT.csv]  switch the home page to Labelling, drop FILE (a video Chromium plays, e.g.
 //                              WebM; it must have no detections), confirm shots with the keyboard while it
 //                              plays, export the CSV
+//   label-local FILE [OUT.csv]  with no backend running: the home page in Labelling mode opens the labelling
+//                              page on a file from this computer (FILE, e.g. WebM), nothing is uploaded or
+//                              suggested; confirm a shot, export the CSV, reload and open FILE again
 // Prints one JSON line per check; exits 1 if any check failed.
 const { chromium } = require("playwright");
 const fs = require("fs");
@@ -310,6 +313,38 @@ async function labelUpload(page, file, out) {
     { file: csv.name, csv: csv.lines });
 }
 
+async function labelLocal(page, file, out) {
+  const api = await page.request.get(`${base}/api/videos`);
+  check("label-local:no-backend", api.status() === 503 && (await api.json()).no_backend === true, { status: api.status() });
+  await page.goto(`${base}/?mode=label`);
+  await page.waitForFunction(() => /from this computer/.test(document.querySelector("#dropTitle").textContent));
+  check("label-local:home", (await page.locator("#msg.on").count()) === 0,
+    { drop_title: (await page.textContent("#dropTitle")).trim(), rows: (await page.textContent("#rows")).trim().slice(0, 60) });
+  await page.click("#drop");
+  await page.waitForURL(/label\.html\?local/);
+  await page.waitForFunction(() => local && !document.querySelector("#pick").hidden);
+  await page.setInputFiles("#localFile", file);
+  await page.waitForFunction(() => vid.readyState >= 2, null, { timeout: 60000 });
+  const name = require("path").basename(file);
+  const id = name.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^[_-]+|[_-]+$/g, "").slice(0, 60);
+  const shown = await page.evaluate(() => ({ video, sugg, pick: !document.querySelector("#pick").hidden, src: vid.src }));
+  check("label-local:opened", shown.video === id && shown.sugg === null && !shown.pick && shown.src.startsWith("blob:"),
+    { video: shown.video, duration_s: await page.evaluate(() => vid.duration) });
+  await seekTo(page, 12.34);
+  await page.keyboard.press("c");
+  const csv = await exportCSV(page, out);
+  const c = csv.lines.slice(1).map(l => l.split(","));
+  check("label-local:export", csv.name === `${id}_labels.csv` && c.length === 1 && c[0][0] === id && c[0][2] === "12.34",
+    { file: csv.name, csv: csv.lines });
+  await page.reload();                                         // the file is gone, the labels are kept
+  await page.waitForFunction(() => local && !document.querySelector("#pick").hidden);
+  await page.setInputFiles("#localFile", file);
+  await page.waitForFunction(() => labels.length === 1);
+  check("label-local:restored", true, {});
+  page.on("dialog", d => d.accept());
+  await page.click("#btnClear");
+}
+
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
@@ -323,6 +358,7 @@ async function labelUpload(page, file, out) {
     else if (flow === "upload") await upload(page, args[0], args[1]);
     else if (flow === "label") await label(page, args[0], args[1]);
     else if (flow === "label-upload") await labelUpload(page, args[0], args[1]);
+    else if (flow === "label-local") await labelLocal(page, args[0], args[1]);
     else throw new Error(`unknown flow ${flow}`);
   } catch (e) {
     check(`${flow}:exception`, false, { error: String(e).slice(0, 500) });

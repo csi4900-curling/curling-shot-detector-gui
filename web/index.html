@@ -84,6 +84,8 @@ td.act .btn { margin-left: 4px; }
 const $ = (id) => document.getElementById(id);
 const EXTS = [".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"];
 let videos = null, timer = null, busy = false, mode = "detect";   // videos: null until the first answer
+let noBackend = false;   // no backend answers: only Labelling works, on videos from this computer
+const BACKEND_REPO = "https://github.com/csi4900-curling/curling-motion-trail-detector-api";
 
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 function dur(s) {
@@ -98,6 +100,18 @@ function playerHref(id) { return `player.html?v=${encodeURIComponent(id)}`; }
 function labelHref(id) { return `label.html?v=${encodeURIComponent(id)}`; }
 const openHref = (id) => mode === "label" ? labelHref(id) : calHref(id);   // where a new upload opens
 const DROP_TITLE = { detect: "Drop a video here, or click to choose one", label: "Drop a video to label, or click to choose one" };
+const DROP_SUB = "MP4, MOV, M4V, MKV, AVI or WebM from a fixed camera. Very large files can also be copied into the backend's <code>data/videos/</code> folder; they show up in the list below.";
+// the drop box's text, which depends on the mode and on whether there is a backend
+function dropText() {
+  if (busy || $("choice").classList.contains("on")) return;
+  if (noBackend && mode === "label") {
+    $("dropTitle").textContent = "Click to label a video from this computer";
+    $("dropSub").textContent = "No backend is running: the labelling page plays the video from this computer, uploads nothing and suggests nothing.";
+  } else if (noBackend) {
+    $("dropTitle").textContent = "Detection needs the backend";
+    $("dropSub").innerHTML = `No backend is running. Start it (<a href="${BACKEND_REPO}">its repository</a>), or switch to <b>Labelling</b>, which works without it.`;
+  } else { $("dropTitle").textContent = DROP_TITLE[mode]; $("dropSub").innerHTML = DROP_SUB; }
+}
 
 function setMode(m) {
   mode = m === "label" ? "label" : "detect";
@@ -106,10 +120,11 @@ function setMode(m) {
   document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === mode));
   $("tagline").textContent = mode === "label" ? "drop a video → confirm each shot by hand → export a CSV"
     : "drop a video → calibrate it → watch every delivery";
-  $("modeHint").textContent = mode === "label" ? "Find the shots yourself; detected shots are suggested when the video went through detection."
+  $("modeHint").innerHTML = mode === "label" ? `Find the shots yourself; detected shots are suggested when the video went through detection.
+    Or <a href="label.html?local">label a file from this computer</a> without uploading it.`
     : "The detector finds the shots after you calibrate the video.";
   $("stepsDetect").hidden = mode === "label"; $("stepsLabel").hidden = mode !== "label";
-  if (!busy && !$("choice").classList.contains("on")) $("dropTitle").textContent = DROP_TITLE[mode];
+  dropText();
   if (videos) render();
 }
 
@@ -149,8 +164,17 @@ async function refresh() {
   clearTimeout(timer);
   try {
     videos = await Backend.listVideos();
+    if (noBackend) showMsg("");
+    noBackend = false; dropText();
     render();
-  } catch (e) { showMsg("Cannot reach the backend: " + e.message); }
+  } catch (e) {
+    noBackend = !!e.noBackend; dropText();
+    if (noBackend) {
+      showMsg("");
+      $("rows").innerHTML = `<tr><td colspan="6" class="muted">No backend is running, so there are no videos here and no detection.
+        Labelling works without it, on videos from this computer: <a href="label.html?local">open the labelling page</a>.</td></tr>`;
+    } else showMsg("Cannot reach the backend: " + e.message);
+  }
   const active = (videos || []).some(v => v.job && (v.job.state === "queued" || v.job.state === "running"));
   timer = setTimeout(refresh, active ? 1500 : 8000);
 }
@@ -172,14 +196,14 @@ function upload(f) {
 function reset() {
   busy = false;
   $("upProg").hidden = true; $("upProg").firstElementChild.style.width = "0";
-  $("dropTitle").textContent = DROP_TITLE[mode];
-  $("dropSub").innerHTML = "MP4, MOV, M4V, MKV, AVI or WebM from a fixed camera. Very large files can also be copied into the backend's <code>data/videos/</code> folder; they show up in the list below.";
   $("choice").classList.remove("on");
+  dropText();
 }
 
 async function handleFile(f) {
   if (!f || busy) return;
   showMsg("");
+  if (noBackend) { noBackendDrop(true); return; }
   const ext = (f.name.match(/\.[^.]+$/) || [""])[0].toLowerCase();
   if (!EXTS.includes(ext)) { showMsg(`${f.name} is not a video type this tool reads (${EXTS.join(", ")}).`); return; }
   try { videos = await Backend.listVideos(); } catch (e) { /* the upload reports it */ }
@@ -198,8 +222,14 @@ async function handleFile(f) {
 }
 
 const drop = $("drop");
-drop.addEventListener("click", (e) => { if (!busy && !e.target.closest(".choice")) $("file").click(); });
-drop.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && !busy) { e.preventDefault(); $("file").click(); } });
+// without a backend nothing can be uploaded: Labelling opens on a file from this computer instead
+function noBackendDrop(dropped) {
+  if (mode === "label") location.href = "label.html?local" + (dropped ? "&again" : "");
+  else showMsg("Detection needs the backend, and none is running. Switch to Labelling to label a video without it.", "warn");
+}
+function choose() { if (busy) return; if (noBackend) noBackendDrop(false); else $("file").click(); }
+drop.addEventListener("click", (e) => { if (!e.target.closest(".choice, a")) choose(); });
+drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(); } });
 $("file").addEventListener("change", () => { handleFile($("file").files[0]); $("file").value = ""; });
 ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
 ["dragleave", "drop"].forEach(t => drop.addEventListener(t, () => drop.classList.remove("over")));

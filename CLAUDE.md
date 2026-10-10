@@ -4,5 +4,7 @@ to the backend (CSD_BACKEND_URL; default csd-backend:8001 on the Docker network 
 Pages call the backend only through web/facades/backend.js; API.md is the contract with the backend.
 web/label.html (labelling) keeps its labels in the browser (localStorage) and exports CSV; the backend
 never sees them. It suggests detected shots only when /api/videos gives the video a shot count.
-Run: `docker compose up -d --build` (backend first), then http://localhost:8000/.
+Without a backend (gateway answers /api/ with 503 {"no_backend": true}) the pages say so and labelling
+plays a video from this computer (label.html?local); detection needs the backend.
+Run: `docker compose up -d --build` (the backend before or after, or not at all), then http://localhost:8000/.
 Tests: tests/e2e.cjs (Playwright) against a running frontend and backend.
