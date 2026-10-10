@@ -71,17 +71,30 @@ the labelling page opens on it instead of the editor. Every video in the list al
 the page does when there is no backend. Its labels are kept under the name the backend
 would give the file, so they are still there if it is uploaded later.
 
-* Play the video and press **Confirm shot** (or <kbd>Enter</kbd> / <kbd>C</kbd>) when a stone
-  crosses the hog line, the moment the detector's times stand for.
-* Keys: <kbd>Space</kbd> plays or pauses; <kbd>←</kbd> / <kbd>→</kbd> move 5 s
+* Play the video, and when a stone crosses the hog line (the moment the detector's times
+  stand for), press the button of its sheet and of the end it was delivered from. There
+  are four, each with its own colour, which also marks the shot in the list and on the
+  timeline:
+
+  | button | key | colour |
+  |---|---|---|
+  | Sheet 1 · from A | <kbd>1</kbd> | blue |
+  | Sheet 1 · from B | <kbd>2</kbd> | teal |
+  | Sheet 2 · from A | <kbd>3</kbd> | orange |
+  | Sheet 2 · from B | <kbd>4</kbd> | purple |
+
+  End A is the end the camera watches (a stone delivered from there crosses the hog line in
+  view); end B is the far end. When the video is calibrated, sheet 1 and sheet 2 are its
+  first two sheets, in the calibration's order, and the buttons show their names (e.g.
+  *Sheet 1 (S7)*). Without a calibration, decide which sheet is 1 and keep to it.
+* Other keys: <kbd>Space</kbd> plays or pauses; <kbd>←</kbd> / <kbd>→</kbd> move 5 s
   (<kbd>Shift</kbd>: 1 s); <kbd>,</kbd> / <kbd>.</kbd> pause and move 0.1 s; <kbd>[</kbd> /
   <kbd>]</kbd> change the speed (0.25× to 16×); <kbd>N</kbd> / <kbd>P</kbd> go to the next /
   previous suggestion; <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes. Clicking the timeline seeks.
-* When the calibration names sheets, a *Sheet* menu appears (keys 1–9; 0: not given). Pick
-  the sheet before confirming a stone on another sheet.
 * **Suggestions.** If the video was calibrated and went through detection, its detected
   shots are listed and marked on the timeline: click one to watch it, then confirm it
-  yourself or press its *✓ Confirm* to take the detected time. They are only hints;
+  yourself with its sheet's button, or press its *✓ Confirm* to take the detected time (and
+  its sheet and end: the detector's `out` is end A, `in` end B). They are only hints;
   shots the detection missed are confirmed the same way. If the video never went through
   detection, nothing is suggested (the page links to the editor to run it, and comes back
   when it is done).
@@ -97,13 +110,16 @@ The CSV has one row per confirmed shot, in time order:
 | `video` | video id |
 | `shot_idx` | number of the shot, from 0 |
 | `time_s`, `time` | the shot's time, in seconds and as h:mm:ss.ss from the start of the video: the playhead when confirmed, or the detected time for a suggestion taken with *✓ Confirm* |
-| `sheet` | the sheet chosen, or the suggestion's sheet; empty if not given |
-| `confirmed_by` | `playhead` (Confirm shot at that moment) or `suggestion` (*✓ Confirm* on a suggestion) |
+| `sheet` | `1` or `2`, from the button pressed or the suggestion's sheet |
+| `direction` | `A` or `B`: the end the stone was delivered from (A: the end the camera watches) |
+| `sheet_name` | the calibration's name of that sheet; empty without a calibration |
+| `confirmed_by` | `playhead` (a sheet button at that moment) or `suggestion` (*✓ Confirm* on a suggestion) |
 | `detected_shot_idx`, `detected_t_cross` | the detection paired with it (its `shot_idx`, and when its stone crossed the hog line); empty: not among the suggestions, or no detection |
 | `note` | free text typed in the list |
 
-A confirmed shot and a detection are paired when they are at most 5 s apart (on the same
-sheet when both name one), closest pairs first. So rows with an empty `detected_shot_idx` are
+A confirmed shot and a detection are paired when they are at most 5 s apart, on the same
+sheet and from the same end, closest pairs first. A detection on a third sheet or beyond
+has no button: confirm it with its *✓ Confirm*. So rows with an empty `detected_shot_idx` are
 shots the detection missed, and the suggestions no row points to are the detections nobody
 confirmed.
 
@@ -202,8 +218,8 @@ It prints one JSON line per check and exits with 1 if any failed.
 * `redraw VIDEO [--run]` deletes every sheet, draws it again with the mouse and saves
   (`--run`: and runs detection).
 * `upload FILE COPY_FROM` uploads a file, copies another video's calibration, and runs it.
-* `label VIDEO [OUT.csv]` labels a video that has detections: accepts suggestions, confirms
-  shots of its own, undoes, reloads, exports the CSV (and keeps a copy as `OUT.csv`), then
+* `label VIDEO [OUT.csv]` labels a video that has detections: checks the four buttons and
+  their colours, accepts suggestions, confirms shots of its own with keys and buttons, undoes, reloads, exports the CSV (and keeps a copy as `OUT.csv`), then
   loads it back. It changes nothing on the backend.
 * `label-upload FILE [OUT.csv]` uploads `FILE` in Labelling mode, checks that nothing is
   suggested, confirms shots with the keyboard while it plays, and exports the CSV. `FILE`

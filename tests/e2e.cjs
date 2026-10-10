@@ -186,7 +186,7 @@ async function upload(page, file, copyFrom) {
 }
 
 // labelling page
-const CSV_HEAD = "video,shot_idx,time_s,time,sheet,confirmed_by,detected_shot_idx,detected_t_cross,note";
+const CSV_HEAD = "video,shot_idx,time_s,time,sheet,direction,sheet_name,confirmed_by,detected_shot_idx,detected_t_cross,note";
 async function exportCSV(page, out) {
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#btnExport")]);
   const path = await dl.path(), text = fs.readFileSync(path, "utf8");
@@ -202,7 +202,11 @@ async function label(page, id, out) {
   const api = await (await page.request.get(`${base}/api/shots?v=${encodeURIComponent(id)}`)).json();
   await page.goto(`${base}/label.html?v=${encodeURIComponent(id)}`);
   await page.waitForFunction(() => sugg && document.querySelectorAll("#sugList .row").length === sugg.length);
-  const sug = await page.evaluate(() => sugg.map(s => ({ shot_idx: s.shot_idx, t: s.t, sheet: s.sheet })));
+  const sug = await page.evaluate(() => sugg.map(s => ({ shot_idx: s.shot_idx, t: s.t, sheet: s.sheet, from: s.from, name: s.name })));
+  const names = await page.evaluate(() => sheetNames);
+  const buttons = await page.$$eval("#confirms [data-b]", bs => bs.map(b => [b.textContent, getComputedStyle(b).backgroundColor]));
+  check("label:buttons", buttons.length === 4 && new Set(buttons.map(b => b[1])).size === 4 && sug.every(s => s.name === names[+s.sheet - 1]),
+    { buttons, sheets: names });
   check("label:suggestions", sug.length === api.shots.length && sug.length > 8,
     { video: id, suggestions: sug.length, detections_in_api: api.shots.length });
   const r2 = (x) => Math.round(x * 100) / 100;
@@ -210,14 +214,14 @@ async function label(page, id, out) {
   const alone = sug.findIndex((s, i) => i >= 5 && sug[i + 1] && s.t - sug[i - 1].t > 10 && sug[i + 1].t - s.t > 10);
   const gap = sug.findIndex((s, i) => i > 0 && s.t - sug[i - 1].t > 60);
   const far = Math.round((sug[gap].t + sug[gap - 1].t) / 2 * 10) / 10;
-  const chosen = await page.inputValue("#sheet");              // preset when the calibration has one sheet
+  const key = (sheet, from) => String(["1A", "1B", "2A", "2B"].indexOf(sheet + from) + 1);
   await page.click('#sugList [data-acc="1"]');                // accepted at the detected time
   await page.click('#sugList [data-acc="3"]');
-  await seekTo(page, sug[alone].t + 1.5);                      // Enter near a suggestion: paired with it
-  await page.keyboard.press("Enter");
-  await seekTo(page, far);                                     // the button far from any: a shot detection missed
-  await page.click("#btnConfirm");
-  await page.keyboard.press("Enter");                          // same moment again: refused
+  await seekTo(page, sug[alone].t + 1.5);                      // its key near a suggestion: paired with it
+  await page.keyboard.press(key(sug[alone].sheet, sug[alone].from));
+  await seekTo(page, far);                                     // a button far from any: a shot detection missed
+  await page.click('#confirms [data-b="3"]');                  // sheet 2, from B
+  await page.keyboard.press("4");                              // same moment and sheet again: refused
   const dup = (await page.textContent("#flash")).trim();
   const farRow = await page.evaluate((t) => labels.findIndex(l => l.t === t), far);
   await page.fill(`#labList [data-note="${farRow}"]`, 'missed, "far" shot');
@@ -229,12 +233,12 @@ async function label(page, id, out) {
     { t: r2(sug[1].t), by: "suggestion", det: sug[1].shot_idx, note: "" },
     { t: r2(sug[3].t), by: "suggestion", det: sug[3].shot_idx, note: "" },
     { t: r2(sug[alone].t + 1.5), by: "playhead", det: sug[alone].shot_idx, note: "" },
-    { t: far, by: "playhead", det: null, note: 'missed, "far" shot' },
+    { t: far, by: "playhead", det: null, note: 'missed, "far" shot', sheet: "2", from: "B" },
   ].sort((a, b) => a.t - b.t);
   const got = await page.evaluate(() => { matchAll(); return labels.map((l, i) => ({ t: l.t, by: l.by,
-    det: match.lab.has(i) ? sugg[match.lab.get(i)].shot_idx : null, note: l.note })); });
+    det: match.lab.has(i) ? sugg[match.lab.get(i)].shot_idx : null, note: l.note, ...(match.lab.has(i) ? {} : { sheet: l.sheet, from: l.from }) })); });
   check("label:confirmed", JSON.stringify(got) === JSON.stringify(want) && /already confirmed/.test(dup) && afterDel === 3,
-    { labels: got, second_enter: dup, after_remove: afterDel });
+    { labels: got, repeat_key: dup, after_remove: afterDel });
   const counts = await page.evaluate(() => document.querySelector("#sugCount").textContent);
   check("label:suggestions-confirmed", counts === `3 of ${sug.length} confirmed`, { count: counts });
   await page.reload();                                         // kept in this browser
@@ -244,9 +248,10 @@ async function label(page, id, out) {
   const expect = want.map((w, i) => {
     const s = sug.find(x => x.shot_idx === w.det);
     const note = w.note ? `"${w.note.replace(/"/g, '""')}"` : "";
-    return [id, i, w.t.toFixed(2), null, s ? s.sheet : chosen, w.by, s ? s.shot_idx : "", s ? s.t : "", note];
+    return [id, i, w.t.toFixed(2), null, s ? s.sheet : w.sheet, s ? s.from : w.from, s ? s.name : names[1] || "", w.by,
+      s ? s.shot_idx : "", s ? s.t : "", note];
   });
-  const lineOk = (line, e) => { const c = line.split(","); return e.every((x, k) => x === null || String(x) === (k === 8 ? c.slice(8).join(",") : c[k])); };
+  const lineOk = (line, e) => { const c = line.split(","); return e.every((x, k) => x === null || String(x) === (k === 10 ? c.slice(10).join(",") : c[k])); };
   check("label:export", csv.name === `${id}_labels.csv` && csv.lines[0] === CSV_HEAD && csv.lines.length === 5 &&
     expect.every((e, i) => lineOk(csv.lines[i + 1], e)), { file: csv.name, csv: csv.lines });
   page.on("dialog", d => d.accept());
@@ -281,7 +286,7 @@ async function labelUpload(page, file, out) {
   await page.waitForFunction(() => vid.readyState >= 2, null, { timeout: 60000 });
   check("label-upload:video-plays", true, { source: await page.inputValue("#selSrc"), duration_s: await page.evaluate(() => vid.duration) });
   await seekTo(page, 12.34);
-  await page.keyboard.press("c");
+  await page.keyboard.press("1");                              // sheet 1, from A
   await page.keyboard.press(" ");                              // play
   await page.waitForFunction(() => !vid.paused && vid.currentTime > 12.6, null, { timeout: 10000 });
   await page.keyboard.press(" ");                              // pause
@@ -290,7 +295,7 @@ async function labelUpload(page, file, out) {
   await page.keyboard.press("ArrowRight");
   await seeked;
   const t2 = await page.evaluate(() => vid.currentTime);
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("2");                              // sheet 1, from B
   await page.focus("#vid");                                    // as after clicking the video's own controls
   await page.keyboard.press(" ");
   await page.waitForTimeout(400);
@@ -309,7 +314,8 @@ async function labelUpload(page, file, out) {
   const csv = await exportCSV(page, out);
   const c = csv.lines.slice(1).map(l => l.split(","));
   check("label-upload:export", csv.lines[0] === CSV_HEAD && c.length === 2 && c[0][2] === "12.34" &&
-    c[1][2] === (Math.round(t2 * 100) / 100).toFixed(2) && c.every(r => r[0] === id && r[5] === "playhead" && r[6] === ""),
+    c[1][2] === (Math.round(t2 * 100) / 100).toFixed(2) && c[0][4] + c[0][5] === "1A" && c[1][4] + c[1][5] === "1B" &&
+    c.every(r => r[0] === id && r[7] === "playhead" && r[8] === ""),
     { file: csv.name, csv: csv.lines });
 }
 
@@ -331,10 +337,11 @@ async function labelLocal(page, file, out) {
   check("label-local:opened", shown.video === id && shown.sugg === null && !shown.pick && shown.src.startsWith("blob:"),
     { video: shown.video, duration_s: await page.evaluate(() => vid.duration) });
   await seekTo(page, 12.34);
-  await page.keyboard.press("c");
+  await page.click('#confirms [data-b="3"]');                  // sheet 2, from B
   const csv = await exportCSV(page, out);
   const c = csv.lines.slice(1).map(l => l.split(","));
-  check("label-local:export", csv.name === `${id}_labels.csv` && c.length === 1 && c[0][0] === id && c[0][2] === "12.34",
+  check("label-local:export", csv.name === `${id}_labels.csv` && c.length === 1 && c[0][0] === id && c[0][2] === "12.34" &&
+    c[0][4] === "2" && c[0][5] === "B" && c[0][6] === "",
     { file: csv.name, csv: csv.lines });
   await page.reload();                                         // the file is gone, the labels are kept
   await page.waitForFunction(() => local && !document.querySelector("#pick").hidden);
