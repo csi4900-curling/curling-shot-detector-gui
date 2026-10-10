@@ -1,0 +1,37 @@
+# The frontend's web server (nginx). It serves the GUI (web/) and forwards /api/ to the
+# backend at ${CSD_BACKEND_URL}, so the browser talks to one origin: the backend needs no
+# CORS and does not have to be reachable from the browser's network.
+# The nginx image fills in ${...} from the environment when the container starts.
+
+server {
+    listen 8000;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+    server_tokens off;
+
+    location / {
+        try_files $uri $uri/ =404;
+        add_header Cache-Control "no-cache" always;   # a new release shows up without a hard reload
+    }
+
+    location /api/ {
+        # look the backend up when a request comes, not once at start: the backend may start
+        # later than this container, or restart with a new address
+        resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+        set $backend "${CSD_BACKEND_URL}";
+        proxy_pass $backend;
+
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        # the backend checks the host name the browser used (protection against DNS rebinding)
+        proxy_set_header Host $http_host;
+        # uploads (videos of any size) and video downloads stream straight through
+        client_max_body_size 0;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        # the first "clean" frame of a long video takes a while to compute
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+    }
+}

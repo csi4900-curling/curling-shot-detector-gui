@@ -1,0 +1,189 @@
+# Backend API used by the GUI
+
+This is the contract between the frontend and a detection backend. The pages never call the
+backend directly: they call `web/facades/backend.js`, and the facade calls these endpoints.
+Any backend that answers them as described here works with the GUI. The backend in this
+project (`backend/api/server.py`) is the reference implementation.
+
+To plug in another engine, either:
+* serve this API from it (or put a thin adapter in front of it), or
+* keep its own API and change the functions in `web/facades/backend.js`, which return the
+  shapes described below.
+
+## Transport
+
+* The browser only talks to the frontend's origin. The gateway (nginx) forwards every
+  request under `/api/` to `CSD_BACKEND_URL` unchanged: same path, query, headers and
+  body, including the browser's `Host` header. The backend needs no CORS.
+* Answers are JSON unless noted. An error is a 4xx/5xx status with `{"error": "message"}`;
+  the GUI shows the message to the user as is, so write it for a person.
+* The facade sends `X-CSD: 1` with every call it makes itself (not with the frame images and
+  videos, which the browser loads from the URLs the facade builds). A backend may require it
+  on POST (this one does): a page on another web site cannot send it without CORS.
+* This backend also refuses requests whose `Sec-Fetch-Site` header is set and is not
+  `same-origin` or `none`, and requests addressed to a host name other than localhost, an IP
+  address or a name in its `CSD_ALLOWED_HOSTS` (protection against DNS rebinding). Neither
+  is required by the GUI.
+* `v` is a video id: the video's file name without its extension. Ids are case-sensitive.
+
+## Coordinates
+
+Calibrations are in pixels of the 640×360 *proxy* frame: x to the right, y down, origin at
+the top-left corner. Frames sent to the editor are 1280×720, exactly twice that size, so
+the editor halves every click. Videos of any size or aspect ratio are scaled to 640×360.
+
+## Endpoints
+
+| method and path | answer | used by |
+|---|---|---|
+| `GET /api/videos` | `{"videos": [Video]}` | home page, labelling |
+| `POST /api/upload?name=<file name>` | `{"id", "source"}` | home page |
+| `GET /api/frame?v=&mode=&t=` | JPEG, 1280×720 | editor |
+| `GET /api/calib?v=` | CalibrationInfo | editor, labelling (sheet names) |
+| `POST /api/calib?v=` | SaveResult | editor |
+| `POST /api/process?v=` | Job | editor |
+| `GET /api/job?v=` | Job, or `{"state": "none"}` | editor |
+| `GET /api/shots?v=` | Shots | editor, player, labelling |
+| `GET /api/shots` | `{"videos": [Shots]}` | player |
+| `GET /api/video?v=&kind=` (and `HEAD`) | the video file | player, labelling |
+
+### `GET /api/videos`
+
+Every video the backend has, in display order.
+
+| field | type | meaning |
+|---|---|---|
+| `id` | string | video id |
+| `source` | string or null | where the original is on the backend (shown under the id; null: no original, only a proxy) |
+| `source_name` | string or null | the original's file name, to notice a video being uploaded twice |
+| `size` | integer or null | the original's size in bytes, same purpose |
+| `duration_s` | number or null | length in seconds, null if unknown |
+| `gates` | integer or null | sheets in its calibration; null: not calibrated |
+| `shots` | integer or null | deliveries found by the last run; null: never run (the labelling page then suggests nothing) |
+| `stale` | boolean | the calibration changed after the last run |
+| `job` | Job or null | its latest job since the backend started |
+
+### `POST /api/upload?name=<file name>`
+
+The request body is the file itself (not a form), with `Content-Length`. The answer
+`{"id": "...", "source": "..."}` comes when the whole file has arrived and is readable as
+a video; the GUI then opens the editor on `id`. The backend should start preparing the
+video right away (this one makes the proxy, as a job with `full: false`), since the user
+calibrates next.
+
+Ids: the file name without its extension, with every run of characters other than
+`A–Z a–z 0–9 _ -` replaced by `_`, `_` and `-` trimmed from both ends, at most 60
+characters (`video` if nothing is left); if the id is taken (ignoring case), `_2`, `_3`, …
+is appended. The home page repeats this rule to notice a file that is already uploaded.
+
+Errors the GUI expects: 415 (not a video type, or unreadable), 400 (empty or interrupted).
+
+### `GET /api/frame?v=<id>&mode=<mode>&t=<seconds>`
+
+A JPEG of 1280×720 for the editor's background:
+* `median`: a picture without people (the median of frames spread over the video); `t` is
+  ignored. It may take several seconds the first time.
+* `frame`: the frame at `t`.
+* `trail`: the frame at `t + 5 s`, with what moved during the 10 s after `t` drawn over it,
+  so the path of a sliding stone shows.
+
+### `GET /api/calib?v=<id>` — CalibrationInfo
+
+| field | type | meaning |
+|---|---|---|
+| `calib` | Calibration or null | the saved calibration |
+| `duration_s` | number or null | length, for the editor's time slider |
+| `defaults` | `{"back_px", "fwd_px", "squash"}` | values for a sheet drawn from scratch |
+| `gate_defaults` | same keys | values to assume when a saved gate leaves a key out |
+| `stone_per_sheet_width` | number | stone diameter / sheet width (0.29 / 4.75): the automatic stone size is the hog line's length times this |
+| `others` | [string] | ids of other calibrated videos, for *Copy from…* |
+| `shots` | integer or null | as in Video |
+| `job` | Job or null | as in Video |
+
+It must also answer for an id in `others` whose video files are not on the backend: *Copy
+from…* reads `calib` from it.
+
+### Calibration
+
+```json
+{
+ "video": "proxy_03",
+ "proxy_size": [640, 360],
+ "notes": "free text",
+ "segments": [
+  {"start_s": 0, "end_s": 9391, "note": "...",
+   "gates": [
+    {"id": "S1", "sheet": "S1", "end": "A",
+     "hog": [[12.5, 198], [318, 205]], "toward": [160, 240],
+     "back_px": 8, "fwd_px": 25, "squash": 0.55, "stone_px": 14}
+   ]}
+ ]
+}
+```
+
+A *gate* is one sheet the camera watches:
+
+| key | meaning |
+|---|---|
+| `id`, `sheet` | unique id and the label shown to people (1–16 letters, digits, spaces, `-`, `_`) |
+| `end` | `A` or `B`, which end of the sheet this is (kept as given) |
+| `hog` | the two ends of the hog line in front of the house, on the sheet's edges |
+| `toward` | a point down the sheet from the hog line's middle: the direction a delivered stone travels |
+| `back_px`, `fwd_px` | how far the detection band reaches before and after the hog line, in pixels |
+| `squash` | a stone's height / width in the picture (perspective) |
+| `stone_px` | stone diameter in pixels; left out: automatic (see `stone_per_sheet_width`) |
+
+The editor draws each gate's band as the quadrilateral `p1 − back·u`, `p2 − back·u`,
+`p2 + fwd·u`, `p1 + fwd·u`, where `p1`, `p2` are the `hog` points and `u` is the unit
+vector from the hog line's middle to `toward`. The engine should look for stones in that
+band.
+
+Segments are camera positions over time. The editor shows and edits the first segment's
+gates; a backend that saves them should keep the other segments.
+
+### `POST /api/calib?v=<id>` — SaveResult
+
+Body: `{"gates": [gate, ...], "notes": "..."}` (the editor sends every key above except
+that `stone_px` is left out when automatic). Answer: `{"changed": bool, "path": string}`
+(the GUI shows "Saved <path>" or "No changes"). This backend also returns the stored
+`calib` and each gate's band polygon. Invalid input: 400 with a message naming the sheet
+and the problem.
+
+### `POST /api/process?v=<id>` and `GET /api/job?v=<id>` — Job
+
+`process` queues the detection of a saved calibration (409 if there is none) and returns
+the job; the editor then asks for `job` once a second until `state` is `done` or `error`,
+and opens the player when it is `done`. If the calibration is saved again while a job runs,
+the backend should run it again afterwards (`rerun`), so the results match what was saved.
+
+| field | type | meaning |
+|---|---|---|
+| `state` | `queued`, `running`, `done`, `error` | (`none` from `job` when there is no job) |
+| `full` | boolean | true: detection; false: only preparing the video after its upload |
+| `steps` | [{`name`, `label`, `state`, `progress`, `note`?}] | shown as a checklist; `state` is `pending`, `running`, `done` or `error`, `progress` 0–1 |
+| `queue_position` | integer or null | 1 = next |
+| `rerun` | boolean | will run again with a newer calibration |
+| `result` | `{"shots": integer}` or null | when `done` |
+| `error`, `log` | string, [string] | shown when `state` is `error` |
+
+### `GET /api/shots?v=<id>` — Shots, and `GET /api/shots`
+
+`{"id", "duration_s", "shots": [Shot]}` for one video (404 if it has no results), or
+`{"videos": [Shots]}` for every video that has results. `duration_s` is the length the
+detector saw (null: unknown; the player then fits the timeline to the shots).
+
+| Shot field | type | meaning |
+|---|---|---|
+| `shot_idx` | integer | number of the delivery, from 0, in time order |
+| `time_s` | number | when the stone is in play (crossed the hog line at the delivering end) |
+| `confidence` | number, 0–1 | |
+| `sheet` | string | the gate's `sheet` label |
+| `direction` | `out` or `in` | `out`: delivered from the end the camera watches (`time_s` seen); `in`: arriving from the far end (`time_s` estimated) |
+| `t_cross` | number, optional | when the stone crosses the gate, i.e. is visible in the frame; the editor's shot buttons jump there (`time_s` if left out) |
+
+### `GET /api/video?v=<id>&kind=proxy|source`
+
+The video file for the player's `<video>` element. It must answer `Range` requests (206) so
+the player can seek, and `HEAD` (the player uses it to tell a missing file from an
+undecodable one). `proxy` should be an H.264 MP4, which every browser plays; `source` is
+the original as uploaded. 404 if that file is not there.

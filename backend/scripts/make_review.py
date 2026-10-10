@@ -5,11 +5,13 @@ Verdicts are kept in the browser (localStorage) and exported as CSV.
 
   python scripts/make_review.py [--random-per-video 20] [--seed 7]
 
-Thumbnails go to review/thumbs/<video>/ (WebP, full frame, 448x252).
+Thumbnails go to review/thumbs/<video>/ (WebP, full frame, 448x252).  "Open in player" links go
+to the frontend's shot player at $CSD_PLAYER_URL (default http://localhost:8000/player.html).
 """
 import argparse
 import csv
 import json
+import os
 import re
 import sys
 import zlib
@@ -122,6 +124,8 @@ def main():
         print(v, len(rows), "detections", flush=True)
     html = (ROOT / "scripts" / "review_template.html").read_text()
     html = html.replace("/*__DATA__*/null", json.dumps({"items": items, "offsets": OFFSETS}, separators=(",", ":")))
+    html = html.replace('/*__PLAYER__*/"player.html"',
+                        json.dumps(os.environ.get("CSD_PLAYER_URL", "http://localhost:8000/player.html")))
     (ROOT / "review.html").write_text(html)
     print("wrote review.html with", len(items), "items")
 
