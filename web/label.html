@@ -29,7 +29,20 @@ video { width: 100%; background: #000; border-radius: 6px; display: block; aspec
 .timeline .head { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--accent); pointer-events: none; }
 .legend { font-size: 12px; color: var(--muted); margin-top: 4px; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin: 0 4px 0 8px; }
-.ctrl .confirm { font-size: 16px; font-weight: 600; padding: 8px 18px; }
+/* the four confirm buttons, one colour each; the same colours mark the shots in the list and on the timeline */
+.wrap { --k1: #2458c6; --k2: #0b7a83; --k3: #c2410c; --k4: #8a3ab9; }
+.confirms { display: flex; flex-wrap: wrap; gap: 8px; }
+.confirms .grp { display: flex; gap: 4px; }
+.ctrl .confirm { font-size: 15px; font-weight: 600; padding: 8px 12px; color: #fff; border-color: transparent; }
+.ctrl .confirm:hover:not(:disabled) { border-color: var(--ink); }
+.ctrl .confirm kbd { color: #fff; border-color: rgba(255, 255, 255, .6); margin-left: 4px; }
+.confirm.k1, .chip.k1, .tick.lab.k1 { background: var(--k1); }
+.confirm.k2, .chip.k2, .tick.lab.k2 { background: var(--k2); }
+.confirm.k3, .chip.k3, .tick.lab.k3 { background: var(--k3); }
+.confirm.k4, .chip.k4, .tick.lab.k4 { background: var(--k4); }
+.chip { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: 0;
+  background: var(--ok); }
+.ctrl .steps { display: flex; gap: 4px; }
 .hint { font-size: 12px; color: var(--muted); margin-top: 10px; }
 .listhead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
 .listhead .tag { font-size: 12px; color: var(--muted); }
@@ -50,6 +63,10 @@ video { width: 100%; background: #000; border-radius: 6px; display: block; aspec
 .empty { color: var(--muted); font-size: 13px; padding: 4px 0; }
 .list .empty { padding: 4px 14px; }
 .foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+.pick { border: 2px dashed var(--line); border-radius: 10px; padding: 48px 16px; text-align: center; cursor: pointer;
+  aspect-ratio: 16 / 9; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+.pick.over { border-color: var(--accent); background: var(--sel); }
+.pick .big { font-size: 17px; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -65,8 +82,10 @@ video { width: 100%; background: #000; border-radius: 6px; display: block; aspec
 <div class="wrap">
   <section class="panel">
     <div class="bar">
-      <label>Video <select id="selVideo"></select></label>
-      <label>Source <select id="selSrc">
+      <label id="videoBox">Video <select id="selVideo"></select></label>
+      <button id="btnOpen" hidden title="Label another video from this computer">Open video…</button>
+      <input id="localFile" type="file" accept="video/*,.mkv,.avi,.m4v" hidden>
+      <label id="srcBox">Source <select id="selSrc">
         <option value="proxy">Proxy (640×360)</option>
         <option value="source">Original</option>
         <option value="file">Choose file…</option>
@@ -75,25 +94,35 @@ video { width: 100%; background: #000; border-radius: 6px; display: block; aspec
       <label>Speed <select id="speed"></select></label>
       <label title="How far before a shot the video starts when you jump to it">Lead-in (s)
         <input id="leadIn" type="number" min="0" max="30" step="1" value="5"></label>
+      <a id="lnkLocal" class="small" href="label.html?local" hidden title="Play a video from this computer without uploading it; nothing is suggested">Label a file from this computer</a>
     </div>
     <div class="msg" id="msg"></div>
     <div class="msg warn" id="warn"></div>
+    <div class="pick" id="pick" hidden tabindex="0" role="button" aria-label="Choose a video to label">
+      <div class="big">Drop a video here, or click to choose one</div>
+      <div class="muted small">It is played from this computer: nothing is uploaded. Browsers play MP4 (H.264) and WebM,
+        and most MOV files.</div>
+    </div>
     <video id="vid" controls preload="metadata" playsinline></video>
     <div class="now"><span class="clock" id="clock">0:00.0</span><span class="tag" id="nowInfo"></span></div>
     <div class="timeline" id="timeline" title="Click to go to that moment"></div>
-    <div class="legend"><i style="background:var(--ok)"></i>shots you confirmed
+    <div class="legend">shots you confirmed: <i style="background:var(--k1)"></i>sheet 1, from A<i style="background:var(--k2)"></i>sheet 1, from B<i
+      style="background:var(--k3)"></i>sheet 2, from A<i style="background:var(--k4)"></i>sheet 2, from B
       <span id="legendSug"><i style="background:var(--muted)"></i>suggested by detection (faded once confirmed)</span></div>
     <div class="ctrl">
-      <label id="sheetBox" hidden title="The sheet of the shots you confirm (keys 1–9; 0: not given)">Sheet <select id="sheet"></select></label>
-      <button id="btnConfirm" class="primary confirm" title="Record a shot at the current moment (Enter or C)">✓ Confirm shot</button>
-      <button id="back5" title="5 s back (←)">−5 s</button><button id="back01" title="0.1 s back (,)">−0.1 s</button>
-      <button id="fwd01" title="0.1 s forward (.)">+0.1 s</button><button id="fwd5" title="5 s forward (→)">+5 s</button>
+      <div class="confirms" id="confirms"></div>
+      <div class="steps" id="steps">
+        <button data-step="-5" title="5 s back (←)">−5 s</button><button data-step="-1" title="1 s back (Shift+←)">−1 s</button><button
+          data-step="-0.5" title="0.5 s back, paused (,)">−0.5 s</button><button data-step="0.5" title="0.5 s forward, paused (.)">+0.5 s</button><button
+          data-step="1" title="1 s forward (Shift+→)">+1 s</button><button data-step="5" title="5 s forward (→)">+5 s</button>
+      </div>
       <button id="btnUndo" title="Undo the last change (Ctrl+Z)" disabled>↶ Undo</button>
     </div>
     <div class="msg" id="flash" role="status" aria-live="polite"></div>
-    <div class="hint">Press <b>Confirm shot</b> when a stone crosses the hog line, as the detector times it.
-      <kbd>Enter</kbd>/<kbd>C</kbd> confirm, <kbd>Space</kbd> play/pause, <kbd>←</kbd>/<kbd>→</kbd> 5 s
-      (<kbd>Shift</kbd>: 1 s), <kbd>,</kbd>/<kbd>.</kbd> 0.1 s, <kbd>[</kbd>/<kbd>]</kbd> slower/faster,
+    <div class="hint">When a stone crosses the hog line, as the detector times it, press the button of its sheet and of
+      the end it was delivered from (end A: the end the camera watches; end B: the far end), or its key
+      <kbd>1</kbd>–<kbd>4</kbd>. <kbd>Space</kbd> play/pause, <kbd>←</kbd>/<kbd>→</kbd> 5 s
+      (<kbd>Shift</kbd>: 1 s), <kbd>,</kbd>/<kbd>.</kbd> 0.5 s (and pause), <kbd>[</kbd>/<kbd>]</kbd> slower/faster,
       <kbd>N</kbd>/<kbd>P</kbd> next/previous suggestion, <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo.
       The list is saved in this browser as you go; <b>Export CSV</b> downloads it.</div>
   </section>
@@ -119,18 +148,27 @@ video { width: 100%; background: #000; border-radius: 6px; display: block; aspec
 // through detection (Backend.listVideos() gives it a shot count), the detected shots are offered as
 // suggestions; otherwise nothing is suggested. The labels never go to the backend: they are kept in
 // this browser's localStorage, per video, until exported.
+// Without a backend (or with label.html?local) the page plays a video chosen on this computer; its id
+// is the file name cleaned up the way the backend names uploads, so the labels stay under the same key
+// if the video is uploaded later.
 const $ = (id) => document.getElementById(id);
 const vid = $("vid");
 const q = new URLSearchParams(location.search);
 const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16];
 const LINK_S = 5;   // a confirmed shot and a detection this close in time (seconds) are the same stone
-const CSV_COLS = ["video", "shot_idx", "time_s", "time", "sheet", "confirmed_by", "detected_shot_idx", "detected_t_cross", "note"];
+const CSV_COLS = ["video", "shot_idx", "time_s", "time", "sheet", "direction", "sheet_name", "confirmed_by",
+  "detected_shot_idx", "detected_t_cross", "note"];
+// the four confirm buttons (keys 1-4): sheet 1 or 2, delivered from end A (the end the camera watches) or B
+const BUTTONS = [{ sheet: "1", from: "A" }, { sheet: "1", from: "B" }, { sheet: "2", from: "A" }, { sheet: "2", from: "B" }];
 let video = null, info = null;   // info: this video's entry of Backend.listVideos()
-let labels = [];                 // [{t, sheet, by: "playhead"|"suggestion", note}], in time order
-let sugg = null;                 // detected shots [{shot_idx, t, confidence, sheet, direction}]; null: none to suggest
+let labels = [];                 // [{t, sheet: "1"|"2"|"", from: "A"|"B"|"", by: "playhead"|"suggestion", note}], in time order
+let sugg = null;                 // detected shots [{shot_idx, t, confidence, sheet, from, name}]; null: none to suggest
+let sheetNames = [], sheetEnd = {};   // the calibration's sheets: names of sheet 1 and 2; name -> end it watches
 let match = { lab: new Map(), sug: new Map() };   // label index <-> suggestion index (see matchAll)
 let curLab = -1, curSug = -1, undo = [], rate = 1, stored = true, lastExport = "[]";
 let fileURL = null, jobTimer = null, flashTimer = null, lastPosSave = 0, pending = null;
+let local = false;               // playing a file from this computer, without the backend
+const EXTS = [".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"];
 
 // ---------------------------------------------------------------- helpers
 function fmt(t) {
@@ -164,10 +202,26 @@ function save() {
   try { localStorage.setItem(key(), JSON.stringify({ video, saved_at: new Date().toISOString(), labels })); stored = true; }
   catch (e) { stored = false; }
 }
+// "1"/"2", or a name the calibration gives sheet 1 or 2 (as the page wrote before it had buttons): "1"/"2"
+function sheetNo(x) { x = String(x || "").trim(); const i = sheetNames.indexOf(x); return i >= 0 ? String(i + 1) : x; }
+const sheetName = (no) => sheetNames[+no - 1] || "";
+const fromEnd = (x) => { x = String(x || "").trim().toUpperCase(); return x === "A" || x === "B" ? x : ""; };
 function cleanLabels(list) {
   return (Array.isArray(list) ? list : []).filter(l => l && Number.isFinite(+l.t) && +l.t >= 0)
-    .map(l => ({ t: r2(+l.t), sheet: String(l.sheet || ""), by: l.by === "suggestion" ? "suggestion" : "playhead", note: String(l.note || "") }))
+    .map(l => ({ t: r2(+l.t), sheet: sheetNo(l.sheet), from: fromEnd(l.from), by: l.by === "suggestion" ? "suggestion" : "playhead",
+      note: String(l.note || "") }))
     .sort((a, b) => a.t - b.t);
+}
+// the colour of a shot: that of its button ("k1".."k4"), or none
+function kind(l) { const i = BUTTONS.findIndex(b => b.sheet === l.sheet && b.from === l.from); return i < 0 ? "" : "k" + (i + 1); }
+const same = (a, b) => !a || !b || a === b;   // a field that is not given matches anything
+function where(l) {   // "sheet 1 (S7) · from A"
+  const n = l.sheet ? `sheet ${l.sheet}` + (/^[12]$/.test(l.sheet) && sheetName(l.sheet) ? ` (${sheetName(l.sheet)})` : "") : "";
+  return [n, l.from ? `from ${l.from}` : ""].filter(Boolean).join(" · ");
+}
+function whereShort(l) {   // "S7 · A", for the lists
+  const n = /^[12]$/.test(l.sheet) ? sheetName(l.sheet) || `sheet ${l.sheet}` : l.sheet;
+  return [n, l.from].filter(Boolean).join(" · ");
 }
 // every change of the list goes through here; fn may return the label to select
 function change(fn) {
@@ -185,44 +239,45 @@ function undoLast() {
 
 // ---------------------------------------------------------------- confirmed shots <-> suggestions
 // Pairs each confirmed shot with at most one detection (and the reverse): closest pairs first, within
-// LINK_S seconds, on the same sheet when both name one.
+// LINK_S seconds, on the same sheet and from the same end when both give them.
 function matchAll() {
   match = { lab: new Map(), sug: new Map() };
   if (!sugg) return;
   const pairs = [];
   labels.forEach((l, i) => sugg.forEach((s, j) => {
     const d = Math.abs(l.t - s.t);
-    if (d <= LINK_S && (!l.sheet || !s.sheet || l.sheet === s.sheet)) pairs.push([d, i, j]);
+    if (d <= LINK_S && same(l.sheet, s.sheet) && same(l.from, s.from)) pairs.push([d, i, j]);
   }));
   pairs.sort((a, b) => a[0] - b[0]);
   for (const [, i, j] of pairs) if (!match.lab.has(i) && !match.sug.has(j)) { match.lab.set(i, j); match.sug.set(j, i); }
 }
 // the detection a shot confirmed now at t would be paired with
-function nearestFree(t, sheet) {
+function nearestFree(t, sheet, from) {
   let best = -1;
   (sugg || []).forEach((s, j) => {
-    if (match.sug.has(j) || Math.abs(s.t - t) > LINK_S || (sheet && s.sheet && s.sheet !== sheet)) return;
+    if (match.sug.has(j) || Math.abs(s.t - t) > LINK_S || !same(sheet, s.sheet) || !same(from, s.from)) return;
     if (best < 0 || Math.abs(s.t - t) < Math.abs(sugg[best].t - t)) best = j;
   });
   return best;
 }
 
-function confirmShot() {
+// button b of BUTTONS: a shot on its sheet, delivered from its end, at the playhead
+function confirmShot(b) {
   if (!video) return;
-  const t = r2(now()), chosen = $("sheet").value;
-  if (labels.some(l => Math.abs(l.t - t) < 0.5 && (!chosen || !l.sheet || l.sheet === chosen))) {
-    flash(`A shot is already confirmed at ${fmt(t)}.` + (!chosen && !$("sheetBox").hidden ? " For a stone on another sheet, pick its sheet first." : ""), "warn");
+  const t = r2(now()), { sheet, from } = BUTTONS[b];
+  if (labels.some(l => Math.abs(l.t - t) < 0.5 && same(l.sheet, sheet))) {
+    flash(`A shot on sheet ${sheet} is already confirmed at ${fmt(t)}.`, "warn");
     return;
   }
-  const j = nearestFree(t, chosen), s = j >= 0 ? sugg[j] : null;
-  const l = { t, sheet: chosen || (s ? s.sheet : ""), by: "playhead", note: "" };
+  const j = nearestFree(t, sheet, from), s = j >= 0 ? sugg[j] : null;
+  const l = { t, sheet, from, by: "playhead", note: "" };
   change(() => { labels.push(l); return l; });
-  flash(`Shot confirmed at ${fmt(t)}` + (s ? `: detected shot #${s.shot_idx}.` : sugg ? ": not among the suggestions." : "."));
+  flash(`Shot confirmed at ${fmt(t)}, ${where(l)}` + (s ? `: detected shot #${s.shot_idx}.` : sugg ? ": not among the suggestions." : "."));
 }
 function acceptSuggestion(j) {
   const s = sugg[j];
   if (match.sug.has(j)) return;
-  const l = { t: r2(s.t), sheet: s.sheet, by: "suggestion", note: "" };
+  const l = { t: r2(s.t), sheet: s.sheet, from: s.from, by: "suggestion", note: "" };
   change(() => { labels.push(l); return l; });
   curSug = j; render();
   flash(`Detected shot #${s.shot_idx} confirmed at ${fmt(s.t)}.`);
@@ -243,13 +298,14 @@ function renderLabels() {
   $("labCount").textContent = `${labels.length} shot${labels.length === 1 ? "" : "s"}`;
   $("labList").innerHTML = labels.length ? labels.map((l, i) => {
     const j = match.lab.get(i), s = j === undefined ? null : sugg[j];
-    const how = s ? `detected #${s.shot_idx}` : sugg ? "not suggested" : "";
-    const tip = s ? `Matches detected shot #${s.shot_idx} at ${fmt(s.t)}` : sugg ? "The detection did not find this shot" : "";
+    const how = s ? `#${s.shot_idx}` : sugg ? "not found" : "";   // the detection paired with it, in short
+    const tip = [where(l), s ? `matches detected shot #${s.shot_idx} at ${fmt(s.t)}` : sugg ? "the detection did not find this shot" : ""]
+      .filter(Boolean).join(": ");
     return `<div class="row${i === curLab ? " sel" : ""}" data-i="${i}"><span>${i + 1}</span><span>${fmt(l.t)}</span>
-      <span class="d" title="${esc(tip)}">${esc([l.sheet, how].filter(Boolean).join(" · ") || "–")}</span>
+      <span class="d" title="${esc(tip)}"><i class="chip ${kind(l)}"></i>${esc([whereShort(l), how].filter(Boolean).join(" · ") || "–")}</span>
       <input type="text" data-note="${i}" value="${esc(l.note)}" placeholder="note" aria-label="Note for shot ${i + 1}">
       <button data-del="${i}" title="Remove this shot" aria-label="Remove shot ${i + 1}">✕</button></div>`;
-  }).join("") : `<div class="empty">None yet. Play the video and press <b>Confirm shot</b> when a stone crosses the hog line.</div>`;
+  }).join("") : `<div class="empty">None yet. Play the video and press the button of the sheet and end when a stone crosses the hog line.</div>`;
 }
 function renderSuggestions() {
   $("legendSug").hidden = !sugg;
@@ -258,7 +314,7 @@ function renderSuggestions() {
   $("sugCount").textContent = `${match.sug.size} of ${sugg.length} confirmed`;
   $("sugList").innerHTML = sugg.map((s, j) => `<div class="row${j === curSug ? " sel" : ""}" data-j="${j}">
     <span>#${s.shot_idx}</span><span>${fmt(s.t)}</span><span>${s.confidence.toFixed(2)}</span>
-    <span class="d">${esc(s.sheet || "–")} · ${s.direction === "in" ? "from end B" : "from end A"}</span>
+    <span class="d" title="${esc(s.name || "no sheet")}, delivered from end ${s.from}"><i class="chip ${kind(s)}"></i>${esc(whereShort(s) || "–")}</span>
     ${match.sug.has(j) ? `<span class="ok">✓ confirmed</span>`
       : `<button data-acc="${j}" title="Confirm this shot at the detected time (${fmt(s.t)})">✓ Confirm</button>`}</div>`).join("");
 }
@@ -266,7 +322,7 @@ function renderTimeline() {
   const d = dur(), pos = (t) => (Math.min(1, Math.max(0, t / d)) * 100).toFixed(3) + "%";
   $("timeline").innerHTML = (sugg || []).map((s, j) =>
       `<div class="tick sug${match.sug.has(j) ? " done" : ""}${j === curSug ? " cur" : ""}" style="left:${pos(s.t)}"></div>`).join("") +
-    labels.map((l, i) => `<div class="tick lab${i === curLab ? " cur" : ""}" style="left:${pos(l.t)}"></div>`).join("") +
+    labels.map((l, i) => `<div class="tick lab ${kind(l)}${i === curLab ? " cur" : ""}" style="left:${pos(l.t)}"></div>`).join("") +
     `<div class="head" id="head" style="left:${pos(now())}"></div>`;
 }
 function renderStatus() {
@@ -280,7 +336,7 @@ function showNow() {
   const h = $("head"); if (h) h.style.left = (Math.min(1, t / dur()) * 100).toFixed(3) + "%";
   let near = -1;
   (sugg || []).forEach((s, j) => { if (Math.abs(s.t - t) <= 10 && (near < 0 || Math.abs(s.t - t) < Math.abs(sugg[near].t - t))) near = j; });
-  $("nowInfo").textContent = near < 0 ? "" : `suggestion #${sugg[near].shot_idx} (${sugg[near].sheet || "–"}) at ${fmt(sugg[near].t)}` +
+  $("nowInfo").textContent = near < 0 ? "" : `suggestion #${sugg[near].shot_idx} (${where(sugg[near]) || "–"}) at ${fmt(sugg[near].t)}` +
     (match.sug.has(near) ? " · confirmed" : "");
 }
 function scrollToRow(list, sel) { const r = $(list).querySelector(sel); if (r) r.scrollIntoView({ block: "nearest" }); }
@@ -334,7 +390,7 @@ $("file").addEventListener("change", () => {
 });
 vid.addEventListener("error", async () => {
   const sel = $("selSrc").value;
-  if (sel === "file") { warn("This browser cannot play the chosen file."); return; }
+  if (local || sel === "file") { warn("This browser cannot play the chosen file. Try an MP4 (H.264) or WebM copy."); return; }
   const what = sel === "proxy" ? "proxy" : "original video", src = vid.getAttribute("src") || "";
   let found = null;   // does the backend have the file?
   try { found = (await fetch(src, { method: "HEAD", cache: "no-store" })).ok; } catch (e) { found = null; }
@@ -376,26 +432,37 @@ async function loadSuggestions() {
   }
   try {
     const d = await Backend.getShots(video);
-    sugg = d.shots.map(s => ({ shot_idx: s.shot_idx, t: Number.isFinite(s.t_cross) ? s.t_cross : s.time_s,
-      confidence: Number(s.confidence) || 0, sheet: String(s.sheet || ""), direction: s.direction }))
-      .filter(s => Number.isFinite(s.t)).sort((a, b) => a.t - b.t);
+    // "out": delivered from the end the sheet's gate watches (A unless the calibration says B); "in": from the other
+    sugg = d.shots.map(s => {
+      const name = String(s.sheet || ""), end = sheetEnd[name] || "A";
+      return { shot_idx: s.shot_idx, t: Number.isFinite(s.t_cross) ? s.t_cross : s.time_s, confidence: Number(s.confidence) || 0,
+        name, sheet: sheetNo(name), from: s.direction === "in" ? (end === "A" ? "B" : "A") : end };
+    }).filter(s => Number.isFinite(s.t)).sort((a, b) => a.t - b.t);
   } catch (e) { sugNote(`Could not load the detected shots: ${esc(e.message)}`); return; }
   sugNote((info.stale ? `These come from a detection run made before the calibration was last changed. ` : "") +
-    `Click one to watch it, then press <b>Confirm shot</b> or its <b>✓ Confirm</b> (at the detected time). They are only
+    `Click one to watch it, then press its sheet's button or its <b>✓ Confirm</b> (at the detected time). They are only
      hints: shots the detection missed are confirmed the same way, wherever you see them.`);
 }
-async function loadSheets() {   // the sheets this video's calibration watches, for the Sheet menu
-  let names = [];
+// the sheets this video's calibration watches, in its order: the first is sheet 1, the second sheet 2
+async function loadSheets() {
+  const names = [], end = {};
   if (info.gates) {
     try {
       const c = (await Backend.getCalibration(video)).calib;
-      for (const seg of (c && c.segments) || []) for (const g of seg.gates || []) if (g.sheet && !names.includes(g.sheet)) names.push(g.sheet);
-    } catch (e) { /* no menu */ }
+      for (const seg of (c && c.segments) || []) for (const g of seg.gates || []) {
+        if (g.sheet && !names.includes(g.sheet)) { names.push(g.sheet); end[g.sheet] = g.end === "B" ? "B" : "A"; }
+      }
+    } catch (e) { /* sheets 1 and 2 without names */ }
   }
-  for (const s of sugg || []) if (s.sheet && !names.includes(s.sheet)) names.push(s.sheet);
-  $("sheet").innerHTML = `<option value="">not given</option>` + names.map(n => `<option>${esc(n)}</option>`).join("");
-  if (names.length === 1) $("sheet").value = names[0];
-  $("sheetBox").hidden = !names.length;
+  sheetNames = names; sheetEnd = end;
+  labels = cleanLabels(labels);   // labels saved with a sheet's name get its number
+  drawButtons();
+}
+function drawButtons() {
+  const btn = (b, i) => `<button class="confirm k${i + 1}" data-b="${i}" title="A stone on sheet ${b.sheet}${
+    sheetName(b.sheet) ? ` (${esc(sheetName(b.sheet))})` : ""}, delivered from end ${b.from}${b.from === "A" ? " (the end the camera watches)" : " (the far end)"
+    }, crosses the hog line now (${i + 1})">✓ Sheet ${b.sheet}${sheetName(b.sheet) ? ` (${esc(sheetName(b.sheet))})` : ""} · from ${b.from}<kbd>${i + 1}</kbd></button>`;
+  $("confirms").innerHTML = `<div class="grp">${btn(BUTTONS[0], 0)}${btn(BUTTONS[1], 1)}</div><div class="grp">${btn(BUTTONS[2], 2)}${btn(BUTTONS[3], 3)}</div>`;
 }
 function sourceOptions() {
   const o = [...$("selSrc").options];
@@ -420,7 +487,7 @@ function watchJob() {
         info = v; sourceOptions();
         if (!hadProxy && v.proxy && vid.error && $("selSrc").value === "source") { $("selSrc").value = "proxy"; loadSource(); }
         if (v.shots !== hadShots || (v.job && v.job.state === "done" && v.job.full)) {
-          await loadSuggestions(); await loadSheets(); render();
+          await loadSheets(); await loadSuggestions(); render();
         } else if (v.job && v.job.state === "error" && v.job.full) await loadSuggestions();
       }
     } catch (e) { /* try again */ }
@@ -434,7 +501,8 @@ function toCSV() {
   matchAll();
   const rows = labels.map((l, i) => {
     const j = match.lab.get(i), s = j === undefined ? null : sugg[j];
-    return [video, i, l.t.toFixed(2), fmt2(l.t), l.sheet, l.by, s ? s.shot_idx : "", s ? s.t : "", l.note];
+    return [video, i, l.t.toFixed(2), fmt2(l.t), l.sheet, l.from, /^[12]$/.test(l.sheet) ? sheetName(l.sheet) : "", l.by,
+      s ? s.shot_idx : "", s ? s.t : "", l.note];
   });
   return [CSV_COLS, ...rows].map(r => r.map(cell).join(",")).join("\r\n") + "\r\n";
 }
@@ -473,7 +541,7 @@ $("csvFile").addEventListener("change", async () => {
   const other = rows.map(r => r[col("video")]).find(v => col("video") >= 0 && v && v !== video);
   if (other && !confirm(`${f.name} holds the shots of “${other}”, not “${video}”. Load them here anyway?`)) return;
   const got = cleanLabels(rows.map(r => ({ t: parseFloat(r[col("time_s")]), sheet: col("sheet") >= 0 ? r[col("sheet")] : "",
-    by: col("confirmed_by") >= 0 ? r[col("confirmed_by")] : "", note: col("note") >= 0 ? r[col("note")] : "" })));
+    from: col("direction") >= 0 ? r[col("direction")] : "", by: col("confirmed_by") >= 0 ? r[col("confirmed_by")] : "", note: col("note") >= 0 ? r[col("note")] : "" })));
   if (labels.length && !confirm(`Replace the ${labels.length} shots in the list with the ${got.length} of ${f.name}? (Undo brings them back.)`)) return;
   change(() => { labels = got; });
   lastExport = JSON.stringify(labels);
@@ -481,12 +549,15 @@ $("csvFile").addEventListener("change", async () => {
 });
 
 // ---------------------------------------------------------------- controls
-$("btnConfirm").onclick = confirmShot;
+$("confirms").addEventListener("click", (e) => { const b = e.target.closest("[data-b]"); if (b) confirmShot(+b.dataset.b); });
 $("btnUndo").onclick = undoLast;
-$("back5").onclick = () => step(-5);
-$("fwd5").onclick = () => step(5);
-$("back01").onclick = () => { vid.pause(); step(-0.1); };
-$("fwd01").onclick = () => { vid.pause(); step(0.1); };
+// the half-second steps pause, for looking frame by frame; 1 s and 5 s keep playing
+$("steps").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-step]"); if (!b) return;
+  const dt = parseFloat(b.dataset.step);
+  if (Math.abs(dt) < 1) vid.pause();
+  step(dt);
+});
 $("sugPrev").onclick = () => nextSug(-1);
 $("sugNext").onclick = () => nextSug(1);
 $("btnClear").onclick = () => {
@@ -517,7 +588,6 @@ $("timeline").addEventListener("click", (e) => {
 $("selVideo").addEventListener("change", () => { location.href = "label.html?v=" + encodeURIComponent($("selVideo").value); });
 $("selSrc").addEventListener("change", () => { pref("src", $("selSrc").value === "file" ? "" : $("selSrc").value); loadSource(); $("selSrc").blur(); });
 $("speed").addEventListener("change", () => { setSpeed(parseFloat($("speed").value)); $("speed").blur(); });
-$("sheet").addEventListener("change", () => $("sheet").blur());
 $("leadIn").addEventListener("change", () => pref("lead", $("leadIn").value));
 // a button clicked with the mouse gives the keyboard back to the shortcuts (Space must not press it again)
 document.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b && e.detail > 0) b.blur(); });
@@ -529,17 +599,13 @@ window.addEventListener("keydown", (e) => {
   const k = e.key;
   if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === "z") { undoLast(); e.preventDefault(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (k === "Enter" || k === "c" || k === "C") confirmShot();
+  if (/^[1-4]$/.test(k)) confirmShot(+k - 1);
   else if (k === " ") { vid.paused ? vid.play().catch(() => {}) : vid.pause(); }
   else if (k === "ArrowLeft" || k === "ArrowRight") step((k === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 1 : 5));
-  else if (k === "," || k === ".") { vid.pause(); step(k === "," ? -0.1 : 0.1); }
+  else if (k === "," || k === ".") { vid.pause(); step(k === "," ? -0.5 : 0.5); }
   else if (k === "n" || k === "N") nextSug(1);
   else if (k === "p" || k === "P") nextSug(-1);
   else if (k === "[" || k === "]") setSpeed(SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, SPEEDS.indexOf(rate) + (k === "[" ? -1 : 1)))]);
-  else if (/^[0-9]$/.test(k) && !$("sheetBox").hidden) {
-    const o = $("sheet").options[+k];
-    if (o) { $("sheet").value = o.value; flash(`Sheet: ${o.value || "not given"}.`); }
-  }
   else return;
   e.preventDefault();
   if (e.target === vid) e.stopPropagation();
@@ -551,13 +617,24 @@ window.addEventListener("beforeunload", (e) => {   // only when the browser cann
 
 // ---------------------------------------------------------------- start: label.html?v=<id>[&t=<seconds>]
 async function start() {
+  drawButtons();
   $("speed").innerHTML = SPEEDS.map(x => `<option value="${x}">${x}×</option>`).join("");
   setSpeed(parseFloat(pref("speed")) || 1);
   const savedLead = pref("lead"); if (savedLead) $("leadIn").value = savedLead;
+  if (q.has("local")) {   // &again: dropped on the home page, which cannot hand the file over
+    startLocal(q.has("again") ? "Drop the video here again, or click to choose it: the home page cannot pass a file on to this page." : "");
+    return;
+  }
   let videos;
   try { videos = await Backend.listVideos(); }
-  catch (e) { msg(`Cannot reach the backend: ${esc(e.message)}`); return; }
-  if (!videos.length) { msg(`No videos yet. <a href="index.html?mode=label">Add one</a> to label it.`, "warn"); return; }
+  catch (e) {
+    startLocal(e.noBackend ? "No backend is running, so videos are played from this computer and nothing is suggested."
+      : `Cannot reach the backend (${esc(e.message)}), so videos are played from this computer and nothing is suggested.`);
+    return;
+  }
+  if (!videos.length) { msg(`The backend has no videos yet. <a href="index.html?mode=label">Add one</a>, or
+    <a href="label.html?local">label a file from this computer</a>.`, "warn"); return; }
+  $("lnkLocal").hidden = false;
   const want = q.get("v");
   info = videos.find(v => v.id === want) || videos.find(v => v.id === pref("video")) || videos[0];
   if (want && info.id !== want) msg(`The backend has no video “${esc(want)}”; showing ${esc(info.id)}.`, "warn");
@@ -566,13 +643,7 @@ async function start() {
   document.title = `Label ${video}`; $("vidName").textContent = video;
   $("selVideo").innerHTML = videos.map(v => `<option>${esc(v.id)}</option>`).join("");
   $("selVideo").value = video;
-  try {
-    const d = JSON.parse(localStorage.getItem(key()) || "null");
-    if (d) {
-      labels = cleanLabels(d.labels); lastExport = JSON.stringify(labels);
-      if (labels.length) flash(`${labels.length} confirmed shot${labels.length === 1 ? "" : "s"} restored from this browser (last saved ${new Date(d.saved_at).toLocaleString()}).`);
-    }
-  } catch (e) { stored = false; }
+  restore();
   sourceOptions();
   const saved = [...$("selSrc").options].find(o => o.value === pref("src") && o.value !== "file" && !o.disabled);
   $("selSrc").value = saved ? saved.value : info.proxy ? "proxy" : "source";
@@ -580,11 +651,65 @@ async function start() {
   const t0 = q.has("t") ? parseFloat(q.get("t")) : parseFloat(pref("t:" + video));
   if (Number.isFinite(t0) && t0 > 0) seek(t0, false);
   render();
-  await loadSuggestions();
   await loadSheets();
+  await loadSuggestions();
   render();
   watchJob();
 }
+// the labels kept in this browser for `video`
+function restore() {
+  labels = []; undo = []; curLab = -1; lastExport = "[]";
+  try {
+    const d = JSON.parse(localStorage.getItem(key()) || "null");
+    if (d) {
+      labels = cleanLabels(d.labels); lastExport = JSON.stringify(labels);
+      if (labels.length) flash(`${labels.length} confirmed shot${labels.length === 1 ? "" : "s"} restored from this browser (last saved ${new Date(d.saved_at).toLocaleString()}).`);
+    }
+  } catch (e) { stored = false; }
+}
+
+// ---------------------------------------------------------------- a video from this computer (no backend)
+function startLocal(note) {
+  local = true;
+  if (note) msg(note, "warn");
+  $("videoBox").hidden = $("srcBox").hidden = $("lnkLocal").hidden = true;
+  $("btnOpen").hidden = false;
+  $("vidName").textContent = "a video from this computer";
+  sugNote("Videos played from this computer get no suggestions: find the shots in the video." +
+    (note ? "" : ` To get suggestions, <a href="index.html">upload it</a> and run detection.`));
+  showPick(true); render();
+}
+function showPick(on) { $("pick").hidden = !on; vid.hidden = on; }
+function openLocal(f) {
+  if (!f) return;
+  const ext = (f.name.match(/\.[^.]+$/) || [""])[0].toLowerCase();
+  if (!EXTS.includes(ext)) { msg(`${esc(f.name)} is not a video type this tool reads (${EXTS.join(", ")}).`); return; }
+  if (video) pref("t:" + video, r2(now()));
+  // the id the backend would give it (API.md, POST /api/upload), so its labels keep their key
+  video = f.name.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^[_-]+|[_-]+$/g, "").slice(0, 60) || "video";
+  document.title = `Label ${video}`; $("vidName").textContent = video;
+  msg(""); $("warn").classList.remove("on");
+  if (fileURL) URL.revokeObjectURL(fileURL);
+  fileURL = URL.createObjectURL(f);
+  showPick(false);
+  vid.src = fileURL; vid.defaultPlaybackRate = vid.playbackRate = rate;
+  restore();
+  const t0 = parseFloat(pref("t:" + video));
+  if (Number.isFinite(t0) && t0 > 0) seek(t0, false);
+  render();
+}
+$("btnOpen").onclick = () => $("localFile").click();
+$("pick").addEventListener("click", () => $("localFile").click());
+$("pick").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); $("localFile").click(); } });
+$("localFile").addEventListener("change", () => { openLocal($("localFile").files[0]); $("localFile").value = ""; });
+// a video dropped anywhere on the page opens it (only without the backend); never let the browser navigate to it
+window.addEventListener("dragover", (e) => { e.preventDefault(); if (local) $("pick").classList.add("over"); });
+window.addEventListener("dragleave", () => $("pick").classList.remove("over"));
+window.addEventListener("drop", (e) => {
+  e.preventDefault(); $("pick").classList.remove("over");
+  if (local && e.dataTransfer.files[0]) openLocal(e.dataTransfer.files[0]);
+});
+
 start();
 </script>
 </body>

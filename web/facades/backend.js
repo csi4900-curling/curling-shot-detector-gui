@@ -10,15 +10,19 @@ const Backend = (() => {
   const BASE = "api/";   // relative, so the GUI also works under a sub-path
   const v = (id) => "v=" + encodeURIComponent(id);
 
-  // JSON call; a non-2xx answer throws an Error carrying the backend's {"error": "..."} message
+  // JSON call; a non-2xx answer throws an Error carrying the backend's {"error": "..."} message.
+  // error.noBackend: no backend answered (the gateway's 503 {"no_backend": true}, or no gateway either).
   async function call(method, path, body) {
-    const r = await fetch(BASE + path, {
-      method, cache: "no-store",
-      headers: { "X-CSD": "1", "Content-Type": "application/json" },   // X-CSD: the backend refuses POSTs without it
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    let r;
+    try {
+      r = await fetch(BASE + path, {
+        method, cache: "no-store",
+        headers: { "X-CSD": "1", "Content-Type": "application/json" },   // X-CSD: the backend refuses POSTs without it
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    } catch (e) { throw Object.assign(new Error("the GUI's server did not answer"), { noBackend: true }); }
     let d = null; try { d = await r.json(); } catch (e) { /* not JSON */ }
-    if (!r.ok) throw new Error((d && d.error) || `${r.status} ${r.statusText}`);
+    if (!r.ok) throw Object.assign(new Error((d && d.error) || `${r.status} ${r.statusText}`), { noBackend: !!(d && d.no_backend) });
     return d;
   }
 

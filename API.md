@@ -24,6 +24,10 @@ To plug in another engine, either:
   `same-origin` or `none`, and requests addressed to a host name other than localhost, an IP
   address or a name in its `CSD_ALLOWED_HOSTS` (protection against DNS rebinding). Neither
   is required by the GUI.
+* While no backend answers, the gateway itself answers every `/api/` request with 503 and
+  `{"error": "no backend is running at ...", "no_backend": true}`. The facade marks that
+  error (`error.noBackend`), and the pages fall back to labelling videos from the computer.
+  A backend's own errors pass through unchanged, so it should not use `no_backend`.
 * `v` is a video id: the video's file name without its extension. Ids are case-sensitive.
 
 ## Coordinates
