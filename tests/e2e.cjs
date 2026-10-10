@@ -21,7 +21,8 @@
 //                              plays, export the CSV
 //   label-local FILE [OUT.csv]  with no backend running: the home page in Labelling mode opens the labelling
 //                              page on a file from this computer (FILE, e.g. WebM), nothing is uploaded or
-//                              suggested; confirm a shot, export the CSV, reload and open FILE again
+//                              suggested; step buttons and keys, confirm a shot, export the CSV, reload and
+//                              open FILE again
 // Prints one JSON line per check; exits 1 if any check failed.
 const { chromium } = require("playwright");
 const fs = require("fs");
@@ -336,6 +337,15 @@ async function labelLocal(page, file, out) {
   const shown = await page.evaluate(() => ({ video, sugg, pick: !document.querySelector("#pick").hidden, src: vid.src }));
   check("label-local:opened", shown.video === id && shown.sugg === null && !shown.pick && shown.src.startsWith("blob:"),
     { video: shown.video, duration_s: await page.evaluate(() => vid.duration) });
+  const moved = [];                                            // the step buttons, then the , and . keys
+  for (const how of ["-5", "-1", "-0.5", "0.5", "1", "5", ",", "."]) {
+    await seekTo(page, 20);
+    const seeked = page.evaluate(() => new Promise((ok) => vid.addEventListener("seeked", ok, { once: true })));
+    if (how === "," || how === ".") await page.keyboard.press(how); else await page.click(`#steps [data-step="${how}"]`);
+    await seeked;
+    moved.push(await page.evaluate(() => Math.round((vid.currentTime - 20) * 100) / 100));
+  }
+  check("label-local:steps", JSON.stringify(moved) === JSON.stringify([-5, -1, -0.5, 0.5, 1, 5, -0.5, 0.5]), { moved_s: moved });
   await seekTo(page, 12.34);
   await page.click('#confirms [data-b="3"]');                  // sheet 2, from B
   const csv = await exportCSV(page, out);

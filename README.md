@@ -88,7 +88,8 @@ would give the file, so they are still there if it is uploaded later.
   first two sheets, in the calibration's order, and the buttons show their names (e.g.
   *Sheet 1 (S7)*). Without a calibration, decide which sheet is 1 and keep to it.
 * Other keys: <kbd>Space</kbd> plays or pauses; <kbd>←</kbd> / <kbd>→</kbd> move 5 s
-  (<kbd>Shift</kbd>: 1 s); <kbd>,</kbd> / <kbd>.</kbd> pause and move 0.1 s; <kbd>[</kbd> /
+  (<kbd>Shift</kbd>: 1 s); <kbd>,</kbd> / <kbd>.</kbd> pause and move 0.5 s; the buttons
+  under the video move 0.5 s (and pause), 1 s or 5 s either way; <kbd>[</kbd> /
   <kbd>]</kbd> change the speed (0.25× to 16×); <kbd>N</kbd> / <kbd>P</kbd> go to the next /
   previous suggestion; <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes. Clicking the timeline seeks.
 * **Suggestions.** If the video was calibrated and went through detection, its detected
@@ -225,7 +226,8 @@ It prints one JSON line per check and exits with 1 if any failed.
   suggested, confirms shots with the keyboard while it plays, and exports the CSV. `FILE`
   must be a video Playwright's Chromium plays (WebM), never run through detection.
 * `label-local FILE [OUT.csv]` needs the backend stopped: the home page sends Labelling to
-  the labelling page, which opens `FILE` from this computer, suggests nothing, exports the
+  the labelling page, which opens `FILE` from this computer, suggests nothing, checks the
+  0.5 s, 1 s and 5 s steps, exports the
   CSV, and after a reload finds the shots again when `FILE` is opened again.
 
 These flows use the backend's training videos, calibrated and with results: see the
