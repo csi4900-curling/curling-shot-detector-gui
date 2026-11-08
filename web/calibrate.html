@@ -101,6 +101,16 @@
 .job .step.done .ic { color: var(--ok); }
 .job .step.error .ic { color: var(--err); }
 .empty { color: var(--muted); font-size: 13px; padding: 6px 0 10px; }
+/* houses: tee + four points on the 12-ft ring; the fitted rings are drawn as a check */
+.ring { fill: none; stroke: #64d2ff; stroke-width: 1.2; vector-effect: non-scaling-stroke; pointer-events: none; opacity: .9; }
+.ring.r0 { stroke-width: 2; }
+.ring.bad { stroke: #ff453a; stroke-dasharray: 5 3; }
+.house.dim { opacity: .5; }
+.h.hp { stroke: #64d2ff; } .h.tee { stroke: #ff9f0a; }
+.hlbl { fill: #64d2ff; paint-order: stroke; stroke: #000; stroke-width: 3px; font-weight: 700; pointer-events: none;
+  font-family: system-ui, sans-serif; }
+.segbar { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+.segbar select { max-width: 190px; }
 </style>
 </head>
 <body>
@@ -168,14 +178,27 @@
             line (<i>Frame</i> at a delivery works best). Only its size is saved, not where you put it.</li>
           <li>Repeat for each sheet, then <b>Save &amp; run</b>. The <span class="key" style="background:#ffd60a"></span>band is
             where stones are counted.</li>
+          <li><b><span class="key" style="background:#64d2ff"></span>Houses (optional).</b> To read where stones stop, press
+            <b>Add house</b> and click the tee, then where the outer (12-ft) ring meets the centre line behind the tee
+            (<i>back</i>, away from the hog line) and in front of it (<i>front</i>), then where it meets the tee line on the
+            thrower's left and right (as seen by a thrower delivering into this house). The rings drawn from your five points
+            should sit on the painted ones; drag the points until they do.</li>
+          <li><b>Camera moved?</b> Go to a time after the move and press <b>Split here</b>: the new segment starts with a copy of
+            the sheets and houses, so only what moved needs clicking again.</li>
         </ol>
       </details>
+      <div class="segbar"><label>Camera segment <select id="segSel" aria-label="Camera segment"></select></label>
+        <button id="split" title="Start a new camera segment at the time shown (the camera moved): it starts with a copy of these sheets and houses">Split here</button>
+        <button id="unsplit" title="Merge this segment into the one before it" hidden>Merge</button></div>
       <h2>Sheets</h2>
       <div id="sheets"></div>
       <div class="btns">
         <button id="add">+ Add sheet</button>
         <select id="copyFrom" aria-label="Copy the calibration of another video"><option value="">Copy from…</option></select>
       </div>
+      <h2>Houses</h2>
+      <div id="houses"></div>
+      <div class="btns"><button id="addHouse">+ Add house</button></div>
       <label class="notes">Notes (optional)<textarea id="notes" rows="2"></textarea></label>
     </div>
     <div class="foot">
@@ -198,6 +221,8 @@ const svg = $("svg"), ov = $("ov"), ghost = $("ghost");
 let info = null, gates = [], sel = -1, active = null, mode = "idle", pending = null, traceFor = -1;
 let view = { x: 0, y: 0, w: W, h: H }, drag = null, dirty = false, bgMode = "median", tSec = 0;
 let jobTimer = null, frameTimer = null, hover = null, busy = false, shotTimes = [];
+let houses = [], hsel = -1, hplace = null;       // the current segment's houses; hplace: {i, step, backup} while clicking
+let segs = [], segIdx = 0;                        // camera segments: {start_s, end_s, note, gates, houses}
 
 // ---------------------------------------------------------------- helpers
 const playerHref = () => `player.html?v=${encodeURIComponent(VID)}`;
@@ -344,7 +369,7 @@ function render() {
       <circle class="h gw${isAct("gw")}" cx="${c[0] + rx}" cy="${c[1]}" r="${hr * 0.85}" data-g="${i}" data-k="gw"><title>stone width</title></circle>
       <circle class="h gh${isAct("gh")}" cx="${c[0]}" cy="${c[1] + ry}" r="${hr * 0.85}" data-g="${i}" data-k="gh"><title>stone height</title></circle>
     </g>`;
-  }).join("");
+  }).join("") + houses.map((h, i) => houseSVG(h, i, s)).join("");
   renderGhost();
 }
 function renderGhost() {
@@ -501,18 +526,241 @@ function startTrace(i) {
   renderCards(); render();
 }
 function stopPlacing(quiet) {
+  if (mode === "house") cancelHouse();
   mode = "idle"; pending = null; hover = null; traceFor = -1; svg.classList.remove("placing"); note("");
   $("add").textContent = "+ Add sheet";
   if (!quiet) renderGhost();
 }
 function select(i) { sel = i; if (i < 0 || (active && active.g !== i)) active = null; renderCards(); render(); }
 
+// ---------------------------------------------------------------- houses
+// A house is its tee and the four points where the 12-ft ring meets the centre line (back, front) and
+// the tee line (thrower's left, right); a homography from those five points maps metres on the ice to
+// pixels, and the server uses the same five points (API.md, Calibration).
+const HKEYS = ["tee", "b", "f", "l", "r"];
+const HNAME = { tee: "the tee", b: "the back of the 12-ft ring (centre line, behind the tee)",
+  f: "the front of the 12-ft ring (centre line, hog-line side)", l: "the 12-ft ring on the thrower's left (tee line)",
+  r: "the 12-ft ring on the thrower's right (tee line)" };
+const HSHORT = { tee: "tee", b: "back", f: "front", l: "left", r: "right" };
+const R12 = 1.829, HM = { tee: [0, 0], b: [0, R12], f: [0, -R12], l: [-R12, 0], r: [R12, 0] };
+const MAX_ERR_PX = 3;   // the server refuses a worse fit
+const clampLoose = (p) => [r1(clamp(p[0], -40, W + 40)), r1(clamp(p[1], -40, H + 40))];
+const rings = () => (info && info.rings_m) || [1.829, 1.219, 0.61, 0.152];
+function solve(A, b) {   // Gaussian elimination with partial pivoting; null when singular
+  const n = b.length, M = A.map((r, i) => [...r, b[i]]);
+  for (let c = 0; c < n; c++) {
+    let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    if (Math.abs(M[p][c]) < 1e-12) return null;
+    [M[c], M[p]] = [M[p], M[c]];
+    for (let r = 0; r < n; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k]; }
+  }
+  return M.map((r, i) => r[n] / r[i]);
+}
+function homography(src, dst) {   // least squares, h33 = 1: metres (src) -> pixels (dst)
+  const N = [...Array(8)].map(() => Array(8).fill(0)), v = Array(8).fill(0);
+  src.forEach(([X, Y], i) => {
+    const [x, y] = dst[i];
+    for (const [row, rhs] of [[[X, Y, 1, 0, 0, 0, -x * X, -x * Y], x], [[0, 0, 0, X, Y, 1, -y * X, -y * Y], y]])
+      for (let a = 0; a < 8; a++) { v[a] += row[a] * rhs; for (let c = 0; c < 8; c++) N[a][c] += row[a] * row[c]; }
+  });
+  const h = solve(N, v);
+  return h ? [...h, 1] : null;
+}
+function project(h, [X, Y]) {
+  const w = h[6] * X + h[7] * Y + 1;
+  return w > 1e-6 ? [(h[0] * X + h[1] * Y + h[2]) / w, (h[3] * X + h[4] * Y + h[5]) / w] : null;
+}
+function fitHouse(h) {
+  if (HKEYS.some(k => !h[k])) return null;
+  const H_ = homography(HKEYS.map(k => HM[k]), HKEYS.map(k => h[k]));
+  if (!H_) return null;
+  let err = 0;
+  for (const k of HKEYS) { const q = project(H_, HM[k]); if (!q) return null; err = Math.max(err, len(sub(q, h[k]))); }
+  return { H: H_, err };
+}
+function houseSVG(h, i, s) {
+  const hr = 6 / s, fit = fitHouse(h), bad = fit && fit.err > MAX_ERR_PX ? " bad" : "";
+  let out = `<g class="house${hsel >= 0 && hsel !== i ? " dim" : ""}">`;
+  if (fit) rings().forEach((r, j) => {
+    const pts = [];
+    for (let a = 0; a <= 48; a++) { const q = project(fit.H, [r * Math.cos(a / 48 * 2 * Math.PI), r * Math.sin(a / 48 * 2 * Math.PI)]); if (!q) return; pts.push(q); }
+    out += `<polyline class="ring r${j}${bad}" points="${pts.map(p => p.join(",")).join(" ")}"></polyline>`;
+  });
+  for (const k of HKEYS) if (h[k]) {
+    out += `<circle class="h ${k === "tee" ? "tee" : "hp"}" cx="${h[k][0]}" cy="${h[k][1]}" r="${k === "tee" ? hr : hr * 0.8}"
+      data-h="${i}" data-k="${k}"><title>${HSHORT[k]}</title></circle>`;
+  }
+  if (h.tee) out += `<text class="hlbl" x="${h.tee[0]}" y="${h.tee[1] - 10 / s}" font-size="${12 / s}" text-anchor="middle">${esc(h.sheet)}·${h.end}</text>`;
+  return out + "</g>";
+}
+const panelOf = (p) => p[0] < W / 2 ? "L" : "R";
+function sheetNames() {   // left to right, as the gates are
+  return [...gates].sort((a, b) => mid(a)[0] - mid(b)[0]).map(g => g.sheet).filter((x, i, a) => a.indexOf(x) === i);
+}
+function guessHouse(h) {   // after the tee: which sheet and end, from the gates
+  const pan = panelOf(h.tee);
+  const g = gates.find(g => panelOf(mid(g)) === pan && Math.min(g.hog[0][0], g.hog[1][0]) - 5 <= h.tee[0]
+    && h.tee[0] <= Math.max(g.hog[0][0], g.hog[1][0]) + 5);
+  if (h.autoEnd) h.end = g ? g.end : (gates[0] && gates[0].end === "B" ? "A" : "B");
+  if (h.autoSheet) {
+    if (g) h.sheet = g.sheet;
+    else {   // the other camera: the houses come in the same left-to-right order as the sheets
+      const names = sheetNames(), taken = new Set(houses.filter(o => o !== h && o.end === h.end).map(o => o.sheet));
+      const left = houses.filter(o => o !== h && o.tee && panelOf(o.tee) === pan && o.tee[0] < h.tee[0]).length;
+      h.sheet = names.find((n, k) => k >= left && !taken.has(n)) || names.find(n => !taken.has(n)) || names[0] || "S1";
+    }
+  }
+  if (h.autoId) h.id = houseId(h);
+}
+function houseId(h, skip) {
+  const base = `${h.tee ? panelOf(h.tee) : "R"}-${idFor(h.sheet)}-${h.end}`;
+  const used = new Set(houses.filter(o => o !== h).map(o => o.id));
+  if (!used.has(base)) return base;
+  for (let k = 2; ; k++) if (!used.has(`${base}-${k}`)) return `${base}-${k}`;
+}
+function houseCardHTML(h, i) {
+  const fit = fitHouse(h), names = sheetNames();
+  if (!names.includes(h.sheet)) names.push(h.sheet);
+  const stat = !fit ? "incomplete" : `fit ${fit.err.toFixed(1)} px`;
+  return `<div class="card${i === hsel ? " sel" : ""}" data-h="${i}">
+    <div class="row1"><select data-hf="sheet" aria-label="Sheet">${names.map(n => `<option${n === h.sheet ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>
+      <select data-hf="end" aria-label="End of the sheet" title="Which end of the sheet this house is at">${["A", "B"].map(x =>
+        `<option value="${x}"${x === h.end ? " selected" : ""}>end ${x}</option>`).join("")}</select>
+      <span class="id" data-hs>${esc(stat)}</span>
+      <button data-ha="redo" title="Click the five points again">Re-click</button>
+      <button data-ha="del" title="Remove this house" aria-label="Remove this house">✕</button></div>
+    <div class="warn" data-hw${fit && fit.err > MAX_ERR_PX ? "" : " hidden"}>These five points do not fit a flat ring
+      (the red rings): drag them onto the 12-ft ring where the centre line and the tee line cross it.</div>
+  </div>`;
+}
+function renderHouseCards() {
+  $("houses").innerHTML = houses.length ? houses.map(houseCardHTML).join("") :
+    `<div class="empty">No houses: stone positions are not read. Add one per house you can see.</div>`;
+}
+function refreshHouseCard(i) {
+  const card = document.querySelector(`.card[data-h="${i}"]`), fit = fitHouse(houses[i]);
+  if (!card) return;
+  card.querySelector("[data-hs]").textContent = !fit ? "incomplete" : `fit ${fit.err.toFixed(1)} px`;
+  card.querySelector("[data-hw]").hidden = !(fit && fit.err > MAX_ERR_PX);
+}
+function houseNote() {
+  const h = houses[hplace.i], k = HKEYS[hplace.step];
+  note(`House ${h.sheet ? h.sheet + " · " : ""}point ${hplace.step + 1} of 5: click ${HNAME[k]}. Esc cancels.`);
+}
+function startHouse(i) {
+  stopPlacing(true);
+  let backup = null;
+  if (i === undefined) {
+    houses.push({ id: "", autoId: true, autoSheet: true, autoEnd: true, sheet: sheetNames()[0] || "S1", end: "B",
+      tee: null, b: null, f: null, l: null, r: null, squash: (info.house_defaults || {}).squash || 0.55, sheet_w_m: null });
+    i = houses.length - 1;
+  } else {
+    backup = structuredClone(houses[i]);
+    for (const k of HKEYS) houses[i][k] = null;
+  }
+  hsel = i; hplace = { i, step: 0, backup }; mode = "house"; svg.classList.add("placing");
+  $("addHouse").textContent = "Click the house…";
+  houseNote(); renderHouseCards(); render();
+}
+function cancelHouse() {
+  if (!hplace) return;
+  const { i, backup } = hplace;
+  if (backup) houses[i] = backup; else houses.splice(i, 1);
+  hplace = null; hsel = -1; $("addHouse").textContent = "+ Add house";
+  renderHouseCards();
+}
+function clickHouse(p) {
+  const h = houses[hplace.i], k = HKEYS[hplace.step];
+  h[k] = clampLoose(p);
+  if (k === "tee") guessHouse(h);
+  hplace.step++; dirty = true;
+  if (hplace.step < HKEYS.length) { houseNote(); renderHouseCards(); render(); return; }
+  const i = hplace.i; hplace = null; mode = "idle"; svg.classList.remove("placing"); note("");
+  $("addHouse").textContent = "+ Add house";
+  renderHouseCards(); render();
+  const fit = fitHouse(houses[i]);
+  if (!fit) msg("These points do not define a house (some coincide or lie on one line): use Re-click.");
+  else if (fit.err > MAX_ERR_PX) msg(`House ${h.sheet} end ${h.end}: the points fit a flat ring only to ${fit.err.toFixed(1)} px. Drag them until the rings sit on the painted ones.`, "warn");
+  else msg(`House ${h.sheet} end ${h.end} added. Check that the drawn rings sit on the painted ones, and the sheet and end.`, "ok");
+}
+function fromFileHouse(h) {
+  const pt = (p) => [num(p && p[0], 0), num(p && p[1], 0)], q = h.pts || [];
+  return { id: String(h.id || ""), autoId: false, autoSheet: false, autoEnd: false, sheet: String(h.sheet || ""),
+    end: h.end === "A" ? "A" : "B", tee: pt(h.tee), b: pt(q[0]), f: pt(q[1]), l: pt(q[2]), r: pt(q[3]),
+    squash: num(h.squash, 0.55), sheet_w_m: h.sheet_w_m ?? null };
+}
+function toFileHouse(h) {
+  const o = { id: h.id || houseId(h), sheet: h.sheet, end: h.end, panel: panelOf(h.tee), tee: h.tee,
+    pts: [h.b, h.f, h.l, h.r], squash: h.squash };
+  if (h.sheet_w_m) o.sheet_w_m = h.sheet_w_m;
+  return o;
+}
+$("addHouse").onclick = () => { if (mode === "house") return; if (!gates.length) { msg("Add the sheets (hog lines) first."); return; } startHouse(); };
+$("houses").addEventListener("click", (e) => {
+  const card = e.target.closest(".card"); if (!card) return;
+  const i = +card.dataset.h, a = e.target.closest("[data-ha]");
+  if (a && a.dataset.ha === "del") { if (mode === "house") cancelHouse(); stopPlacing(true); houses.splice(i, 1); hsel = -1; dirty = true; renderHouseCards(); render(); return; }
+  if (a && a.dataset.ha === "redo") { startHouse(i); return; }
+  if (!e.target.matches("select, option") && hsel !== i) { hsel = i; renderHouseCards(); render(); }
+});
+$("houses").addEventListener("change", (e) => {
+  const f = e.target.dataset.hf; if (!f) return;
+  const h = houses[+e.target.closest(".card").dataset.h];
+  h[f] = e.target.value;
+  if (f === "sheet") h.autoSheet = false; else h.autoEnd = false;
+  if (h.autoId || !h.id) h.id = houseId(h);
+  dirty = true; render();
+});
+
+// ---------------------------------------------------------------- camera segments
+const syncSeg = () => { if (segs[segIdx]) { segs[segIdx].gates = gates; segs[segIdx].houses = houses; } };
+function renderSegs() {
+  const end = (s) => s.end_s >= 86400 || (info.duration_s && s.end_s >= info.duration_s) ? "end" : fmtT(s.end_s);
+  $("segSel").innerHTML = segs.map((s, i) => `<option value="${i}"${i === segIdx ? " selected" : ""}>${i + 1}: ${fmtT(s.start_s)} – ${end(s)}</option>`).join("");
+  $("segSel").disabled = segs.length < 2;
+  $("unsplit").hidden = segIdx === 0;
+}
+function switchSeg(k, jump) {
+  if (mode !== "idle") stopPlacing(true);
+  syncSeg();
+  segIdx = k; gates = segs[k].gates; houses = segs[k].houses; sel = -1; hsel = -1; active = null;
+  renderSegs(); renderCards(); renderHouseCards(); render();
+  if (jump && segs.length > 1) setT(segs[k].start_s + 5, true);   // "Clean" is the whole video: show this segment
+}
+$("segSel").addEventListener("change", () => switchSeg(+$("segSel").value, true));
+$("split").onclick = () => {
+  const cur = segs[segIdx], t = tSec;
+  if (!(t > cur.start_s + 5 && t < cur.end_s - 5)) {
+    msg(`Choose a time inside this segment (${fmtT(cur.start_s)} – ${fmtT(cur.end_s)}), after the camera moved, then split.`); return;
+  }
+  syncSeg();
+  const next = { start_s: t, end_s: cur.end_s, note: "camera moved (split in the calibration app)",
+    gates: structuredClone(gates).map(g => ({ ...g, gauge: null })), houses: structuredClone(houses) };
+  cur.end_s = t;
+  segs.splice(segIdx + 1, 0, next); dirty = true;
+  switchSeg(segIdx + 1);
+  msg(`New camera segment from ${fmtT(t)}, with a copy of the sheets and houses: move what the camera move shifted.`, "ok");
+};
+$("unsplit").onclick = () => {
+  if (segIdx === 0 || !confirm(`Merge segment ${segIdx + 1} into segment ${segIdx}? Its own sheets and houses are dropped.`)) return;
+  syncSeg();
+  segs[segIdx - 1].end_s = segs[segIdx].end_s;
+  segs.splice(segIdx, 1); dirty = true;
+  switchSeg(segIdx - 1, true);
+};
+
 // ---------------------------------------------------------------- pointer
 svg.addEventListener("pointerdown", (e) => {
   if (e.button !== 0 && e.button !== 1) return;
   const p = toSvg(e), t = e.target.closest("[data-k]");
   svg.setPointerCapture(e.pointerId);
-  if (t && mode === "idle" && e.button === 0) {
+  if (t && t.dataset.h !== undefined && mode === "idle" && e.button === 0) {
+    const i = +t.dataset.h, k = t.dataset.k;
+    drag = { kind: "house", h: i, k, sx: e.clientX, sy: e.clientY, off: sub(houses[i][k], p), moved: false };
+    if (hsel !== i) { hsel = i; renderHouseCards(); }
+    render(); e.preventDefault(); return;
+  }
+  if (t && t.dataset.g !== undefined && mode === "idle" && e.button === 0) {
     const i = +t.dataset.g, k = t.dataset.k;
     drag = { kind: k, i, sx: e.clientX, sy: e.clientY, off: sub(handlePos(gates[i], k), p),
       orig: structuredClone(gates[i]), moved: false };
@@ -536,6 +784,11 @@ svg.addEventListener("pointermove", (e) => {
     clampView(); applyView();
     return;
   }
+  if (drag.kind === "house") {
+    houses[drag.h][drag.k] = clampLoose(add(p, drag.off));
+    dirty = true; render(); refreshHouseCard(drag.h);
+    return;
+  }
   setHandle(drag.i, drag.kind, add(p, drag.off), drag.orig, e);
   dirty = true; render();
 });
@@ -546,6 +799,7 @@ function endDrag(e) {
     if (!d.moved && d.button === 0 && e.type === "pointerup") click(toSvg(e), e);
     return;
   }
+  if (d.kind === "house") return;
   if (d.moved) refreshCard(d.i);
 }
 svg.addEventListener("pointerup", endDrag);
@@ -555,6 +809,7 @@ function click(p, e) {
   // a click a few screen px outside the picture lands on its edge (the edge is often where a hog line ends)
   const slack = 12 / ppu();
   if (p[0] < -slack || p[0] > W + slack || p[1] < -slack || p[1] > H + slack) return;
+  if (mode === "house") { clickHouse(p); return; }
   if (mode === "place1") {
     pending = snap(p, -1, "", e); mode = "place2"; hover = pending;
     note("Now click the other end of the hog line. Esc cancels."); renderGhost();
@@ -577,6 +832,7 @@ function click(p, e) {
     msg(`Direction of ${g.sheet} set along the traced line. Use ⇅ if it points toward the house.`, "ok");
   } else {   // a click inside a band selects that sheet; elsewhere clears the selection
     const hit = gates.findIndex(g => inPoly(p, bandPoly(g)));
+    if (hsel >= 0) { hsel = -1; renderHouseCards(); }
     select(hit);
   }
 }
@@ -660,10 +916,13 @@ $("copyFrom").addEventListener("change", async () => {
   try {
     const d = (await Backend.getCalibration(name)).calib;
     if (!d) throw new Error("it has none");
-    gates = ((d.segments && d.segments[0] && d.segments[0].gates) || []).map(fromFile);
+    const s0 = (d.segments && d.segments[0]) || {};
     stopPlacing(true);
-    sel = gates.length ? 0 : -1; active = null; dirty = true; renderCards(); render();
-    msg(`Copied ${gates.length} sheet(s) from ${name}. Check them against this video before running.`, "ok");
+    gates = (s0.gates || []).map(fromFile);
+    houses = (s0.houses || []).map(fromFileHouse);
+    syncSeg();
+    sel = gates.length ? 0 : -1; hsel = -1; active = null; dirty = true; renderCards(); renderHouseCards(); render();
+    msg(`Copied ${gates.length} sheet(s)${houses.length ? ` and ${houses.length} house(s)` : ""} from ${name} into this camera segment. Check them against this video before running.`, "ok");
   } catch (e) { msg(`Could not read ${name}'s calibration (${e.message}).`); }
 });
 $("notes").addEventListener("input", () => { dirty = true; });
@@ -690,8 +949,16 @@ function setBusy(b) {   // editing stays possible during a run; saving does not
 async function save() {
   if (mode !== "idle") { stopPlacing(); render(); }
   if (!gates.length) { msg("Add at least one sheet first."); return null; }
+  syncSeg();
+  const empty = segs.findIndex(s => !s.gates.length);
+  if (empty >= 0) { msg(`Camera segment ${empty + 1} has no sheets: add them, or merge it.`); return null; }
+  const fileHouses = (hs) => hs.filter(h => fitHouse(h)).map(toFileHouse);
   try {
-    const r = await Backend.saveCalibration(VID, gates.map(toFile), $("notes").value);
+    // one segment: the short body (older backends understand it); several: all of them
+    const r = segs.length > 1
+      ? await Backend.saveCalibration(VID, null, $("notes").value, null, segs.map(s => ({ start_s: s.start_s, end_s: s.end_s,
+          note: s.note, gates: s.gates.map(toFile), houses: fileHouses(s.houses) })))
+      : await Backend.saveCalibration(VID, gates.map(toFile), $("notes").value, fileHouses(houses));
     dirty = false;
     msg(r.changed ? `Saved ${r.path}.` : `No changes: ${r.path} is already up to date.`, "ok");
     return r;
@@ -771,9 +1038,14 @@ async function init() {
   if (THEN_LABEL) { $("back").href = labelHref(); $("back").textContent = "← Labelling"; }
   try { info = await Backend.getCalibration(VID); }
   catch (e) { msg(e.message); return; }
-  const segs = info.calib ? info.calib.segments || [] : [];
-  gates = segs.length ? (segs[0].gates || []).map(fromFile) : [];
-  if (segs.length > 1) msg(`This file has ${segs.length} camera segments. The editor shows and changes the first one; the others are kept as they are.`, "warn");
+  const fsegs = info.calib ? info.calib.segments || [] : [];
+  segs = fsegs.map(s => ({ start_s: num(s.start_s, 0), end_s: num(s.end_s, 86400), note: String(s.note || ""),
+    gates: (s.gates || []).map(fromFile), houses: (s.houses || []).map(fromFileHouse) }));
+  if (!segs.length) segs = [{ start_s: 0, end_s: info.duration_s ? Math.ceil(info.duration_s + 1) : 86400,
+    note: "one camera position for the whole video (set in the calibration app)", gates: [], houses: [] }];
+  segIdx = 0; gates = segs[0].gates; houses = segs[0].houses;
+  renderSegs(); renderHouseCards();
+  if (segs.length > 1) msg(`This file has ${segs.length} camera segments: pick one under “Camera segment” to see and change it.`, "warn");
   $("notes").value = info.calib ? String(info.calib.notes || "") : "";
   $("copyFrom").innerHTML = `<option value="">Copy from…</option>` + info.others.map(o => `<option>${esc(o)}</option>`).join("");
   $("copyFrom").disabled = !info.others.length;

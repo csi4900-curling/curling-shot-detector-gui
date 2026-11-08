@@ -49,6 +49,7 @@ the editor halves every click. Videos of any size or aspect ratio are scaled to 
 | `GET /api/job?v=` | Job, or `{"state": "none"}` | editor |
 | `GET /api/shots?v=` | Shots | editor, player, labelling |
 | `GET /api/shots` | `{"videos": [Shots]}` | player |
+| `GET /api/positions?v=` | Positions | player |
 | `GET /api/video?v=&kind=` (and `HEAD`) | the video file | player, labelling |
 
 ### `GET /api/videos`
@@ -100,6 +101,8 @@ A JPEG of 1280×720 for the editor's background:
 | `defaults` | `{"back_px", "fwd_px", "squash"}` | values for a sheet drawn from scratch |
 | `gate_defaults` | same keys | values to assume when a saved gate leaves a key out |
 | `stone_per_sheet_width` | number | stone diameter / sheet width (0.29 / 4.75): the automatic stone size is the hog line's length times this |
+| `house_defaults` | `{"squash"}` | values for a house drawn from scratch (optional) |
+| `rings_m` | [number] | ring radii in metres, outermost first: 12-ft, 8-ft, 4-ft, button (optional; the editor draws them) |
 | `others` | [string] | ids of other calibrated videos, for *Copy from…* |
 | `shots` | integer or null | as in Video |
 | `job` | Job or null | as in Video |
@@ -120,6 +123,10 @@ from…* reads `calib` from it.
     {"id": "S1", "sheet": "S1", "end": "A",
      "hog": [[12.5, 198], [318, 205]], "toward": [160, 240],
      "back_px": 8, "fwd_px": 25, "squash": 0.55, "stone_px": 14}
+   ],
+   "houses": [
+    {"id": "R-S1-B", "sheet": "S1", "end": "B", "panel": "R",
+     "tee": [378, 222.4], "pts": [[337, 254], [415.1, 193.7], [452, 229], [308, 216]], "squash": 0.55}
    ]}
  ]
 }
@@ -142,21 +149,47 @@ The editor draws each gate's band as the quadrilateral `p1 − back·u`, `p2 −
 vector from the hog line's middle to `toward`. The engine should look for stones in that
 band.
 
-Segments are camera positions over time. The editor shows and edits the first segment's
-gates; a backend that saves them should keep the other segments.
+A *house* (optional; without one, stone positions are not read) is the house of one sheet at
+one end, as one camera panel shows it:
+
+| key | meaning |
+|---|---|
+| `id` | unique within the segment (the editor makes `<panel>-<sheet>-<end>`) |
+| `sheet`, `end` | the gate's sheet label, and which end of the sheet the house is at: a stone delivered from the other end finishes here |
+| `panel` | `L` or `R`: the half of the frame (x < 320 or not) that shows it; detection never crops into the other half |
+| `tee` | the tee |
+| `pts` | four points on the outer (12-ft, radius 1.829 m) ring: where it meets the centre line behind the tee (*back*, away from the hog line) and in front of it (*front*), and where it meets the tee line on the thrower's *left* and *right* (as seen by someone delivering into this house) |
+| `squash`, `sheet_w_m` | a stone's height / width in the picture; the sheet width in metres (default 4.75) |
+
+The five points fix a homography from proxy pixels to metres on the ice: x across the sheet
+(+ = thrower's right), y along it (+ = toward the back line), origin at the tee. A backend
+must refuse points that do not fit a flat ring (this one: more than 3 px off), with a message.
+Points may lie up to 40 px outside the frame (a ring cut by the picture's edge).
+
+Segments are camera positions over time, in order, each starting where the previous one ends
+(the first at 0). The editor shows one segment at a time and can split one at a chosen time,
+copying its gates and houses.
 
 ### `POST /api/calib?v=<id>` — SaveResult
 
-Body: `{"gates": [gate, ...], "notes": "..."}` (the editor sends every key above except
-that `stone_px` is left out when automatic). Answer: `{"changed": bool, "path": string}`
-(the GUI shows "Saved <path>" or "No changes"). This backend also returns the stored
-`calib` and each gate's band polygon. Invalid input: 400 with a message naming the sheet
-and the problem.
+Body, one camera segment: `{"gates": [gate, ...], "houses": [house, ...], "notes": "..."}`
+(the editor sends every key above except that `stone_px` is left out when automatic). These
+replace the first segment's gates and houses and keep the other segments; without `houses`
+the saved houses are kept, `[]` removes them. Several segments:
+`{"segments": [{"start_s", "end_s", "note", "gates", "houses"}], "notes": "..."}` replaces
+them all (the last one is stretched to the end of the video). Answer: `{"changed": bool,
+"path": string}` (the GUI shows "Saved <path>" or "No changes"). This backend also returns
+the stored `calib`, each gate's band polygon and each house's fitted rings
+(`houses: [{segment, id, err_px, rings}]`). Invalid input: 400 with a message naming the
+sheet (or segment, or house) and the problem.
 
 ### `POST /api/process?v=<id>` and `GET /api/job?v=<id>` — Job
 
 `process` queues the detection of a saved calibration (409 if there is none) and returns
-the job; the editor then asks for `job` once a second until `state` is `done` or `error`,
+the job. This backend's steps are `proxy`, `detect` (motion at the hog lines), `verify` (the
+stone detector confirms or rejects each delivery), `positions` (where the stones stop) and
+`summary`; `verify` and `positions` never fail a job: without the stone model or houses they
+finish with a `note` saying they were skipped. The editor then the editor then asks for `job` once a second until `state` is `done` or `error`,
 and opens the player when it is `done`. If the calibration is saved again while a job runs,
 the backend should run it again afterwards (`rerun`), so the results match what was saved.
 
@@ -179,11 +212,35 @@ detector saw (null: unknown; the player then fits the timeline to the shots).
 | Shot field | type | meaning |
 |---|---|---|
 | `shot_idx` | integer | number of the delivery, from 0, in time order |
-| `time_s` | number | when the stone is in play (crossed the hog line at the delivering end) |
-| `confidence` | number, 0–1 | |
+| `time_s` | number | the estimated moment of release (the hand labels mark that moment): the hog-line crossing plus an offset learned from labelled videos, about −0.5 s for `out` and about −11 s for `in` |
+| `confidence` | number, 0–1 | after the stone check when there was one |
 | `sheet` | string | the gate's `sheet` label |
-| `direction` | `out` or `in` | `out`: delivered from the end the camera watches (`time_s` seen); `in`: arriving from the far end (`time_s` estimated) |
+| `direction` | `out` or `in` | `out`: delivered from the end the camera watches; `in`: delivered from the far end, seen arriving |
 | `t_cross` | number, optional | when the stone crosses the gate, i.e. is visible in the frame; the editor's shot buttons jump there (`time_s` if left out) |
+| `t_release` | number, optional | same as `time_s`, when the stone check ran |
+| `conf_motion` | number, optional | the confidence from motion alone |
+| `stone_score` | number 0–1, optional | how clearly the stone detector saw one stone slide through the hog line the right way |
+
+### `GET /api/positions?v=<id>` — Positions
+
+Where the stones came to rest after each shot (404 until the `positions` step has run once).
+Positions are metres from the tee of the house the shot finished in, x across (+ = thrower's
+right), y along the sheet (+ = toward the back line).
+
+```json
+{"video": "proxy_01_2",
+ "houses": [{"segment": 0, "id": "R-S1-B", "sheet": "S1", "end": "B", "panel": "R", "start_s": 0, "end_s": 7623, "err_px": 0.1, "rings_m": [1.829, 1.219, 0.61, 0.152]}],
+ "shots": [{"shot_idx": 3, "sheet": "S1", "direction": "out", "t_cross": 155.5, "t_release": 155.0,
+            "house": "R-S1-B", "end": "B", "status": "settled", "t_settle": 171.0, "samples": 5,
+            "stones": [{"x_m": 0.12, "y_m": -0.4, "r_m": 0.42, "in_house": true, "conf": 0.9, "px": [540.1, 255.3]}]}],
+ "ends": [{"sheet": "S1", "end_no": 1, "delivered_from": "A", "house_end": "B", "start_s": 100, "end_s": 890,
+           "shots": [0, 3, 5], "final": 5, "status": "settled", "stones": [...]}]}
+```
+
+`status`: `settled` (the layout stayed the same for three samples a second apart),
+`unsettled` (it never did, e.g. people in the house: the steadiest layout seen is given),
+`no_house` (no house calibrated for that sheet and end) or `no_model` (no stone detector).
+`stones` is sorted by distance from the tee; only stones within 2.5 m of the tee are read.
 
 ### `GET /api/video?v=<id>&kind=proxy|source`
 

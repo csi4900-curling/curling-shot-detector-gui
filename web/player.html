@@ -8,16 +8,19 @@
 :root {
   --bg: #f6f6f4; --panel: #ffffff; --ink: #1d1f22; --muted: #62666d; --line: #dcdcd8;
   --accent: #2458c6; --sel: #e6eefc; --out: #2458c6; --in: #c26a12; --warn-bg: #fff4d6; --warn: #7a5300;
+  --ice: #f3f7fa; --ring12: #3f7fbf; --ring4: #c94a4a; --stone: #8a8f96; --stone-new: #d99a00;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #15171a; --panel: #1f2226; --ink: #e8e9eb; --muted: #9aa0a8; --line: #33373d;
     --accent: #7aa7ff; --sel: #23324d; --out: #7aa7ff; --in: #f0a24b; --warn-bg: #3a3017; --warn: #f3d27a;
+    --ice: #22272d; --ring12: #4f8fd0; --ring4: #d06060; --stone: #a8adb5; --stone-new: #ffd23f;
   }
 }
 :root[data-theme="dark"] {
   --bg: #15171a; --panel: #1f2226; --ink: #e8e9eb; --muted: #9aa0a8; --line: #33373d;
   --accent: #7aa7ff; --sel: #23324d; --out: #7aa7ff; --in: #f0a24b; --warn-bg: #3a3017; --warn: #f3d27a;
+  --ice: #22272d; --ring12: #4f8fd0; --ring4: #d06060; --stone: #a8adb5; --stone-new: #ffd23f;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink);
@@ -64,6 +67,16 @@ kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4p
 .listhead .tag { font-size: 12px; color: var(--muted); }
 .applinks { margin-left: auto; font-size: 13px; color: var(--muted); }
 .applinks a { color: var(--accent); }
+.house { margin: 0 0 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.house svg { width: 100%; max-width: 300px; display: block; margin: 0 auto; }
+.house .ice { fill: var(--ice); } .house .edge { stroke: var(--muted); stroke-width: 0.02; }
+.house .r12 { fill: var(--ring12); } .house .r8 { fill: var(--ice); } .house .r4 { fill: var(--ring4); } .house .btn { fill: var(--ice); }
+.house .cl { stroke: var(--muted); stroke-width: 0.012; }
+.house .stone { fill: var(--stone); stroke: var(--ink); stroke-width: 0.025; }
+.house .stone.new { stroke: var(--stone-new); stroke-width: 0.06; }
+.house .lab { fill: var(--muted); font-size: 0.16px; font-family: system-ui, sans-serif; }
+.house .hinfo { font-size: 12px; color: var(--muted); margin: 6px 0; min-height: 18px; }
+.house .hrow { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
 </style>
 </head>
 <body>
@@ -88,8 +101,8 @@ kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4p
     <video id="vid" controls preload="metadata" playsinline></video>
     <div class="now" id="now"></div>
     <div class="timeline" id="timeline" title="Click to seek"></div>
-    <div class="legend"><i style="background:var(--out)"></i>delivered from end A (hog-line crossing in the left view)
-      <i style="background:var(--in)"></i>arriving from end B (delivery time estimated)</div>
+    <div class="legend"><i style="background:var(--out)"></i>delivered from end A
+      <i style="background:var(--in)"></i>delivered from end B · times are the estimated release</div>
     <div class="ctrl">
       <button id="btnPrev">◀ Prev shot</button>
       <button id="btnReplay">↺ Replay</button>
@@ -99,6 +112,12 @@ kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4p
     </div>
   </section>
   <aside class="panel">
+    <div class="house" id="house" hidden>
+      <div class="listhead"><b id="houseTitle">Stones after this shot</b><span class="tag" id="houseTag"></span></div>
+      <svg id="houseSvg" viewBox="-2.45 -2.75 4.9 5.5" role="img" aria-label="Where the stones stopped, seen from the thrower"></svg>
+      <div class="hrow"><span class="hinfo" id="houseInfo"></span>
+        <button id="btnSettle" title="Show the moment the stones came to rest" hidden>Jump to settle</button></div>
+    </div>
     <div class="listhead"><b id="listTitle">Shots</b><span class="tag" id="listCount"></span></div>
     <div class="list" id="list"></div>
   </aside>
@@ -160,6 +179,7 @@ function selectVideo(v, keepTime) {
   shots = DATA.videos[v].filter(s => s.confidence >= mc);
   cur = -1;
   renderList(); renderTimeline(); loadSource(); showNow();
+  loadPositions(v);
 }
 
 function renderList() {
@@ -167,7 +187,7 @@ function renderList() {
   $("listCount").textContent = `${shots.length} detections`;
   $("list").innerHTML = shots.map((s, i) =>
     `<div class="row" id="r${i}" data-i="${i}"><span>#${s.shot_idx}</span><span>${fmt(s.time_s)}</span>
-     <span>${s.confidence.toFixed(2)}</span><span class="d"><span class="dot ${esc(s.direction)}"></span>${esc(s.sheet)} · ${s.direction === "out" ? "from A" : "from B (est.)"}</span></div>`).join("");
+     <span>${s.confidence.toFixed(2)}</span><span class="d"><span class="dot ${esc(s.direction)}"></span>${esc(s.sheet)} · ${s.direction === "out" ? "from A" : "from B"}</span></div>`).join("");
 }
 function renderTimeline() {
   const dur = DATA.durations[video];
@@ -178,11 +198,71 @@ function showNow() {
   const s = shots[cur];
   $("now").innerHTML = s
     ? `<span class="big">Shot #${s.shot_idx} of ${DATA.videos[video].length}</span><span>t = ${fmt(s.time_s)} (${s.time_s.toFixed(1)} s)</span>
-       <span>confidence ${s.confidence.toFixed(2)}</span><span class="tag">sheet ${esc(s.sheet)} · ${s.direction === "out" ? "delivered from end A (hog-line crossing)" : "arriving from end B (estimated delivery time)"}</span>`
+       <span>confidence ${s.confidence.toFixed(2)}</span><span class="tag">sheet ${esc(s.sheet)} · ${s.direction === "out" ? "delivered from end A" : "delivered from end B"}${
+         s.stone_score !== undefined ? ` · stone ${s.stone_score >= 0.5 ? "seen" : "not seen"} at the hog line` : ""}</span>`
     : `<span class="tag">Pick a shot from the list or press → to jump to the first one.</span>`;
   document.querySelectorAll(".row.sel, .tick.cur").forEach(e => e.classList.remove("sel", "cur"));
   if (s) { $("r" + cur).classList.add("sel"); $("k" + cur).classList.add("cur"); $("r" + cur).scrollIntoView({ block: "nearest" }); }
+  renderHouse();
 }
+
+// ---------------------------------------------------------------- settled stones (GET /api/positions)
+// The diagram is in metres from the tee, as the thrower sees the house: its back at the top.
+const RINGS = [[1.829, "r12"], [1.219, "r8"], [0.610, "r4"], [0.152, "btn"]], STONE_R = 0.145, HALF_W = 2.375;
+let POS = null, posFor = new Map();   // positions of the selected video; shot_idx -> result
+async function loadPositions(v) {
+  POS = null; posFor = new Map(); renderHouse();
+  let p = null;
+  try { p = await Backend.getPositions(v); } catch (e) { p = null; }
+  if (v !== video) return;   // another video was picked meanwhile
+  POS = p; posFor = new Map((p ? p.shots : []).map(r => [r.shot_idx, r]));
+  renderHouse();
+}
+function prevLayout(r) {   // the stones in that house after the previous shot there: what is new is marked
+  const before = POS.shots.filter(o => o.house === r.house && o.t_cross < r.t_cross && o.status === "settled");
+  return before.length ? before[before.length - 1].stones : [];
+}
+function renderHouse() {
+  const box = $("house"), s = shots[cur];
+  if (!POS || !POS.shots.length) { box.hidden = true; return; }
+  box.hidden = false;
+  const r = s ? posFor.get(s.shot_idx) : null;
+  $("houseTitle").textContent = s ? `Stones after shot #${s.shot_idx}` : "Stones after a shot";
+  $("houseTag").textContent = r && r.house ? `sheet ${r.sheet} · end ${r.end}` : "";
+  let g = `<rect class="ice" x="${-HALF_W}" y="-2.75" width="${2 * HALF_W}" height="5.5"></rect>`;
+  g += RINGS.map(([rad, c]) => `<circle class="${c}" cx="0" cy="0" r="${rad}"></circle>`).join("");
+  g += `<line class="cl" x1="0" y1="-2.75" x2="0" y2="2.75"></line><line class="cl" x1="${-HALF_W}" y1="0" x2="${HALF_W}" y2="0"></line>`;
+  g += `<line class="edge" x1="${-HALF_W}" y1="-2.75" x2="${-HALF_W}" y2="2.75"></line><line class="edge" x1="${HALF_W}" y1="-2.75" x2="${HALF_W}" y2="2.75"></line>`;
+  g += `<text class="lab" x="0" y="-2.55" text-anchor="middle">back</text><text class="lab" x="0" y="2.68" text-anchor="middle">toward the hog line</text>`;
+  let info = "", settle = null;
+  if (!s) info = "Pick a shot to see where the stones stopped.";
+  else if (!r) info = "No position reading for this shot.";
+  else if (r.status === "no_house") info = `No house calibrated for sheet ${r.sheet} at the far end: add one in Calibrate.`;
+  else if (r.status === "no_model") info = "The backend has no stone detector, so positions were not read.";
+  else {
+    const prev = prevLayout(r);
+    g += r.stones.map(st => {
+      const isNew = st.new !== undefined ? st.new : !prev.some(o => Math.hypot(o.x_m - st.x_m, o.y_m - st.y_m) < 0.25);
+      return `<circle class="stone${isNew ? " new" : ""}" cx="${st.x_m}" cy="${-st.y_m}" r="${STONE_R}"><title>${
+        st.x_m.toFixed(2)} m across, ${st.y_m.toFixed(2)} m along, ${st.r_m.toFixed(2)} m from the tee${isNew ? " (new or moved)" : ""}</title></circle>`;
+    }).join("");
+    const n = r.stones.length, inH = r.stones.filter(st => st.in_house).length;
+    info = r.status === "settled"
+      ? `Settled at ${fmt(r.t_settle)} · ${n} stone${n === 1 ? "" : "s"} (${inH} in the house) · outlined: new or moved`
+      : `Did not settle (people in the house?): best guess, ${n} stone${n === 1 ? "" : "s"}`;
+    settle = r.t_settle;
+  }
+  $("houseSvg").innerHTML = g;
+  $("houseInfo").textContent = info;
+  $("btnSettle").hidden = settle === null || settle === undefined;
+  $("btnSettle").dataset.t = settle ?? "";
+}
+$("btnSettle").onclick = () => {
+  const t = parseFloat($("btnSettle").dataset.t);
+  if (!isFinite(t)) return;
+  const seek = () => { vid.pause(); vid.currentTime = t; };
+  if (vid.readyState >= 1) seek(); else vid.addEventListener("loadedmetadata", seek, { once: true });
+};
 function go(i) {
   if (!shots.length) return;
   cur = Math.max(0, Math.min(i, shots.length - 1));

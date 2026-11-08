@@ -59,18 +59,29 @@ const Backend = (() => {
     // {id, calib (or null), duration_s, proxy_size, frame_size, defaults, gate_defaults, others, shots, job, ...}
     getCalibration: (id) => call("GET", `calib?${v(id)}`),
 
-    // gates in proxy pixels (see API.md); resolves to {changed, path, calib, gates}
-    saveCalibration: (id, gates, notes) => call("POST", `calib?${v(id)}`, { gates, notes }),
+    // gates and houses in proxy pixels (see API.md) for the first camera segment, or, with segments
+    // ([{start_s, end_s, note, gates, houses}]), every segment (gates and houses are then ignored).
+    // houses undefined: the file's houses are kept. Resolves to {changed, path, calib, gates, houses}.
+    saveCalibration: (id, gates, notes, houses, segments) => call("POST", `calib?${v(id)}`,
+      segments ? { segments, notes } : houses === undefined ? { gates, notes } : { gates, notes, houses }),
 
-    // queue proxy (if missing) -> detection -> summary; resolves to the job (see getJob)
+    // queue proxy (if missing) -> detection -> stone check -> positions -> summary; resolves to the job (see getJob)
     startDetection: (id) => call("POST", `process?${v(id)}`),
 
     // {state: none|queued|running|done|error, full, steps: [{name, label, state, progress, note}],
     //  log, error, result: {shots}, rerun, queue_position}
     getJob: (id) => call("GET", `job?${v(id)}`),
 
-    // {id, duration_s, shots: [{shot_idx, time_s, confidence, sheet, direction, t_cross}]}
+    // {id, duration_s, shots: [{shot_idx, time_s, confidence, sheet, direction, t_cross,
+    //   t_release?, conf_motion?, stone_score?}]}  (time_s = estimated release time)
     getShots: (id) => call("GET", `shots?${v(id)}`),
+
+    // settled stone positions: {video, houses, shots: [{shot_idx, status, t_settle, house, end,
+    //   stones: [{x_m, y_m, r_m, in_house, conf, px}]}], ends: [...]}; null when there are none yet
+    async getPositions(id) {
+      try { return await call("GET", `positions?${v(id)}`); }
+      catch (e) { if (/no stone positions/.test(e.message)) return null; throw e; }
+    },
 
     // every video that has results: [{id, duration_s, shots}]
     listShots: async () => (await call("GET", "shots")).videos,
