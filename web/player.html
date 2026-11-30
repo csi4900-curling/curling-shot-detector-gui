@@ -4,122 +4,212 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shot Player</title>
+<link rel="stylesheet" href="app.css">
+<script src="ui.js"></script>
 <style>
-:root {
-  --bg: #f6f6f4; --panel: #ffffff; --ink: #1d1f22; --muted: #62666d; --line: #dcdcd8;
-  --accent: #2458c6; --sel: #e6eefc; --out: #2458c6; --in: #c26a12; --warn-bg: #fff4d6; --warn: #7a5300;
-  --ice: #f3f7fa; --ring12: #3f7fbf; --ring4: #c94a4a; --stone: #8a8f96; --stone-new: #d99a00;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #15171a; --panel: #1f2226; --ink: #e8e9eb; --muted: #9aa0a8; --line: #33373d;
-    --accent: #7aa7ff; --sel: #23324d; --out: #7aa7ff; --in: #f0a24b; --warn-bg: #3a3017; --warn: #f3d27a;
-    --ice: #22272d; --ring12: #4f8fd0; --ring4: #d06060; --stone: #a8adb5; --stone-new: #ffd23f;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #15171a; --panel: #1f2226; --ink: #e8e9eb; --muted: #9aa0a8; --line: #33373d;
-  --accent: #7aa7ff; --sel: #23324d; --out: #7aa7ff; --in: #f0a24b; --warn-bg: #3a3017; --warn: #f3d27a;
-  --ice: #22272d; --ring12: #4f8fd0; --ring4: #d06060; --stone: #a8adb5; --stone-new: #ffd23f;
-}
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink);
-  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-.wrap { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; padding: 14px 16px; max-width: 1600px; margin: 0 auto; }
-@media (max-width: 900px) { .wrap { grid-template-columns: 1fr; } }
-.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
-h1 { font-size: 17px; margin: 0 12px 0 0; display: inline-block; }
-.bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; }
-.bar label { color: var(--muted); font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
-select, input[type=number], button { font: inherit; color: var(--ink); background: var(--panel);
-  border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
-input[type=number] { width: 60px; }
-button { cursor: pointer; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-video { width: 100%; background: #000; border-radius: 6px; display: block; aspect-ratio: 16 / 9; }
-.now { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; margin: 8px 0; min-height: 22px; }
-.now .big { font-size: 16px; font-weight: 600; }
-.now .tag { color: var(--muted); font-size: 13px; }
-.timeline { position: relative; height: 26px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px;
-  cursor: pointer; margin-top: 6px; }
-.timeline .tick { position: absolute; top: 3px; bottom: 3px; width: 2px; border-radius: 1px; }
-.timeline .tick.out { background: var(--out); }
-.timeline .tick.in { background: var(--in); }
-.timeline .tick.cur { top: 0; bottom: 0; width: 4px; outline: 2px solid var(--ink); }
-.timeline .head { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink); pointer-events: none; }
-.legend { font-size: 12px; color: var(--muted); margin-top: 4px; }
-.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin: 0 4px 0 8px; }
-.ctrl { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
-.ctrl .hint { font-size: 12px; color: var(--muted); }
-kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; font-size: 11px; }
-.warn { background: var(--warn-bg); color: var(--warn); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; display: none; font-size: 13px; }
-.warn.on { display: block; }
-.list { max-height: calc(100vh - 120px); overflow: auto; margin: 0 -12px; }
-@media (max-width: 900px) { .list { max-height: 50vh; } }
-.row { display: grid; grid-template-columns: 44px 70px 44px 1fr; gap: 6px; padding: 5px 12px; cursor: pointer;
-  border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; align-items: center; }
-.row:hover { background: var(--sel); }
-.row.sel { background: var(--sel); font-weight: 600; }
-.row .d { font-size: 12px; color: var(--muted); }
-.row .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
-.dot.out { background: var(--out); } .dot.in { background: var(--in); }
-.listhead { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
-.listhead .tag { font-size: 12px; color: var(--muted); }
-.applinks { margin-left: auto; font-size: 13px; color: var(--muted); }
-.applinks a { color: var(--accent); }
-.house { margin: 0 0 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
-.house svg { width: 100%; max-width: 300px; display: block; margin: 0 auto; }
-.house .ice { fill: var(--ice); } .house .edge { stroke: var(--muted); stroke-width: 0.02; }
-.house .r12 { fill: var(--ring12); } .house .r8 { fill: var(--ice); } .house .r4 { fill: var(--ring4); } .house .btn { fill: var(--ice); }
-.house .cl { stroke: var(--muted); stroke-width: 0.012; }
-.house .stone { fill: var(--stone); stroke: var(--ink); stroke-width: 0.025; }
-.house .stone.new { stroke: var(--stone-new); stroke-width: 0.06; }
-.house .lab { fill: var(--muted); font-size: 0.16px; font-family: system-ui, sans-serif; }
-.house .hinfo { font-size: 12px; color: var(--muted); margin: 6px 0; min-height: 18px; }
-.house .hrow { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.crumbs { display: flex; align-items: center; gap: 4px; min-width: 0; margin-left: 4px; }
+.crumbs > a { color: var(--muted); text-decoration: none; font-weight: 500; padding: 8px 6px; }
+.crumbs > svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
+.crumbs select { border: 0; background: transparent; font-weight: 700; font-size: 15px; min-height: 44px; max-width: 46vw;
+  padding: 0 8px; border-radius: 10px; cursor: pointer; text-overflow: ellipsis; }
+.crumbs select:hover { background: var(--surface2); }
+.appbar a.pillbtn { color: var(--ink); background: transparent; }
+
+.wrap { max-width: 1440px; margin: 0 auto; padding: 28px clamp(16px, 3vw, 32px) 64px; display: flex; flex-wrap: wrap;
+  align-items: flex-start; gap: 28px; }
+.main { flex: 999 1 600px; min-width: 0; }
+.side { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 20px; }
+
+video { width: 100%; background: #000; border-radius: 22px; display: block; aspect-ratio: 16 / 9; box-shadow: var(--thumb-shadow); }
+.wrap .msg { margin: 0 0 12px; }
+
+.now { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 22px; min-height: 40px; }
+.now h1 { font-size: 26px; font-weight: 800; letter-spacing: -.03em; }
+.now .t { font-size: 18px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.now .hint { color: var(--muted); }
+.chip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; background: var(--surface2);
+  font-size: 13px; font-weight: 600; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.dot.out { background: var(--dir-a); } .dot.in { background: var(--dir-b); }
+
+/* the timeline: every shot a stone on a strip of ice, the played part tinted */
+.timeline { position: relative; height: 56px; margin-top: 22px; border-radius: 16px; background: var(--surface2);
+  border: 1px solid var(--line); cursor: pointer; }
+.timeline .played { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--played); border-radius: 16px 0 0 16px;
+  pointer-events: none; }
+.timeline::before { content: ""; position: absolute; left: 14px; right: 14px; top: 50%; height: 2px; margin-top: -1px; background: var(--line); }
+.timeline .tick { position: absolute; top: 50%; width: 13px; height: 13px; border-radius: 50%; transform: translate(-50%, -50%);
+  border: 2px solid var(--surface2); }
+.timeline .tick.out { background: var(--dir-a); }
+.timeline .tick.in { background: var(--dir-b); }
+.timeline .tick.cur { width: 22px; height: 22px; border: 4px solid var(--ink); z-index: 2; }
+.timeline .head { position: absolute; top: -6px; bottom: -6px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 2px;
+  pointer-events: none; z-index: 3; }
+.axis { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.ctrl { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 14px; }
+.ctrl .left { flex: 1 1 160px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 13px; color: var(--muted); }
+.ctrl .left b { color: var(--ink); font-weight: 600; }
+.ctrl .left span { display: inline-flex; align-items: center; gap: 6px; }
+#clock { font-variant-numeric: tabular-nums; }
+.ctrl .mid { display: flex; align-items: center; gap: 12px; }
+.ctrl .right { flex: 1 1 160px; display: flex; justify-content: flex-end; }
+.round { width: 48px; height: 48px; padding: 0; border-radius: 50%; justify-content: center; }
+.round svg { width: 20px; height: 20px; }
+.round.play { width: 64px; height: 64px; border: 0; background: var(--accent); color: var(--on-accent);
+  box-shadow: 0 8px 20px -6px color-mix(in srgb, var(--accent) 60%, transparent); }
+.round.play svg { width: 24px; height: 24px; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; margin-bottom: 16px; }
+.field:last-child { margin-bottom: 0; }
+.field select { height: 40px; font-weight: 500; }
+.field .row2 { display: flex; align-items: center; gap: 8px; }
+.field .row2 button { width: 40px; height: 40px; justify-content: center; padding: 0; font-size: 18px; }
+.field .row2 input { flex: 1; height: 40px; text-align: center; min-width: 0; }
+.field .lab { display: flex; justify-content: space-between; }
+.field .lab output { color: var(--muted); font-weight: 500; }
+.field input[type=range] { accent-color: var(--accent); width: 100%; }
+
+/* settled stones in the far house (GET /api/positions) */
+.house .hd, .shots .hd { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.house h2, .shots h2 { font-size: 15px; font-weight: 700; margin: 0; }
+.house .tag { margin-left: auto; font-size: 12.5px; color: var(--muted); }
+.house svg { width: 100%; max-width: 260px; display: block; margin: 0 auto; }
+.house .ice { fill: var(--ice); } .house .edge { stroke: var(--house-line); stroke-width: .02; }
+.house .r12 { fill: var(--house-blue); } .house .r8 { fill: var(--ice); } .house .r4 { fill: var(--house-red); } .house .btn { fill: var(--ice); }
+.house .cl { stroke: var(--house-line); stroke-width: .015; }
+.house .stone { fill: #8a929c; stroke: #39414b; stroke-width: .025; }
+.house .stone.new { stroke: var(--accent); stroke-width: .06; }
+.house .lab { fill: var(--muted); font-size: .16px; font-family: var(--font); }
+.house .hrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
+.house .hinfo { margin: 0; font-size: 13px; color: var(--muted); }
+.house .hinfo b { color: var(--ink); font-weight: 600; }
+.house #btnSettle { height: 36px; padding: 0 14px; border-radius: 999px; border: 0; background: var(--sel); color: var(--accent-ink);
+  font-weight: 600; font-size: 13px; }
+
+.shots { padding: 20px 8px 8px; }
+.shots .hd { padding: 0 12px; }
+.shots .count { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--surface2); color: var(--muted); }
+.shots .pills { margin-left: auto; }
+.list { max-height: calc(100vh - 220px); min-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+@media (max-width: 960px) { .list { max-height: 50vh; } }
+.list .row { width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: transparent; text-align: left;
+  display: grid; grid-template-columns: 44px minmax(0, 1fr) auto 72px; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
+.list .row:hover { background: var(--surface2); }
+.list .row.sel { background: var(--sel); }
+.list .row.sel .tm { font-weight: 700; }
+.list .row .n { font-size: 13px; color: var(--muted); font-weight: 600; }
+.list .row .d, .list .row .c { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+.list .row .c { justify-content: flex-end; }
+.list .row .bar { width: 28px; height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
+.list .row .bar i { display: block; height: 100%; background: var(--muted); }
+.list .empty { padding: 12px; color: var(--muted); font-size: 13px; }
+@media (max-width: 640px) { .appbar .pillbtn span { display: none; } }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <section class="panel">
-    <div class="bar">
-      <h1>Shot player</h1>
-      <label>Video <select id="selVideo"></select></label>
-      <label>Source <select id="selSrc">
-        <option value="proxy">Proxy (640×360)</option>
-        <option value="source">Original</option>
-        <option value="file">Choose file…</option>
-      </select></label>
-      <input id="file" type="file" accept="video/*" hidden>
-      <label>Lead-in (s) <input id="leadIn" type="number" min="0" max="30" step="1" value="5"></label>
-      <label>Min confidence <input id="minConf" type="number" min="0" max="1" step="0.05" value="0"></label>
-      <span class="applinks" id="appLinks"><a href="index.html" title="Upload and calibrate another video">＋ Add a video</a>
-        · <a id="calLink" href="index.html" title="Change this video's hog-line gates and run it again">Calibrate</a>
-        · <a id="labLink" href="index.html?mode=label" title="Confirm this video's shots by hand, with these detections as suggestions, and export a CSV">Label</a></span>
+<header class="appbar">
+  <div class="appbar-in">
+    <a href="index.html" aria-label="Videos"><svg class="logo" viewBox="-17 -17 34 34" aria-hidden="true"><circle class="lg-b" r="16"/><circle class="lg-i" r="10.5"/><circle class="lg-r" r="5.5"/><circle class="lg-i" r="1.8"/></svg></a>
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <a href="index.html">Videos</a>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+      <select id="selVideo" aria-label="Video"></select>
+    </nav>
+    <span class="spacer"></span>
+    <a class="btn pillbtn" id="calLink" href="index.html" title="Change this video's hog-line gates and run it again">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span>Calibrate</span></a>
+    <a class="btn pillbtn" id="labLink" href="index.html?mode=label" title="Confirm this video's shots by hand, with these detections as suggestions, and export a CSV">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12.5V4.5a1 1 0 0 1 1-1h8l8 8-9 9z"/><circle cx="8.5" cy="8.5" r="1.4"/></svg><span>Label</span></a>
+    <div class="popwrap">
+      <button type="button" class="iconbtn" data-pop="helpPop" aria-expanded="false" aria-label="Help and shortcuts">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.4"/><circle cx="12" cy="17" r=".7" fill="currentColor"/></svg>
+      </button>
+      <div class="pop" id="helpPop" role="dialog" aria-label="Shot player help" hidden>
+        <h2>Shot player</h2>
+        <p>Every jump starts a few seconds before the release (the lead-in, under Playback), so you see the whole delivery.
+          Times are the estimated release. <span class="dot out"></span> delivered from end A (the end the camera watches),
+          <span class="dot in"></span> from end B. In the house, an outlined stone is new or moved.</p>
+        <div class="keys">
+          <span>Previous / next shot</span><kbd>← →</kbd>
+          <span>Play or pause</span><kbd>Space</kbd>
+          <span>Replay this shot</span><kbd>R</kbd>
+        </div>
+      </div>
     </div>
-    <div class="warn" id="warn"></div>
+    <button type="button" class="iconbtn" data-theme-toggle aria-label="Switch to dark mode"><svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.6A8 8 0 0 1 9.4 4a8 8 0 1 0 10.6 10.6z"/></svg><svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg></button>
+  </div>
+</header>
+
+<div class="wrap">
+  <section class="main" aria-label="Player">
+    <div class="msg warn" id="warn"></div>
     <video id="vid" controls preload="metadata" playsinline></video>
     <div class="now" id="now"></div>
-    <div class="timeline" id="timeline" title="Click to seek"></div>
-    <div class="legend"><i style="background:var(--out)"></i>delivered from end A
-      <i style="background:var(--in)"></i>delivered from end B · times are the estimated release</div>
+    <div class="timeline" id="timeline" title="Click to jump to the nearest shot"></div>
+    <div class="axis" id="axis"></div>
     <div class="ctrl">
-      <button id="btnPrev">◀ Prev shot</button>
-      <button id="btnReplay">↺ Replay</button>
-      <button id="btnNext" class="primary">Next shot ▶</button>
-      <span class="hint"><kbd>←</kbd>/<kbd>→</kbd> previous/next shot, <kbd>Space</kbd> play/pause, <kbd>r</kbd> replay.
-        Each jump starts the lead-in seconds before the shot time.</span>
+      <div class="left">
+        <span id="clock"><b>0:00</b></span>
+        <span><i class="dot out"></i>A</span><span><i class="dot in"></i>B</span>
+      </div>
+      <div class="mid">
+        <button type="button" class="round" id="btnPrev" aria-label="Previous shot" title="Previous shot (←)">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 6v12l-8.5-6z"/><rect x="6" y="6" width="2.2" height="12" rx="1"/></svg></button>
+        <button type="button" class="round" id="btnReplay" aria-label="Replay this shot" title="Replay (R)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/></svg></button>
+        <button type="button" class="round play" id="btnPlay" aria-label="Play" title="Play or pause (Space)">
+          <svg id="icPlay" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+          <svg id="icPause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" hidden><rect x="6.5" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.2"/></svg></button>
+        <button type="button" class="round" id="btnNext" aria-label="Next shot" title="Next shot (→)">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 6v12l8.5-6z"/><rect x="15.8" y="6" width="2.2" height="12" rx="1"/></svg></button>
+      </div>
+      <div class="right popwrap">
+        <button type="button" class="pillbtn" data-pop="playPop" aria-expanded="false" style="height: 44px">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Playback</button>
+        <div class="pop up" id="playPop" role="dialog" aria-label="Playback settings" hidden style="width: 300px">
+          <label class="field">Source
+            <select id="selSrc">
+              <option value="proxy">Proxy (640×360, fast)</option>
+              <option value="source">Original video</option>
+              <option value="file">A file on this computer…</option>
+            </select>
+          </label>
+          <input id="file" type="file" accept="video/*" hidden>
+          <div class="field">
+            <label for="leadIn">Lead-in, seconds before the release</label>
+            <div class="row2">
+              <button type="button" id="leadDown" aria-label="Shorter lead-in">−</button>
+              <input id="leadIn" type="number" min="0" max="30" step="1" value="5">
+              <button type="button" id="leadUp" aria-label="Longer lead-in">+</button>
+            </div>
+          </div>
+          <label class="field"><span class="lab">Hide shots below<output id="minConfVal">0%</output></span>
+            <input id="minConf" type="range" min="0" max="0.95" step="0.05" value="0">
+          </label>
+        </div>
+      </div>
     </div>
   </section>
-  <aside class="panel">
-    <div class="house" id="house" hidden>
-      <div class="listhead"><b id="houseTitle">Stones after this shot</b><span class="tag" id="houseTag"></span></div>
+
+  <aside class="side">
+    <section class="card house" id="house" hidden>
+      <div class="hd"><h2 id="houseTitle">After a shot</h2><span class="tag" id="houseTag"></span></div>
       <svg id="houseSvg" viewBox="-2.45 -2.75 4.9 5.5" role="img" aria-label="Where the stones stopped, seen from the thrower"></svg>
-      <div class="hrow"><span class="hinfo" id="houseInfo"></span>
-        <button id="btnSettle" title="Show the moment the stones came to rest" hidden>Jump to settle</button></div>
-    </div>
-    <div class="listhead"><b id="listTitle">Shots</b><span class="tag" id="listCount"></span></div>
-    <div class="list" id="list"></div>
+      <div class="hrow"><p class="hinfo" id="houseInfo"></p>
+        <button type="button" id="btnSettle" title="Show the moment the stones came to rest" hidden>Jump to settle</button></div>
+    </section>
+    <section class="card shots" aria-labelledby="listTitle">
+      <div class="hd">
+        <h2 id="listTitle">Shots</h2><span class="count" id="listCount"></span>
+        <div class="pills" role="group" aria-label="Filter by end" id="endFilter">
+          <button type="button" data-end="" aria-pressed="true">All</button>
+          <button type="button" data-end="out" aria-pressed="false">From A</button>
+          <button type="button" data-end="in" aria-pressed="false">From B</button>
+        </div>
+      </div>
+      <div class="list" id="list"></div>
+    </section>
   </aside>
 </div>
 <script src="facades/backend.js"></script>
@@ -127,10 +217,15 @@ kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4p
 let DATA = null;   // {videos: {id: [shot, ...]}, durations: {id: seconds}}, from the backend (start())
 const $ = (id) => document.getElementById(id);
 const vid = $("vid");
-let video = null, shots = [], cur = -1, fileURL = null;
+let video = null, shots = [], cur = -1, fileURL = null, endFilter = "";
 
 function fmt(t) {
   const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = (t % 60).toFixed(1).padStart(4, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+function clock(t) {   // whole seconds
+  t = Math.max(0, Math.floor(t || 0));
+  const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = String(t % 60).padStart(2, "0");
   return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
 function lead() { const x = parseFloat($("leadIn").value); return isFinite(x) && x >= 0 ? x : 5; }
@@ -162,47 +257,63 @@ vid.addEventListener("error", async () => {
       Open this page in Chrome, Edge, Safari or Firefox. The shot list and timeline still work.`);
   } else if (found === false) {
     warn(`The backend has no ${what} of ${esc(video)}. Videos are not kept in the repositories: put them in the backend
-      and make the proxies (see its README), switch Source, or use “Choose file…”.`);
+      and make the proxies (see its README), switch Source under Playback, or choose a file on this computer.`);
   } else if (found === true) {
-    warn(`This browser cannot decode the ${what} of ${esc(video)} (an unusual format or codec). Switch Source to the proxy,
-      which is always H.264 MP4.`);
+    warn(`This browser cannot decode the ${what} of ${esc(video)} (an unusual format or codec). Switch Source under Playback
+      to the proxy, which is always H.264 MP4.`);
   } else {
     warn(`Could not play the ${what} of ${esc(video)}: the backend did not answer.`);
   }
 });
 
-function selectVideo(v, keepTime) {
+function selectVideo(v) {
   video = v; $("selVideo").value = v; pref("video", v);
+  document.title = `${v} · Shot Player`;
   $("calLink").href = "calibrate.html?v=" + encodeURIComponent(v);
   $("labLink").href = "label.html?v=" + encodeURIComponent(v);
-  const mc = parseFloat($("minConf").value) || 0;
-  shots = DATA.videos[v].filter(s => s.confidence >= mc);
   cur = -1;
-  renderList(); renderTimeline(); loadSource(); showNow();
+  refilter();
+  loadSource();
   loadPositions(v);
+}
+// the shots shown: minimum confidence and end; the selected shot stays selected if it is still shown
+function refilter() {
+  const mc = parseFloat($("minConf").value) || 0, keep = shots[cur];
+  shots = DATA.videos[video].filter(s => s.confidence >= mc && (!endFilter || s.direction === endFilter));
+  cur = keep ? shots.indexOf(keep) : -1;
+  renderList(); renderTimeline(); showNow();
 }
 
 function renderList() {
-  $("listTitle").textContent = `Shots · ${video}`;
-  $("listCount").textContent = `${shots.length} detections`;
-  $("list").innerHTML = shots.map((s, i) =>
-    `<div class="row" id="r${i}" data-i="${i}"><span>#${s.shot_idx}</span><span>${fmt(s.time_s)}</span>
-     <span>${s.confidence.toFixed(2)}</span><span class="d"><span class="dot ${esc(s.direction)}"></span>${esc(s.sheet)} · ${s.direction === "out" ? "from A" : "from B"}</span></div>`).join("");
+  $("listCount").textContent = shots.length;
+  $("list").innerHTML = shots.length ? shots.map((s, i) => {
+    const pct = Math.round(s.confidence * 100);
+    return `<button type="button" class="row" id="r${i}" data-i="${i}"><span class="n">#${s.shot_idx}</span><span class="tm">${fmt(s.time_s)}</span>
+      <span class="d"><span class="dot ${esc(s.direction)}"></span>${esc(s.sheet)} · ${s.direction === "out" ? "A" : "B"}</span>
+      <span class="c"><span class="bar"><i style="width:${pct}%"></i></span>${pct}%</span></button>`;
+  }).join("") : `<p class="empty">No shot matches the filters.</p>`;
 }
 function renderTimeline() {
   const dur = DATA.durations[video];
-  $("timeline").innerHTML = shots.map((s, i) =>
+  $("timeline").innerHTML = '<div class="played" id="played"></div>' + shots.map((s, i) =>
     `<div class="tick ${esc(s.direction)}" id="k${i}" style="left:${(s.time_s / dur * 100).toFixed(3)}%"></div>`).join("") + '<div class="head" id="head"></div>';
+  $("axis").innerHTML = [0, .25, .5, .75, 1].map(f => `<span>${clock(dur * f)}</span>`).join("");
+  moveHead();
 }
 function showNow() {
   const s = shots[cur];
   $("now").innerHTML = s
-    ? `<span class="big">Shot #${s.shot_idx} of ${DATA.videos[video].length}</span><span>t = ${fmt(s.time_s)} (${s.time_s.toFixed(1)} s)</span>
-       <span>confidence ${s.confidence.toFixed(2)}</span><span class="tag">sheet ${esc(s.sheet)} · ${s.direction === "out" ? "delivered from end A" : "delivered from end B"}${
-         s.stone_score !== undefined ? ` · stone ${s.stone_score >= 0.5 ? "seen" : "not seen"} at the hog line` : ""}</span>`
-    : `<span class="tag">Pick a shot from the list or press → to jump to the first one.</span>`;
-  document.querySelectorAll(".row.sel, .tick.cur").forEach(e => e.classList.remove("sel", "cur"));
-  if (s) { $("r" + cur).classList.add("sel"); $("k" + cur).classList.add("cur"); $("r" + cur).scrollIntoView({ block: "nearest" }); }
+    ? `<h1>Shot #${s.shot_idx}</h1><span class="t">${fmt(s.time_s)}</span>
+       <span class="chip">Sheet ${esc(s.sheet)}</span>
+       <span class="chip"><span class="dot ${esc(s.direction)}"></span>From end ${s.direction === "out" ? "A" : "B"}</span>
+       <span class="chip">${Math.round(s.confidence * 100)}% confidence</span>${
+         s.stone_score !== undefined ? `<span class="chip">Stone ${s.stone_score >= 0.5 ? "seen" : "not seen"} at the hog line</span>` : ""}`
+    : `<span class="hint">${DATA.videos[video].length} shots. Pick one in the list, or press → to jump to the first.</span>`;
+  document.querySelectorAll(".row.sel, .tick.cur").forEach(e => { e.classList.remove("sel", "cur"); e.removeAttribute("aria-current"); });
+  if (s) {
+    $("r" + cur).classList.add("sel"); $("r" + cur).setAttribute("aria-current", "true"); $("k" + cur).classList.add("cur");
+    $("r" + cur).scrollIntoView({ block: "nearest" });
+  }
   renderHouse();
 }
 
@@ -227,17 +338,16 @@ function renderHouse() {
   if (!POS || !POS.shots.length) { box.hidden = true; return; }
   box.hidden = false;
   const r = s ? posFor.get(s.shot_idx) : null;
-  $("houseTitle").textContent = s ? `Stones after shot #${s.shot_idx}` : "Stones after a shot";
-  $("houseTag").textContent = r && r.house ? `sheet ${r.sheet} · end ${r.end}` : "";
-  let g = `<rect class="ice" x="${-HALF_W}" y="-2.75" width="${2 * HALF_W}" height="5.5"></rect>`;
+  $("houseTitle").textContent = s ? `After shot #${s.shot_idx}` : "After a shot";
+  $("houseTag").textContent = r && r.house ? `Sheet ${r.sheet} · end ${r.end}` : "";
+  let g = `<rect class="ice" x="${-HALF_W}" y="-2.75" width="${2 * HALF_W}" height="5.5" rx=".12"></rect>`;
   g += RINGS.map(([rad, c]) => `<circle class="${c}" cx="0" cy="0" r="${rad}"></circle>`).join("");
   g += `<line class="cl" x1="0" y1="-2.75" x2="0" y2="2.75"></line><line class="cl" x1="${-HALF_W}" y1="0" x2="${HALF_W}" y2="0"></line>`;
-  g += `<line class="edge" x1="${-HALF_W}" y1="-2.75" x2="${-HALF_W}" y2="2.75"></line><line class="edge" x1="${HALF_W}" y1="-2.75" x2="${HALF_W}" y2="2.75"></line>`;
   g += `<text class="lab" x="0" y="-2.55" text-anchor="middle">back</text><text class="lab" x="0" y="2.68" text-anchor="middle">toward the hog line</text>`;
   let info = "", settle = null;
   if (!s) info = "Pick a shot to see where the stones stopped.";
   else if (!r) info = "No position reading for this shot.";
-  else if (r.status === "no_house") info = `No house calibrated for sheet ${r.sheet} at the far end: add one in Calibrate.`;
+  else if (r.status === "no_house") info = `No house calibrated for sheet ${esc(r.sheet)} at the far end: add one in Calibrate.`;
   else if (r.status === "no_model") info = "The backend has no stone detector, so positions were not read.";
   else {
     const prev = prevLayout(r);
@@ -248,12 +358,12 @@ function renderHouse() {
     }).join("");
     const n = r.stones.length, inH = r.stones.filter(st => st.in_house).length;
     info = r.status === "settled"
-      ? `Settled at ${fmt(r.t_settle)} · ${n} stone${n === 1 ? "" : "s"} (${inH} in the house) · outlined: new or moved`
+      ? `<b>${inH} in the house</b> · ${n} stone${n === 1 ? "" : "s"} · settled ${clock(r.t_settle)}`
       : `Did not settle (people in the house?): best guess, ${n} stone${n === 1 ? "" : "s"}`;
     settle = r.t_settle;
   }
   $("houseSvg").innerHTML = g;
-  $("houseInfo").textContent = info;
+  $("houseInfo").innerHTML = info;
   $("btnSettle").hidden = settle === null || settle === undefined;
   $("btnSettle").dataset.t = settle ?? "";
 }
@@ -282,9 +392,23 @@ function nextIdx(dir) {
   if (dir > 0) { const i = shots.findIndex(s => s.time_s > t + 0.5); return i < 0 ? shots.length - 1 : i; }
   let i = -1; shots.forEach((s, j) => { if (s.time_s < t) i = j; }); return Math.max(0, i);
 }
+function togglePlay() { vid.paused ? vid.play().catch(() => {}) : vid.pause(); }
+function moveHead() {
+  if (!DATA || !video) return;
+  const dur = DATA.durations[video], pct = (Math.min(vid.currentTime || 0, dur) / dur * 100).toFixed(3) + "%";
+  const h = $("head"); if (h) h.style.left = pct;
+  const p = $("played"); if (p) p.style.width = pct;
+  $("clock").innerHTML = `<b>${clock(vid.currentTime)}</b> / ${clock(dur)}`;
+}
+function playState() {
+  $("icPlay").hidden = !vid.paused; $("icPause").hidden = vid.paused;
+  $("btnPlay").setAttribute("aria-label", vid.paused ? "Play" : "Pause");
+}
 $("btnPrev").onclick = () => go(nextIdx(-1));
 $("btnNext").onclick = () => go(nextIdx(1));
 $("btnReplay").onclick = () => go(cur < 0 ? 0 : cur);
+$("btnPlay").onclick = togglePlay;
+vid.addEventListener("play", playState); vid.addEventListener("pause", playState);
 $("list").addEventListener("click", (e) => { const r = e.target.closest(".row"); if (r) go(+r.dataset.i); });
 $("timeline").addEventListener("click", (e) => {
   if (!DATA) return;
@@ -292,19 +416,26 @@ $("timeline").addEventListener("click", (e) => {
   const t = (e.clientX - rect.left) / rect.width * DATA.durations[video];
   if (shots.length) go(nearest(t));
 });
-vid.addEventListener("timeupdate", () => {
-  if (!DATA) return;
-  const h = $("head"); if (h) h.style.left = (vid.currentTime / DATA.durations[video] * 100).toFixed(3) + "%";
-});
+vid.addEventListener("timeupdate", moveHead);
 $("selVideo").addEventListener("change", () => selectVideo($("selVideo").value));
 $("selSrc").addEventListener("change", () => { pref("src", $("selSrc").value === "file" ? "" : $("selSrc").value); loadSource(); });
-$("minConf").addEventListener("change", () => { if (DATA) selectVideo(video); });
+$("minConf").addEventListener("input", () => { $("minConfVal").textContent = Math.round($("minConf").value * 100) + "%"; });
+$("minConf").addEventListener("change", () => { if (DATA) refilter(); });
 $("leadIn").addEventListener("change", () => pref("lead", $("leadIn").value));
+const stepLead = (d) => { $("leadIn").value = Math.max(0, Math.min(30, lead() + d)); pref("lead", $("leadIn").value); };
+$("leadDown").onclick = () => stepLead(-1);
+$("leadUp").onclick = () => stepLead(1);
+$("endFilter").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-end]"); if (!b) return;
+  endFilter = b.dataset.end;
+  $("endFilter").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  if (DATA) refilter();
+});
 document.addEventListener("keydown", (e) => {
   if (e.target.matches("input, select")) return;
   if (e.key === "ArrowRight") { go(nextIdx(1)); e.preventDefault(); }
   else if (e.key === "ArrowLeft") { go(nextIdx(-1)); e.preventDefault(); }
-  else if (e.key === " ") { vid.paused ? vid.play().catch(() => {}) : vid.pause(); e.preventDefault(); }
+  else if (e.key === " ") { togglePlay(); e.preventDefault(); }
   else if (e.key === "r") go(cur < 0 ? 0 : cur);
 });
 

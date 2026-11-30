@@ -19,10 +19,10 @@
 //   label VIDEO [OUT.csv]      on the labelling page of VIDEO (which has detections): the control rows; confirm suggestions and
 //                              shots of your own, undo, reload, export the CSV (also written to OUT.csv),
 //                              clear the list and load the CSV back
-//   label-upload FILE [OUT.csv]  switch the home page to Labelling, drop FILE (a video Chromium plays, e.g.
+//   label-upload FILE [OUT.csv]  open the home page for labelling (?mode=label), drop FILE (a video Chromium plays, e.g.
 //                              WebM; it must have no detections), confirm shots with the keyboard while it
 //                              plays, export the CSV
-//   label-local FILE [OUT.csv]  with no backend running: the home page in Labelling mode opens the labelling
+//   label-local FILE [OUT.csv]  with no backend running: the home page opens the labelling
 //                              page on a file from this computer (FILE, e.g. WebM), nothing is uploaded or
 //                              suggested; step buttons and keys, confirm a shot, export the CSV, reload and
 //                              open FILE again; the play button; Sheets 1 and Directions B leave one button
@@ -104,11 +104,11 @@ async function drawGate(page, g) {
 
 async function waitPlayer(page, vid, timeoutMs) {
   await page.waitForURL(u => u.pathname.endsWith("/player.html"), { timeout: timeoutMs });
-  await page.waitForFunction(() => /\d+ detections/.test(document.querySelector("#listCount").textContent));
+  await page.waitForFunction(() => /^\d+$/.test(document.querySelector("#listCount").textContent));
   const url = new URL(page.url());
   const count = parseInt(await page.textContent("#listCount"), 10);
-  const title = await page.textContent("#listTitle");
-  check(`player:${vid}`, url.searchParams.get("v") === vid && title.includes(vid), { url: page.url(), count });
+  const shown = await page.inputValue("#selVideo");
+  check(`player:${vid}`, url.searchParams.get("v") === vid && shown === vid, { url: page.url(), count });
   return count;
 }
 
@@ -319,9 +319,9 @@ async function labelUpload(page, file, out) {
   const t0 = Date.now();
   await page.goto(`${base}/?mode=label`);
   await page.waitForFunction(() => !document.querySelector("#rows").textContent.includes("Loading"));
-  const pressed = await page.getAttribute('.seg [data-mode="label"]', "aria-pressed");
-  const rows = await page.locator("#rows tr").count(), btns = await page.locator('td.act a.btn.primary[href^="label.html"]').count();
-  check("label-upload:home-mode", pressed === "true" && rows > 0 && btns === rows,
+  const note = await page.isVisible("#modeNote");
+  const rows = await page.locator("#rows .vcard").count(), btns = await page.locator('#rows .vact[href^="label.html"]').count();
+  check("label-upload:home-mode", note && rows > 0 && btns === rows,
     { drop_title: (await page.textContent("#dropTitle")).trim(), videos: rows, label_buttons: btns });
   await page.setInputFiles("#file", file);
   const choice = page.locator("#choice.on"), failed = page.locator("#msg.on");

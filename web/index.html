@@ -5,159 +5,287 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Curling Shot Detector</title>
 <link rel="stylesheet" href="app.css">
+<script src="ui.js"></script>
 <style>
-.main { max-width: 1100px; margin: 0 auto; padding: 14px 16px 32px; display: grid; gap: 14px; }
-.drop { border: 2px dashed var(--line); border-radius: 10px; padding: 28px 16px; text-align: center; cursor: pointer;
-  background: var(--panel); transition: border-color .15s, background .15s; }
+/* hero: the drop box over a faint house, on pebbled ice, above a hog line */
+.hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--line); background-color: var(--hero);
+  background-image: radial-gradient(var(--pebble) 1.1px, transparent 1.5px); background-size: 18px 18px; }
+.hero .rings { position: absolute; left: 50%; top: 50%; width: 760px; height: 760px; transform: translate(-50%, -50%);
+  pointer-events: none; }
+.hero .rings .b { fill: none; stroke: var(--ring-blue); stroke-width: 140; opacity: var(--ring-op); }
+.hero .rings .r { fill: none; stroke: var(--ring-red); stroke-width: 70; opacity: var(--ring-op); }
+.hero .rings .l { stroke: var(--ink); stroke-width: 1.5; opacity: .08; }
+.hero-in { position: relative; max-width: 640px; margin: 0 auto; padding: 88px clamp(16px, 4vw, 40px) 104px; }
+.hogline { position: absolute; left: 0; right: 0; bottom: 26px; display: flex; align-items: center; gap: 12px;
+  padding: 0 clamp(16px, 4vw, 40px); pointer-events: none; }
+.hogline::before { content: ""; flex: 1; height: 2px; background: var(--ring-red); opacity: .35; }
+.hogline span { font-size: 10.5px; font-weight: 700; letter-spacing: .2em; color: var(--ring-red); opacity: .85; }
+
+.drop { background: var(--panel); border: 1.5px dashed var(--drop-line); border-radius: 28px; padding: 48px 32px 40px;
+  display: flex; flex-direction: column; align-items: center; text-align: center; box-shadow: var(--shadow); cursor: pointer;
+  transition: border-color .15s, background .15s; }
 .drop.over { border-color: var(--accent); background: var(--sel); }
-.drop .big { font-size: 17px; font-weight: 600; margin-bottom: 4px; }
-.drop .prog { max-width: 420px; margin: 12px auto 4px; }
-.choice { display: none; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
+.drop.busy { cursor: default; }
+.dropicon { width: 72px; height: 72px; border-radius: 50%; background: var(--sel); color: var(--accent-ink);
+  display: grid; place-items: center; margin-bottom: 20px; }
+.dropicon svg { width: 30px; height: 30px; }
+.drop h1 { font-size: 24px; font-weight: 700; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.drop .sub { margin: 6px 0 22px; color: var(--muted); max-width: 440px; }
+.drop .choose { font-size: 15px; padding: 12px 26px; border-radius: 999px; }
+.drop .formats { margin: 22px 0 0; font-size: 12.5px; color: var(--muted); letter-spacing: .02em; }
+.drop .prog { width: 100%; max-width: 420px; margin: 4px auto 0; }
+.choice { display: none; gap: 8px; justify-content: center; margin-top: 4px; flex-wrap: wrap; }
 .choice.on { display: flex; }
-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-th, td { text-align: left; padding: 7px 8px; border-top: 1px solid var(--line); vertical-align: middle; }
-th { font-weight: 600; font-size: 12px; color: var(--muted); border-top: 0; }
-td.act { white-space: nowrap; text-align: right; }
-td.act .btn { margin-left: 4px; }
-.state { font-size: 13px; }
-.state.err { color: var(--err); }
-.state.ok { color: var(--ok); }
-.state .prog { width: 120px; display: inline-block; vertical-align: middle; margin-left: 6px; }
-.steps { margin: 0; padding-left: 20px; color: var(--muted); font-size: 13px; }
-.modes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 10px; }
-.seg { display: inline-flex; }
-.seg button { border-radius: 0; margin-left: -1px; }
-.seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
-.seg button:last-child { border-radius: 0 6px 6px 0; }
-.seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; position: relative; }
-@media (max-width: 700px) { .hide-sm { display: none; } td.act { white-space: normal; } }
+.choice .btn, .choice button { border-radius: 999px; padding: 9px 18px; }
+.modenote { margin: 16px auto 0; text-align: center; font-size: 13px; color: var(--muted); }
+.hero .msg { margin: 16px 0 0; }
+
+/* videos */
+.videos { max-width: 1240px; margin: 0 auto; padding: 48px clamp(16px, 4vw, 40px) 96px; }
+.vhead { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 16px; margin-bottom: 28px; }
+.vhead h2 { font-size: 26px; font-weight: 700; letter-spacing: -.02em; margin: 0; }
+.vhead .spacer { flex: 1; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips button { height: 40px; padding: 0 16px; border-radius: 999px; font-size: 13.5px; font-weight: 600; }
+.chips button span { font-weight: 500; opacity: .75; }
+.chips button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.search { position: relative; display: block; }
+.search svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 17px; height: 17px; color: var(--muted); }
+.search input { height: 40px; width: 220px; padding: 0 16px 0 40px; border-radius: 999px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 32px 24px; }
+.grid > .note { grid-column: 1 / -1; color: var(--muted); padding: 8px 0; }
+
+.vcard { position: relative; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.thumb { display: block; position: relative; border-radius: 18px; overflow: hidden; aspect-ratio: 16 / 9;
+  background: #e6eef4; box-shadow: var(--thumb-shadow); }
+.thumb > svg, .thumb > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb .dim { position: absolute; inset: 0; background: rgba(9, 14, 24, .55); }
+.vpill, .vdur { position: absolute; background: rgba(10, 16, 27, .8); color: #fff; font-size: 12px; font-weight: 600; }
+.vpill { left: 12px; top: 12px; display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px 5px 9px;
+  border-radius: 999px; max-width: calc(100% - 24px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vpill i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.vdur { right: 12px; bottom: 12px; padding: 3px 8px; border-radius: 8px; font-variant-numeric: tabular-nums; }
+.vprog { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(10, 16, 27, .35); }
+.vprog i { display: block; height: 100%; background: #7eb0ff; transition: width .3s; }
+.vfoot { display: flex; align-items: center; gap: 8px; }
+.vtext { flex: 1; min-width: 0; }
+.vtext h3 { margin: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vtext p { margin: 1px 0 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vtext p.err { color: var(--err); }
+.vact { flex: none; font-size: 13px; font-weight: 600; text-decoration: none; padding: 0 14px; height: 36px;
+  display: inline-flex; align-items: center; border-radius: 999px; background: var(--sel); color: var(--accent-ink); }
+.vcard .more { width: 36px; height: 36px; border: 0; color: var(--muted); }
+.vcard .more svg { width: 18px; height: 18px; }
+.menu { width: 220px; padding: 6px; display: flex; flex-direction: column; top: calc(100% + 6px); }
+.menu a, .menu span { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 9px;
+  text-decoration: none; font-size: 14px; color: var(--ink); }
+.menu a:hover { background: var(--surface2); }
+.menu span { color: var(--muted); }
+.menu small { margin-left: auto; font-size: 12px; color: var(--muted); }
+@media (max-width: 640px) { .appbar .status { display: none; } .search, .search input { width: 100%; } }
 </style>
 </head>
 <body>
-<header class="top">
-  <h1>Curling shot detector</h1>
-  <span class="tag" id="tagline">drop a video → calibrate it → watch every delivery</span>
-</header>
-<main class="main">
-  <section>
-    <div class="modes">
-      <div class="seg" role="group" aria-label="Mode">
-        <button data-mode="detect" title="Upload, calibrate and run the detector, then watch the deliveries it found">Detection</button>
-        <button data-mode="label" title="Upload and go through the video yourself, confirming each shot, then export a CSV">Labelling</button>
+<header class="appbar">
+  <div class="appbar-in">
+    <a class="brand" href="index.html">
+      <svg class="logo" viewBox="-17 -17 34 34" aria-hidden="true"><circle class="lg-b" r="16"/><circle class="lg-i" r="10.5"/><circle class="lg-r" r="5.5"/><circle class="lg-i" r="1.8"/></svg>
+      Curling Shot Detector
+    </a>
+    <span class="spacer"></span>
+    <span class="status" id="backend">Connecting…</span>
+    <div class="popwrap">
+      <button type="button" class="iconbtn" data-pop="helpPop" aria-expanded="false" aria-label="How it works">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.4"/><circle cx="12" cy="17" r=".7" fill="currentColor"/></svg>
+      </button>
+      <div class="pop" id="helpPop" role="dialog" aria-label="How it works" hidden>
+        <h2>How it works</h2>
+        <ol class="steps">
+          <li><span><b>Upload.</b> The backend makes a light 640×360 copy of the video to work on.</span></li>
+          <li><span><b>Calibrate.</b> Mark each sheet’s hog line and the direction of play.</span></li>
+          <li><span><b>Watch or label.</b> Detection takes about a minute per hour of video; then review the shots, or confirm each one by hand.</span></li>
+        </ol>
+        <p>Very large files can also be copied into the backend’s <code>data/videos/</code> folder: they show up here.</p>
       </div>
-      <span class="muted small" id="modeHint"></span>
     </div>
-    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a video to upload">
-      <div class="big" id="dropTitle">Drop a video here, or click to choose one</div>
-      <div class="muted small" id="dropSub">MP4, MOV, M4V, MKV, AVI or WebM from a fixed camera. Very large files can
-        also be copied into the backend's <code>data/videos/</code> folder; they show up in the list below.</div>
+    <button type="button" class="iconbtn" data-theme-toggle aria-label="Switch to dark mode"><svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.6A8 8 0 0 1 9.4 4a8 8 0 1 0 10.6 10.6z"/></svg><svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg></button>
+  </div>
+</header>
+
+<section class="hero">
+  <svg class="rings" viewBox="-380 -380 760 760" aria-hidden="true"><circle class="b" r="300"/><circle class="r" r="80"/><path class="l" d="M-380 0H380M0 -380V380"/></svg>
+  <div class="hero-in">
+    <div class="drop" id="drop">
+      <div class="dropicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15"/></svg></div>
+      <h1 id="dropTitle">Drop a game video</h1>
+      <p class="sub" id="dropSub">Drag it here, or</p>
+      <button type="button" class="primary choose" id="chooseBtn">Choose a video</button>
       <div class="prog" id="upProg" hidden><i></i></div>
       <div class="choice" id="choice"></div>
+      <p class="formats" id="formats">MP4 · MOV · M4V · MKV · AVI · WebM</p>
       <input type="file" id="file" accept="video/*,.mkv,.avi,.m4v" hidden>
     </div>
+    <p class="modenote" id="modeNote" hidden>The video opens in the labelling page.
+      <a href="label.html?local">Label a file from this computer</a> without uploading it, or <a href="index.html">detect shots</a> instead.</p>
     <div class="msg err" id="msg"></div>
-  </section>
-  <section class="panel">
+  </div>
+  <div class="hogline" aria-hidden="true"><span>HOG LINE</span></div>
+</section>
+
+<main class="videos">
+  <div class="vhead">
     <h2>Videos</h2>
-    <table>
-      <thead><tr><th>Video</th><th class="hide-sm">Length</th><th>Calibration</th><th>Deliveries</th><th>Status</th><th></th></tr></thead>
-      <tbody id="rows"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody>
-    </table>
-  </section>
-  <section class="panel">
-    <h2>What happens</h2>
-    <ol class="steps" id="stepsDetect">
-      <li>The video is uploaded to the backend, which makes a 640×360, 10 fps proxy of it in the background.</li>
-      <li>You mark each sheet's hog line, the direction of play and the stone size on a frame of the video.</li>
-      <li>Detection runs on the proxy (about 1 minute per hour of video), then the shot player opens.</li>
-    </ol>
-    <ol class="steps" id="stepsLabel" hidden>
-      <li>The video is uploaded to the backend, and the labelling page opens on it.</li>
-      <li>You play the video and press the button of its sheet and end (Sheet 1 or 2, from A or B) each time a stone crosses the hog line; the list is kept in this browser.</li>
-      <li>If the video was calibrated and went through detection, its detected shots are suggested; otherwise nothing is.</li>
-      <li><b>Export CSV</b> downloads the shots you confirmed.</li>
-    </ol>
-  </section>
+    <span class="spacer"></span>
+    <div class="chips" role="group" aria-label="Filter videos" id="chips"></div>
+    <label class="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input type="search" id="search" placeholder="Search videos" aria-label="Search videos">
+    </label>
+  </div>
+  <div class="grid" id="rows"><p class="note">Loading…</p></div>
 </main>
+
 <script src="facades/backend.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const EXTS = [".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"];
-let videos = null, timer = null, busy = false, mode = "detect";   // videos: null until the first answer
-let noBackend = false;   // no backend answers: only Labelling works, on videos from this computer
-const BACKEND_REPO = "https://github.com/csi4900-curling/curling-motion-trail-detector-api";
+let videos = null, timer = null, busy = false;   // videos: null until the first answer
+let noBackend = false;   // no backend answers: only labelling works, on videos from this computer
+let filter = "all", lastHTML = "";
+// index.html?mode=label: a new upload opens the labelling page instead of the calibration editor
+const labelMode = new URLSearchParams(location.search).get("mode") === "label";
+const thumbs = new Map();   // video id -> its <img>, made once and moved into each new render (no refetch)
 
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
-function dur(s) {
-  if (!s) return "–";
-  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
-  return h ? `${h} h ${String(m).padStart(2, "0")} min` : `${m} min ${String(Math.round(s % 60)).padStart(2, "0")} s`;
+function hms(s) {
+  if (!s) return "";
+  s = Math.round(s);
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`;
 }
 function mb(n) { return n >= 1e9 ? (n / 1e9).toFixed(2) + " GB" : (n / 1e6).toFixed(0) + " MB"; }
 function showMsg(text, kind = "err") { const m = $("msg"); m.className = `msg ${kind}` + (text ? " on" : ""); m.textContent = text || ""; }
 function calHref(id) { return `calibrate.html?v=${encodeURIComponent(id)}`; }
 function playerHref(id) { return `player.html?v=${encodeURIComponent(id)}`; }
 function labelHref(id) { return `label.html?v=${encodeURIComponent(id)}`; }
-const openHref = (id) => mode === "label" ? labelHref(id) : calHref(id);   // where a new upload opens
-const DROP_TITLE = { detect: "Drop a video here, or click to choose one", label: "Drop a video to label, or click to choose one" };
-const DROP_SUB = "MP4, MOV, M4V, MKV, AVI or WebM from a fixed camera. Very large files can also be copied into the backend's <code>data/videos/</code> folder; they show up in the list below.";
-// the drop box's text, which depends on the mode and on whether there is a backend
+const openHref = (id) => labelMode ? labelHref(id) : calHref(id);   // where a new upload opens
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+// the drop box's text, which depends on whether there is a backend and on the mode
 function dropText() {
   if (busy || $("choice").classList.contains("on")) return;
-  if (noBackend && mode === "label") {
-    $("dropTitle").textContent = "Click to label a video from this computer";
-    $("dropSub").textContent = "No backend is running: the labelling page plays the video from this computer, uploads nothing and suggests nothing.";
-  } else if (noBackend) {
-    $("dropTitle").textContent = "Detection needs the backend";
-    $("dropSub").innerHTML = `No backend is running. Start it (<a href="${BACKEND_REPO}">its repository</a>), or switch to <b>Labelling</b>, which works without it.`;
-  } else { $("dropTitle").textContent = DROP_TITLE[mode]; $("dropSub").innerHTML = DROP_SUB; }
+  $("chooseBtn").hidden = false; $("formats").hidden = false;
+  $("drop").classList.remove("busy");
+  if (noBackend) {
+    $("dropTitle").textContent = "Label a video from this computer";
+    $("dropSub").textContent = "No backend is running, so there is no detection. The video plays here and is never uploaded.";
+    $("modeNote").hidden = true;
+  } else {
+    $("dropTitle").textContent = labelMode ? "Drop a video to label" : "Drop a game video";
+    $("dropSub").textContent = "Drag it here, or";
+    $("modeNote").hidden = !labelMode;
+  }
 }
 
-function setMode(m) {
-  mode = m === "label" ? "label" : "detect";
-  try { localStorage.setItem("csd-home-mode", mode); } catch (e) { /* not kept */ }
-  history.replaceState(null, "", mode === "label" ? "?mode=label" : location.pathname);
-  document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === mode));
-  $("tagline").textContent = mode === "label" ? "drop a video → confirm each shot by hand → export a CSV"
-    : "drop a video → calibrate it → watch every delivery";
-  $("modeHint").innerHTML = mode === "label" ? `Find the shots yourself; detected shots are suggested when the video went through detection.
-    Or <a href="label.html?local">label a file from this computer</a> without uploading it.`
-    : "The detector finds the shots after you calibrate the video.";
-  $("stepsDetect").hidden = mode === "label"; $("stepsLabel").hidden = mode !== "label";
-  dropText();
-  if (videos) render();
-}
-
-function status(v) {
-  const j = v.job;
+// what a video's card says: state group (for the filters), the pill on the thumbnail, the line under the name
+function stateOf(v) {
+  const j = v.job, sheets = v.gates ? plural(v.gates, "sheet") : "";
   if (j && (j.state === "queued" || j.state === "running")) {
     const st = j.steps.find(s => s.state === "running") || j.steps.find(s => s.state === "pending");
     const pct = st ? Math.round(st.progress * 100) : 0;
-    const label = j.state === "queued" ? `queued${j.queue_position ? " (#" + j.queue_position + ")" : ""}`
-      : (st ? st.label.toLowerCase() : "working");
-    return `<span class="state">${esc(label)}<span class="prog"><i style="width:${pct}%"></i></span></span>`;
+    const pill = j.state === "queued" ? `Queued${j.queue_position ? " · #" + j.queue_position : ""}`
+      : `${st ? st.label : "Working"} · ${pct}%`;
+    return { g: "proc", pill, dot: "#7eb0ff", pct: j.state === "running" ? pct : null, meta: sheets || "Getting the video ready" };
   }
-  if (j && j.state === "error") return `<span class="state err" title="${esc(j.error || "")}">failed: ${esc(j.error || "")}</span>`;
-  if (!v.gates) return `<span class="state">needs calibration</span>`;
-  if (v.shots === null) return `<span class="state">calibrated, not run yet</span>`;
-  if (v.stale) return `<span class="state">calibration changed: run again</span>`;
-  return `<span class="state ok">done</span>`;
+  if (j && j.state === "error") return { g: "fail", pill: "Failed", dot: "#ff7a70", meta: `Failed: ${j.error || "unknown error"}`, err: true };
+  if (!v.gates) return { g: "cal", pill: "Needs calibration", dot: "#fbbf24", meta: "Not calibrated yet" };
+  if (v.shots === null) return { g: "cal", pill: "Not run yet", dot: "#fbbf24", meta: `${sheets} · calibrated, not run` };
+  if (v.stale) return { g: "cal", pill: "Re-run needed", dot: "#fbbf24", meta: "Calibration changed: run again" };
+  return { g: "ready", pill: "Ready", dot: "#4ade80", meta: `${sheets} · ${plural(v.shots, "shot")}` };
 }
 
-function render() {
-  if (!videos.length) {
-    $("rows").innerHTML = `<tr><td colspan="6" class="muted">No videos yet. Drop one above.</td></tr>`;
-    return;
+// drawn behind every thumbnail: shows while the frame loads, or if there is none
+const ICE = `<svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <rect width="320" height="180" fill="#e6eef4"/><rect width="320" height="16" fill="#1b2533"/><rect y="16" width="320" height="4" fill="#c9d3dc"/>
+  <rect x="150" y="20" width="20" height="160" fill="#d8e1e9"/>
+  <g><circle cx="85" cy="64" r="40" fill="#3d74da"/><circle cx="85" cy="64" r="27" fill="#e6eef4"/><circle cx="85" cy="64" r="13.5" fill="#d9473e"/><circle cx="85" cy="64" r="4" fill="#e6eef4"/></g>
+  <g><circle cx="235" cy="64" r="40" fill="#3d74da"/><circle cx="235" cy="64" r="27" fill="#e6eef4"/><circle cx="235" cy="64" r="13.5" fill="#d9473e"/><circle cx="235" cy="64" r="4" fill="#e6eef4"/></g>
+  <path d="M85 20V180M235 20V180M20 64H150M170 64H300" stroke="#5e7186" stroke-width=".8" opacity=".6"/>
+  <path d="M20 156H150M170 156H300" stroke="#c7463e" stroke-width="2.5" opacity=".75"/></svg>`;
+function thumbFor(v) {
+  const working = !!(v.job && (v.job.state === "queued" || v.job.state === "running"));
+  const old = thumbs.get(v.id);
+  // a frame asked for while the video was still being prepared is asked for again once it is ready
+  if (!old || (old.dataset.failed && old.dataset.working && !working)) {
+    const img = new Image();
+    img.alt = ""; img.decoding = "async"; img.loading = "lazy";
+    if (working) img.dataset.working = "1";
+    img.addEventListener("error", () => { img.dataset.failed = "1"; img.remove(); });   // no frame (yet): the drawing stays
+    img.src = Backend.frameURL(v.id, "frame", v.duration_s ? v.duration_s * 0.3 : 60);
+    thumbs.set(v.id, img);
   }
-  $("rows").innerHTML = videos.map(v => `<tr>
-    <td><b>${esc(v.id)}</b>${v.source ? `<div class="muted small">${esc(v.source)}</div>` : `<div class="muted small">proxy only</div>`}</td>
-    <td class="hide-sm">${dur(v.duration_s)}</td>
-    <td>${v.gates ? `${v.gates} sheet${v.gates > 1 ? "s" : ""}` : `<span class="muted">none</span>`}</td>
-    <td>${v.shots === null ? `<span class="muted">–</span>` : v.shots}</td>
-    <td>${status(v)}</td>
-    <td class="act"><a class="btn${v.gates || mode === "label" ? "" : " primary"}" href="${calHref(v.id)}">${v.gates ? "Calibrate" : "Calibrate…"}</a>${
-      v.shots !== null ? `<a class="btn${mode === "label" ? "" : " primary"}" href="${playerHref(v.id)}">Watch shots</a>` : ""}<a
-      class="btn${mode === "label" ? " primary" : ""}" href="${labelHref(v.id)}" title="Confirm the shots by hand and export them as a CSV">Label</a></td></tr>`).join("");
+  return thumbs.get(v.id);
+}
+
+const MORE = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>`;
+const FILTERS = [["all", "All"], ["ready", "Ready"], ["cal", "To calibrate"], ["proc", "Processing"]];
+
+function render() {
+  const states = new Map(videos.map(v => [v.id, stateOf(v)]));
+  $("chips").innerHTML = FILTERS.map(([id, label]) => `<button type="button" data-f="${id}" aria-pressed="${filter === id}">${label}
+    <span>${id === "all" ? videos.length : videos.filter(v => states.get(v.id).g === id).length}</span></button>`).join("");
+  if (!videos.length) { setRows(`<p class="note">No videos yet. Drop one above.</p>`); return; }
+  const q = $("search").value.trim().toLowerCase();
+  const shown = videos.filter(v => (filter === "all" || states.get(v.id).g === filter) && (!q || v.id.toLowerCase().includes(q)));
+  if (!shown.length) { setRows(`<p class="note">No video matches.</p>`); return; }
+  setRows(shown.map(v => {
+    const s = states.get(v.id), i = videos.indexOf(v);
+    let act = null;
+    if (labelMode) act = ["Label", labelHref(v.id)];
+    else if (s.g === "ready") act = ["Open", playerHref(v.id)];
+    else if (s.g === "cal") act = ["Calibrate", calHref(v.id)];
+    const href = act ? act[1] : calHref(v.id);
+    return `<article class="vcard">
+      <a class="thumb" href="${href}" data-id="${esc(v.id)}" aria-label="${act ? act[0] : "Open"} ${esc(v.id)}">${ICE}
+        ${s.g === "fail" ? `<span class="dim"></span>` : ""}
+        <span class="vpill"><i style="background:${s.dot}"></i>${esc(s.pill)}</span>
+        ${v.duration_s ? `<span class="vdur">${hms(v.duration_s)}</span>` : ""}
+        ${s.pct !== null && s.pct !== undefined ? `<span class="vprog"><i style="width:${s.pct}%"></i></span>` : ""}</a>
+      <div class="vfoot">
+        <div class="vtext"><h3 title="${esc(v.id)}">${esc(v.id)}</h3>
+          <p class="${s.err ? "err" : ""}" title="${esc(s.meta)}${v.source ? "" : " · proxy only"}">${esc(s.meta)}</p></div>
+        ${act ? `<a class="vact" href="${act[1]}">${act[0]}</a>` : ""}
+        <div class="popwrap">
+          <button type="button" class="iconbtn more" data-pop="m${i}" aria-expanded="false" aria-label="More actions for ${esc(v.id)}">${MORE}</button>
+          <div class="pop menu" id="m${i}" role="menu" hidden>
+            ${v.shots !== null ? `<a role="menuitem" href="${playerHref(v.id)}">Watch shots<small>${v.shots}</small></a>`
+              : `<span>Watch shots<small>not run</small></span>`}
+            <a role="menuitem" href="${calHref(v.id)}">Calibrate${v.gates ? `<small>${plural(v.gates, "sheet")}</small>` : ""}</a>
+            <a role="menuitem" href="${labelHref(v.id)}" title="Confirm the shots by hand and export them as a CSV">Label by hand</a>
+          </div>
+        </div>
+      </div>
+    </article>`;
+  }).join(""), shown);
+}
+// replaces the cards only when they change, keeping an open menu open and the thumbnails loaded
+function setRows(html, shown) {
+  if (html === lastHTML) return;
+  lastHTML = html;
+  const open = document.querySelector("#rows .menu:not([hidden])");
+  $("rows").innerHTML = html;
+  (shown || []).forEach(v => {
+    const a = $("rows").querySelector(`.thumb[data-id="${CSS.escape(v.id)}"]`);
+    const img = thumbFor(v);
+    if (a && !img.dataset.failed) a.insertBefore(img, a.children[1]);
+  });
+  if (open && $(open.id)) { $(open.id).hidden = false; document.querySelector(`[data-pop="${open.id}"]`).setAttribute("aria-expanded", "true"); }
+}
+
+function setBackend(state) {
+  const b = $("backend");
+  b.className = "status" + (state === "ok" ? " ok" : state === "err" ? " err" : "");
+  b.textContent = state === "ok" ? "Backend online" : state === "err" ? "No backend" : "Connecting…";
 }
 
 async function refresh() {
@@ -165,14 +293,14 @@ async function refresh() {
   try {
     videos = await Backend.listVideos();
     if (noBackend) showMsg("");
-    noBackend = false; dropText();
+    noBackend = false; setBackend("ok"); dropText();
     render();
   } catch (e) {
-    noBackend = !!e.noBackend; dropText();
+    noBackend = !!e.noBackend; setBackend("err"); dropText();
     if (noBackend) {
-      showMsg("");
-      $("rows").innerHTML = `<tr><td colspan="6" class="muted">No backend is running, so there are no videos here and no detection.
-        Labelling works without it, on videos from this computer: <a href="label.html?local">open the labelling page</a>.</td></tr>`;
+      showMsg(""); $("chips").innerHTML = "";
+      setRows(`<p class="note">No backend is running, so there are no videos here.
+        Labelling works without it: <a href="label.html?local">label a video from this computer</a>.</p>`);
     } else showMsg("Cannot reach the backend: " + e.message);
   }
   const active = (videos || []).some(v => v.job && (v.job.state === "queued" || v.job.state === "running"));
@@ -182,6 +310,8 @@ async function refresh() {
 function upload(f) {
   busy = true;
   $("choice").classList.remove("on");
+  $("chooseBtn").hidden = true; $("formats").hidden = true; $("modeNote").hidden = true;
+  $("drop").classList.add("busy");
   $("upProg").hidden = false;
   $("dropTitle").textContent = `Uploading ${f.name}…`;
   const bar = $("upProg").firstElementChild;
@@ -203,7 +333,7 @@ function reset() {
 async function handleFile(f) {
   if (!f || busy) return;
   showMsg("");
-  if (noBackend) { noBackendDrop(true); return; }
+  if (noBackend) { location.href = "label.html?local&again"; return; }
   const ext = (f.name.match(/\.[^.]+$/) || [""])[0].toLowerCase();
   if (!EXTS.includes(ext)) { showMsg(`${f.name} is not a video type this tool reads (${EXTS.join(", ")}).`); return; }
   try { videos = await Backend.listVideos(); } catch (e) { /* the upload reports it */ }
@@ -212,24 +342,20 @@ async function handleFile(f) {
   const same = (videos || []).find(v => v.size === f.size && (v.source_name === f.name || v.source_name === clean ||
     (v.source_name || "").startsWith(clean.slice(0, -ext.length) + "_")));
   if (!same) { upload(f); return; }
+  $("chooseBtn").hidden = true; $("formats").hidden = true;
   $("dropTitle").textContent = `${f.name} is already here as “${same.id}”.`;
   $("dropSub").textContent = "Open it, or upload it again as a separate copy.";
   $("choice").innerHTML = `<a class="btn primary" href="${openHref(same.id)}">Open ${esc(same.id)}</a>
-    <button id="again">Upload a copy</button><button id="cancel">Cancel</button>`;
+    <button type="button" id="again">Upload a copy</button><button type="button" id="cancel">Cancel</button>`;
   $("choice").classList.add("on");
   $("again").onclick = (e) => { e.stopPropagation(); upload(f); };
   $("cancel").onclick = (e) => { e.stopPropagation(); reset(); };
 }
 
 const drop = $("drop");
-// without a backend nothing can be uploaded: Labelling opens on a file from this computer instead
-function noBackendDrop(dropped) {
-  if (mode === "label") location.href = "label.html?local" + (dropped ? "&again" : "");
-  else showMsg("Detection needs the backend, and none is running. Switch to Labelling to label a video without it.", "warn");
-}
-function choose() { if (busy) return; if (noBackend) noBackendDrop(false); else $("file").click(); }
+// without a backend nothing can be uploaded: the labelling page opens on a file from this computer instead
+function choose() { if (busy) return; if (noBackend) location.href = "label.html?local"; else $("file").click(); }
 drop.addEventListener("click", (e) => { if (!e.target.closest(".choice, a")) choose(); });
-drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(); } });
 $("file").addEventListener("change", () => { handleFile($("file").files[0]); $("file").value = ""; });
 ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
 ["dragleave", "drop"].forEach(t => drop.addEventListener(t, () => drop.classList.remove("over")));
@@ -237,10 +363,9 @@ drop.addEventListener("drop", (e) => { e.preventDefault(); handleFile(e.dataTran
 // a file dropped outside the box should not replace the page
 window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("drop", (e) => { e.preventDefault(); if (!e.target.closest("#drop")) handleFile(e.dataTransfer.files[0]); });
-document.querySelectorAll(".seg button").forEach(b => b.onclick = () => setMode(b.dataset.mode));
-// index.html?mode=label opens in Labelling mode; otherwise the last mode used
-let savedMode = null; try { savedMode = localStorage.getItem("csd-home-mode"); } catch (e) { /* none */ }
-setMode(new URLSearchParams(location.search).get("mode") || savedMode);
+$("chips").addEventListener("click", (e) => { const b = e.target.closest("[data-f]"); if (b) { filter = b.dataset.f; render(); } });
+$("search").addEventListener("input", () => { if (videos) render(); });
+dropText();
 refresh();
 </script>
 </body>

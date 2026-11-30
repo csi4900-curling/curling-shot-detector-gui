@@ -29,20 +29,24 @@ both running:
 3. **Save & run detection.** The page shows the backend's progress, then opens the shot
    player.
 
-The home page lists every video on the backend with *Calibrate*, *Watch shots* (once it has
-results) and *Label* buttons. `docker compose down` stops the GUI; `docker compose logs -f
-web` shows the gateway's log.
+The home page shows every video on the backend as a card: a frame of the video, its state
+(*Ready*, *Needs calibration*, *Detecting · 62%*, …) and one button for the next step (*Open*
+the shot player, or *Calibrate*); its *⋯* menu has *Watch shots*, *Calibrate* and *Label by
+hand*. The chips above filter the cards, the search box finds a video by name, and the *?*
+button explains the steps. The moon / sun button in every page's top bar switches between
+light and dark (kept in this browser; by default the system's setting). `docker compose down`
+stops the GUI; `docker compose logs -f web` shows the gateway's log.
 
 ### Without a backend
 
 To label videos by hand, the GUI is enough: run only `docker compose up -d --build` here.
-The home page then says no backend is running; in *Labelling* mode, a click on the drop box
-opens the labelling page, where you drop or choose a video from this computer. It is played
+The home page then says no backend is running, and a click on the drop box opens the
+labelling page, where you drop or choose a video from this computer. It is played
 in the browser, never uploaded, and nothing is suggested. Labels are kept and exported as
 with a backend (see [Labelling](#labelling)). The browser must be able to play the file:
 MP4 (H.264), WebM and most MOV files work.
 
-The calibration editor, the shot player and *Detection* mode need the backend. If it is
+The calibration editor, the shot player and detection need the backend. If it is
 started later, the pages pick it up without restarting the GUI.
 
 ## The pages
@@ -55,18 +59,22 @@ the selected handle (<kbd>Shift</kbd>: further), <kbd>Esc</kbd> cancels, <kbd>+<
 <kbd>−</kbd> zoom. *Copy from…* starts from another video's calibration (filmed from the
 same spot). *Save* only saves; *Save & run detection* also starts a run.
 
-**Shot player** (`player.html?v=<video>&t=<s>`). <kbd>←</kbd> / <kbd>→</kbd> jump between
-deliveries, each jump starting *Lead-in* seconds (5) before the shot; <kbd>Space</kbd> plays
-or pauses, <kbd>R</kbd> replays. *Min confidence* hides weaker detections. *Source* plays the
-backend's 640×360 proxy, the original video, or a file chosen on this computer.
+**Shot player** (`player.html?v=<video>&t=<s>`). <kbd>←</kbd> / <kbd>→</kbd> (or the
+buttons under the timeline) jump between deliveries, each jump starting *Lead-in* seconds (5)
+before the shot; <kbd>Space</kbd> plays or pauses, <kbd>R</kbd> replays. On the timeline each
+shot is a stone, blue from end A, orange from end B; a click jumps to the nearest one. The
+list's *All / From A / From B* keeps one end's shots. *Playback* holds *Source* (the backend's
+640×360 proxy, the original video, or a file chosen on this computer), *Lead-in* and *Hide
+shots below* a confidence. The video's name in the top bar switches video; *Calibrate* and
+*Label* open this video in the editor and the labelling page.
 
 **Labelling** (`label.html?v=<video>`), below.
 
 ## Labelling
 
-Switch the home page to **Labelling** (or open `index.html?mode=label`) and drop a video:
-the labelling page opens on it instead of the editor. Every video in the list also has a
-*Label* button, and the player has a *Label* link. *Label a file from this computer*
+Open a video's *Label by hand* (its card's *⋯* menu) or the player's *Label* button. To
+upload a new video straight into labelling, open `index.html?mode=label` and drop it there:
+the labelling page opens on it instead of the editor, and every card's button is *Label*. *Label a file from this computer*
 (`label.html?local`) plays a video from your computer without uploading it, which is what
 the page does when there is no backend. Its labels are kept under the name the backend
 would give the file, so they are still there if it is uploaded later.
@@ -187,11 +195,12 @@ DNS rebinding); localhost and IP addresses always work. To open the GUI as, say,
 ## Code
 
 ```
-web/index.html          home page: drop a video, Detection / Labelling mode, list of videos and their status
+web/index.html          home page: drop a video, cards of the videos and their state (?mode=label: uploads open labelling)
 web/calibrate.html      calibration editor (SVG over a frame of the video), runs detection
 web/player.html         shot player: video, shot list, timeline, ←/→
 web/label.html          labelling: confirm shots by hand, suggestions from detection, CSV export
-web/app.css             shared look of index.html, calibrate.html and label.html
+web/app.css             shared look of every page: light and dark colours, top bar, popovers
+web/ui.js               shared behaviour: the light/dark button, the "?" and other popovers
 web/facades/backend.js  the facade: every call to the backend goes through it
 gateway/                nginx: serves web/, forwards /api/ to the backend (checks CSD_BACKEND_URL at start)
 API.md                  the HTTP API the facade expects
@@ -233,10 +242,10 @@ It prints one JSON line per check and exits with 1 if any failed.
 * `label VIDEO [OUT.csv]` labels a video that has detections: checks the four buttons, their
   colours and order, and the control rows, accepts suggestions, confirms shots of its own with keys and buttons, undoes, reloads, exports the CSV (and keeps a copy as `OUT.csv`), then
   loads it back. It changes nothing on the backend.
-* `label-upload FILE [OUT.csv]` uploads `FILE` in Labelling mode, checks that nothing is
+* `label-upload FILE [OUT.csv]` uploads `FILE` from `index.html?mode=label`, checks that nothing is
   suggested, confirms shots with the keyboard while it plays, and exports the CSV. `FILE`
   must be a video Playwright's Chromium plays (WebM), never run through detection.
-* `label-local FILE [OUT.csv]` needs the backend stopped: the home page sends Labelling to
+* `label-local FILE [OUT.csv]` needs the backend stopped: the home page sends the drop box to
   the labelling page, which opens `FILE` from this computer, suggests nothing, checks the
   0.5 s, 1 s and 5 s steps, exports the
   CSV, and after a reload finds the shots again when `FILE` is opened again. Then it checks
