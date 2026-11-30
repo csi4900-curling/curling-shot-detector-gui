@@ -23,19 +23,25 @@ both running:
 
 1. **Drop a video** (MP4, MOV, M4V, MKV, AVI or WebM). It is uploaded to the backend, which
    starts preparing it. A file that is already there is offered to *Open* instead.
+   *Cancel upload*, under the progress bar, stops an upload (a wrong file); nothing is kept.
 2. **Calibrate.** The editor opens by itself. For each sheet the camera sees, click the two
-   ends of the hog line, drag the green arrow down the sheet, and check the stone size. The
-   *How to calibrate* box on the page walks through it.
-3. **Save & run detection.** The page shows the backend's progress, then opens the shot
-   player.
+   ends of the hog line, drag the green arrow down the sheet, and check the stone size.
+   *How to calibrate*, at the top of the left panel (click to open it), walks through it.
+3. **Save & run detection.** The page shows the backend's progress, then opens the shots.
 
 The home page shows every video on the backend as a card: a frame of the video, its state
-(*Ready*, *Needs calibration*, *Detecting · 62%*, …) and one button for the next step (*Open*
-the shot player, or *Calibrate*); its *⋯* menu has *Watch shots*, *Calibrate* and *Label by
-hand*. The chips above filter the cards, the search box finds a video by name, and the *?*
-button explains the steps. The moon / sun button in every page's top bar switches between
-light and dark (kept in this browser; by default the system's setting). `docker compose down`
-stops the GUI; `docker compose logs -f web` shows the gateway's log.
+(*Ready*, *Needs calibration*, *Detecting · 62%*, …) and one button for the next step (*View
+shots*, or *Calibrate*); its *⋯* menu has *Calibrate*, *Shots* and *Label*. The chips above
+filter the cards, and the search box finds a video by name.
+
+Every page has the same top bar: the logo and name lead back to the home page, and on a
+video's pages come the video's name and, in the middle, its three
+pages as tabs: **Calibrate**, **Shots** (once detection has run) and **Label**. The three
+pages share one layout, a card on each side of the video, so the video keeps its place and
+size from one to the next; in Chrome, Edge and Safari the switch is animated. The *?*
+button explains the page and lists its keys; the moon / sun button switches between light and
+dark (kept in this browser; by default the system's setting). `docker compose down` stops the
+GUI; `docker compose logs -f web` shows the gateway's log.
 
 ### Without a backend
 
@@ -51,37 +57,44 @@ started later, the pages pick it up without restarting the GUI.
 
 ## The pages
 
-**Calibration editor** (`calibrate.html?v=<video>`). The frame behind the gates can be
+**Calibration editor** (`calibrate.html?v=<video>`). The guide, the camera segments and the
+sheets are on the left of the picture; the houses, the notes and *Save* on the right. Under
+the picture come the time bar, then the background and the zoom. The frame behind the gates can be
 *Clean* (a median of frames, people removed), a *Frame* at a chosen time, or a *Motion
 trail* of the next 10 s. The time bar moves by 10 s or 1 min, takes a typed time, and after
-a first run steps through detected deliveries. Scroll to zoom, drag to pan; arrow keys nudge
-the selected handle (<kbd>Shift</kbd>: further), <kbd>Esc</kbd> cancels, <kbd>+</kbd> /
-<kbd>−</kbd> zoom. *Copy from…* starts from another video's calibration (filmed from the
-same spot). *Save* only saves; *Save & run detection* also starts a run.
+a first run steps through detected shots. Scrolling (or <kbd>+</kbd> / <kbd>−</kbd>) zooms at
+the pointer, *Fit* shows the whole frame; the picture itself does not move when dragged, only
+the gates, houses and their handles do. Arrow keys nudge the selected handle (<kbd>Shift</kbd>:
+further), <kbd>Esc</kbd> cancels; *?* lists the keys. *Copy from…* starts from another video's
+calibration (filmed from the same spot). *Save* only saves; *Save & run detection* also starts
+a run.
 
-**Shot player** (`player.html?v=<video>&t=<s>`). <kbd>←</kbd> / <kbd>→</kbd> (or the
-buttons under the timeline) jump between deliveries, each jump starting *Lead-in* seconds (5)
+**Shots** (`player.html?v=<video>&t=<s>`): the shot player. The list of shots is on the left
+of the video, the house after the selected shot on the right (empty until the video's houses
+are calibrated). <kbd>←</kbd> / <kbd>→</kbd> (or the buttons right under the video) jump between shots, each jump starting *Lead-in* seconds (5)
 before the shot; <kbd>Space</kbd> plays or pauses, <kbd>R</kbd> replays. On the timeline each
 shot is a stone, blue from end A, orange from end B; a click jumps to the nearest one. The
 list's *All / From A / From B* keeps one end's shots. *Playback* holds *Source* (the backend's
 640×360 proxy, the original video, or a file chosen on this computer), *Lead-in* and *Hide
-shots below* a confidence. The video's name in the top bar switches video; *Calibrate* and
-*Label* open this video in the editor and the labelling page.
+shots below* a confidence.
 
 **Labelling** (`label.html?v=<video>`), below.
 
 ## Labelling
 
-Open a video's *Label by hand* (its card's *⋯* menu) or the player's *Label* button. To
+Open a video's *Label* tab (or *Label* in its card's *⋯* menu). To
 upload a new video straight into labelling, open `index.html?mode=label` and drop it there:
 the labelling page opens on it instead of the editor, and every card's button is *Label*. *Label a file from this computer*
 (`label.html?local`) plays a video from your computer without uploading it, which is what
 the page does when there is no backend. Its labels are kept under the name the backend
 would give the file, so they are still there if it is uploaded later.
 
-Under the timeline, the controls have one row each: the confirm buttons; moving in the
-video (*Undo* on the left; −5 s, −1 s, −0.5 s, play/pause, +0.5 s, +1 s, +5 s); and which
-confirm buttons the video needs (*Sheets*, *Directions*).
+The suggestions (detected shots) are on the left of the video, the shots you confirmed on
+the right, with *Open CSV…*, *Export CSV* and *Clear all* under them. Right under the video
+come the controls that move in it (*Undo* on the left; −5 s, −1 s, −0.5 s, play/pause, +0.5 s,
++1 s, +5 s; *Playback* on the right, with *Source*, *Speed* and *Lead-in*), then the confirm
+buttons, the timeline, and which confirm buttons the video needs (*Sheets*, *Directions*).
+*?* in the top bar lists the keys.
 
 * Play the video, and when a stone crosses the hog line (the moment the detector's times
   stand for), press the button of its sheet and of the end it was delivered from. There
@@ -100,8 +113,8 @@ confirm buttons the video needs (*Sheets*, *Directions*).
   first two sheets, in the calibration's order, and a button's tooltip gives its sheet's
   name (e.g. *S7*). Without a calibration, decide which sheet is 1 and keep to it.
 * **Sheets and Directions.** Not every video shows two sheets, or has stones delivered from
-  both ends. *Sheets* (1 or 2) and *Directions* (*Bidirectional*, or *Unidirectional* from A
-  or from B) hide the buttons the video does not need; the keys are then <kbd>1</kbd> to the
+  both ends. *Sheets* (1 or 2) and *Directions* (*Both ends*, *Only from A*
+  or *Only from B*) hide the buttons the video does not need; the keys are then <kbd>1</kbd> to the
   number of buttons left, in the table's order (one sheet, from B only: *Sheet 1 · from B*
   is <kbd>1</kbd>). The choice is kept per video in this browser. By default a video has
   two sheets and both directions, or one sheet if its calibration has only one. Shots
@@ -118,7 +131,7 @@ confirm buttons the video needs (*Sheets*, *Directions*).
   shots the detection missed are confirmed the same way. If the video never went through
   detection, nothing is suggested (the page links to the editor to run it, and comes back
   when it is done).
-* Each confirmed shot can carry a note, and can be removed (✕) or cleared all at once.
+* Each confirmed shot can be removed (✕), or all of them cleared at once.
 * The list is kept in this browser (localStorage), per video, as you go; nothing is sent to
   the backend. **Export CSV** downloads it as `<video>_labels.csv`; **Open CSV…** loads such
   a file back, e.g. in another browser.
@@ -135,7 +148,7 @@ The CSV has one row per confirmed shot, in time order:
 | `sheet_name` | the calibration's name of that sheet; empty without a calibration |
 | `confirmed_by` | `playhead` (a sheet button at that moment) or `suggestion` (*✓ Confirm* on a suggestion) |
 | `detected_shot_idx`, `detected_t_cross` | the detection paired with it (its `shot_idx`, and when its stone crossed the hog line); empty: not among the suggestions, or no detection |
-| `note` | free text typed in the list |
+| `note` | free text; empty, except for notes kept from an opened CSV that had them |
 
 A confirmed shot and a detection are paired when they are at most 5 s apart, on the same
 sheet and from the same end, closest pairs first. A detection on a third sheet or beyond
@@ -201,6 +214,7 @@ web/player.html         shot player: video, shot list, timeline, ←/→
 web/label.html          labelling: confirm shots by hand, suggestions from detection, CSV export
 web/app.css             shared look of every page: light and dark colours, top bar, popovers
 web/ui.js               shared behaviour: the light/dark button, the "?" and other popovers
+web/favicon.svg         the logo (a house) in the browser tab
 web/facades/backend.js  the facade: every call to the backend goes through it
 gateway/                nginx: serves web/, forwards /api/ to the backend (checks CSD_BACKEND_URL at start)
 API.md                  the HTTP API the facade expects

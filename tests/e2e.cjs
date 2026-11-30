@@ -107,7 +107,7 @@ async function waitPlayer(page, vid, timeoutMs) {
   await page.waitForFunction(() => /^\d+$/.test(document.querySelector("#listCount").textContent));
   const url = new URL(page.url());
   const count = parseInt(await page.textContent("#listCount"), 10);
-  const shown = await page.inputValue("#selVideo");
+  const shown = (await page.textContent("#vidName")).trim();
   check(`player:${vid}`, url.searchParams.get("v") === vid && shown === vid, { url: page.url(), count });
   return count;
 }
@@ -249,8 +249,9 @@ async function label(page, id, out) {
   const sug = await page.evaluate(() => sugg.map(s => ({ shot_idx: s.shot_idx, t: s.t, sheet: s.sheet, from: s.from, name: s.name })));
   const names = await page.evaluate(() => sheetNames);
   const buttons = await page.$$eval("#confirms [data-b]", bs => bs.map(b => [b.dataset.b, b.textContent, getComputedStyle(b).backgroundColor]));
-  // one row: end A's buttons, then end B's; the next row moves in the video, around play/pause
-  const rows = await page.evaluate(() => ["#confirms", ".ctrl .row2", ".ctrl .row3"].map(s => {
+  // under the video: the row that moves in it (around play/pause), then one row of confirm buttons (end A's, then
+  // end B's), and below the timeline which buttons to show
+  const rows = await page.evaluate(() => [".transport", "#confirms", ".which"].map(s => {
     const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }));
   const tops = await page.$$eval("#confirms [data-b]", bs => bs.map(b => Math.round(b.getBoundingClientRect().top)));
   const nav = await page.$$eval("#steps button", bs => bs.map(b => b.dataset.step || b.id));
@@ -275,8 +276,8 @@ async function label(page, id, out) {
   await page.keyboard.press("4");                              // same moment and sheet again: refused
   const dup = (await page.textContent("#flash")).trim();
   const farRow = await page.evaluate((t) => labels.findIndex(l => l.t === t), far);
-  await page.fill(`#labList [data-note="${farRow}"]`, 'missed, "far" shot');
-  await page.press(`#labList [data-note="${farRow}"]`, "Tab");
+  // the page has no note field any more; a note (as from an imported CSV) must still survive the round trip, quoted
+  await page.evaluate((i) => { labels[i].note = 'missed, "far" shot'; save(); }, farRow);
   await page.click('#labList [data-del="0"]');
   const afterDel = await page.evaluate(() => labels.length);
   await page.keyboard.press("Control+z");
@@ -333,9 +334,12 @@ async function labelUpload(page, file, out) {
   await page.waitForFunction(() => /No detection has been run/.test(document.querySelector("#sugNote").textContent));
   check("label-upload:no-suggestions", (await page.locator("#sugList .row").count()) === 0 && await page.evaluate(() => sugg === null),
     { video: id, seconds: Math.round((Date.now() - t0) / 1000), note: (await page.textContent("#sugNote")).trim().slice(0, 80) });
+  await page.click('[data-pop="playPop"]');                    // Source is under Playback
   await page.selectOption("#selSrc", "source");                // the proxy is H.264, which Playwright's Chromium lacks
+  await page.keyboard.press("Escape");                         // closes Playback
   await page.waitForFunction(() => vid.readyState >= 2, null, { timeout: 60000 });
   check("label-upload:video-plays", true, { source: await page.inputValue("#selSrc"), duration_s: await page.evaluate(() => vid.duration) });
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());   // the keys below go to the page
   await seekTo(page, 12.34);
   await page.keyboard.press("1");                              // sheet 1, from A
   await page.keyboard.press(" ");                              // play

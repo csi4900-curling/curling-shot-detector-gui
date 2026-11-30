@@ -3,30 +3,32 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Calibrate Video</title>
+<title>Calibrate — Curling Shot Detector</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="app.css">
 <script src="ui.js"></script>
 <style>
-.wrap { display: grid; grid-template-columns: minmax(0, 1fr) 370px; gap: 14px; padding: 12px 16px 24px;
-  max-width: 1600px; margin: 0 auto; align-items: start; }
-@media (max-width: 980px) { .wrap { grid-template-columns: 1fr; } }
-.bar { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 8px; }
+/* the shared layout (app.css .vgrid): the guide, camera segments and sheets on the left of the picture, the houses,
+   notes and Save on the right; under the picture, the time, then the background and the zoom */
+.vgrid > .panel { border-radius: 22px; padding: 18px 20px; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-top: 12px; }
 .bar .spacer { flex: 1; }
-.seg { display: inline-flex; }
-.seg button { border-radius: 0; margin-left: -1px; }
-.seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
-.seg button:last-child { border-radius: 0 6px 6px 0; }
-.seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; position: relative; }
-.timebar { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-bottom: 8px; color: var(--muted); font-size: 13px; }
+.seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--surface2); gap: 2px; }
+.seg button { border: 0; background: transparent; color: var(--muted); border-radius: 999px; height: 32px; padding: 0 14px;
+  font-size: 13px; font-weight: 600; }
+.seg button[aria-pressed="true"] { background: var(--panel); color: var(--ink); box-shadow: var(--seg-shadow); }
+.zoom { display: inline-flex; gap: 6px; }
+.zoom button { height: 36px; min-width: 36px; justify-content: center; border-radius: 999px; padding: 0 12px; }
+.timebar { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 14px; color: var(--muted); font-size: 13px; }
+.timebar button { border-radius: 999px; padding: 4px 11px; font-size: 13px; }
+.timebar input[type=text] { border-radius: 999px; text-align: center; }
 .timebar input[type=range] { flex: 1; min-width: 180px; }
 .timebar input[type=text] { width: 76px; font-variant-numeric: tabular-nums; }
 .timebar.off { opacity: .55; }
 .timebar .shotnav { display: inline-flex; gap: 6px; align-items: center; }
-.stage { position: relative; background: #000; border-radius: 6px; overflow: hidden; aspect-ratio: 16 / 9;
-  touch-action: none; user-select: none; }
-.stage svg { width: 100%; height: 100%; display: block; cursor: grab; }
+.stage { position: relative; overflow: hidden; touch-action: none; user-select: none; }
+.stage svg { width: 100%; height: 100%; display: block; cursor: default; }
 .stage svg.placing { cursor: crosshair; }
-.stage svg.panning { cursor: grabbing; }
 .overlay-note { position: absolute; left: 10px; top: 10px; background: rgba(0, 0, 0, .78); color: #fff;
   padding: 5px 9px; border-radius: 6px; font-size: 13px; pointer-events: none; display: none; max-width: 70%; }
 .overlay-note.on { display: block; }
@@ -38,7 +40,7 @@
 .legend.on { display: flex; }
 .legend i { display: inline-block; width: 90px; height: 8px; border-radius: 4px;
   background: linear-gradient(90deg, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff); }
-.under { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: space-between; margin-top: 6px;
+.under { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: space-between; margin-top: 10px;
   font-size: 12px; color: var(--muted); }
 .under #coords { font-variant-numeric: tabular-nums; min-width: 130px; }
 /* gate drawing: bright colours that read on the video in both themes */
@@ -60,16 +62,19 @@
 .ghost.trace { stroke: #32d74b; }
 .ghostpt { fill: #ff453a; pointer-events: none; }
 .ghostpt.trace { fill: #32d74b; }
-.side { position: sticky; top: 8px; max-height: calc(100vh - 16px); display: flex; flex-direction: column; padding-bottom: 0; }
-@media (max-width: 980px) { .side { position: static; max-height: none; } }
-.side .scroll { overflow: auto; flex: 1; margin: 0 -14px; padding: 0 14px; }
-.side h2 { margin-bottom: 4px; }
-.help { font-size: 13px; margin-bottom: 10px; }
-.help summary { cursor: pointer; font-weight: 600; }
+.side { max-height: calc(100vh - 24px); display: flex; flex-direction: column; }
+.side.vright { padding-bottom: 0; }
+@media (max-width: 1280px) { .side { max-height: none; } }
+.side .scroll { overflow: auto; flex: 1; margin: 0 -20px; padding: 0 20px; }
+.side h2 { margin: 14px 0 8px; font-size: 15px; font-weight: 700; }
+.side .scroll > h2:first-child { margin-top: 0; }
+.help { font-size: 13px; margin-bottom: 12px; border-radius: 14px; background: var(--surface2); padding: 10px 14px; }
+.help summary { cursor: pointer; font-weight: 600; color: var(--ink); }
+.help[open] { padding-bottom: 12px; }
 .help ol { padding-left: 18px; margin: 6px 0 0; }
 .help li { margin-bottom: 5px; }
 .key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 3px; }
-.card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; cursor: pointer; }
+.card { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; }
 .card.sel { border-color: var(--accent); background: var(--sel); }
 .card .row1 { display: flex; gap: 6px; align-items: center; }
 .card .row1 input { width: 84px; font-weight: 600; }
@@ -78,7 +83,8 @@
 .card .grid { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; align-items: center; margin-top: 6px;
   font-size: 13px; }
 .card .grid label, .card .grid .lab { color: var(--muted); }
-.card .grid input[type=number] { width: 72px; }
+.card .grid input[type=number] { width: 62px; }
+.card .grid > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; min-width: 0; }
 .card .warn { font-size: 12px; background: var(--warn-bg); color: var(--warn); border-radius: 6px; padding: 4px 7px; margin-top: 6px; }
 .card .hint { font-size: 12px; color: var(--muted); }
 .card details { margin-top: 6px; font-size: 13px; }
@@ -89,10 +95,10 @@
 .btns select { max-width: 170px; }
 .notes { display: block; color: var(--muted); font-size: 13px; margin-top: 8px; }
 .notes textarea { width: 100%; resize: vertical; margin-top: 4px; }
-.foot { position: sticky; bottom: 0; background: var(--panel); border-top: 1px solid var(--line); margin: 8px -14px 0;
-  padding: 8px 14px 12px; }
+.foot { position: sticky; bottom: 0; background: var(--panel); border-top: 1px solid var(--line); margin: 8px -20px 0;
+  padding: 12px 20px 16px; border-radius: 0 0 22px 22px; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.actions button { flex: 1; justify-content: center; padding: 7px 10px; }
+.actions button { flex: 1; justify-content: center; padding: 10px 14px; border-radius: 999px; font-weight: 600; }
 .job { margin-top: 8px; }
 .job h2 { font-size: 14px; }
 .job .step { display: grid; grid-template-columns: 18px 1fr; gap: 2px 6px; margin: 5px 0; font-size: 13px; }
@@ -115,53 +121,41 @@
 </style>
 </head>
 <body>
-<header class="top">
-  <a href="index.html" id="back">← Videos</a>
-  <h1>Calibrate <span id="vidName"></span></h1>
-  <span class="tag" id="status"></span>
-  <span class="spacer"></span>
-  <a class="btn" id="watch" hidden>Watch current shots</a>
-  <button type="button" class="iconbtn" data-theme-toggle aria-label="Switch to dark mode"><svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.6A8 8 0 0 1 9.4 4a8 8 0 1 0 10.6 10.6z"/></svg><svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg></button>
-</header>
-<div class="wrap">
-  <section class="panel">
-    <div class="bar">
-      <div class="seg" role="group" aria-label="Background">
-        <button data-bg="median" title="Median of 15 frames across the video: people disappear">Clean</button>
-        <button data-bg="frame" title="The frame at the chosen time">Frame</button>
-        <button data-bg="trail" title="What moved in the 10 s after the chosen time (red = start, violet = end)">Motion trail</button>
+<header class="appbar">
+  <div class="appbar-in">
+    <a class="brand" href="index.html" title="All videos"><svg class="logo" viewBox="-17 -17 34 34" aria-hidden="true"><circle class="lg-b" r="16"/><circle class="lg-i" r="10.5"/><circle class="lg-r" r="5.5"/><circle class="lg-i" r="1.8"/></svg><span class="brand-name">Curling Shot Detector</span></a>
+    <div class="ctx"><h1 class="name" id="vidName"></h1><span class="count" id="status" hidden></span></div>
+    <nav class="tabs" aria-label="This video">
+      <a id="tabCal" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span>Calibrate</span></a>
+      <a id="tabShots"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l5.5-3.5z" fill="currentColor"/></svg><span>Shots</span></a>
+      <a id="tabLabel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12.5V4.5a1 1 0 0 1 1-1h8l8 8-9 9z"/><circle cx="8.5" cy="8.5" r="1.4"/></svg><span>Label</span></a>
+    </nav>
+    <span class="spacer"></span>
+    <div class="popwrap">
+      <button type="button" class="iconbtn" data-pop="helpPop" aria-expanded="false" aria-label="Help and shortcuts">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.4"/><circle cx="12" cy="17" r=".7" fill="currentColor"/></svg>
+      </button>
+      <div class="pop" id="helpPop" role="dialog" aria-label="Calibration help" hidden>
+        <h2>Calibrate</h2>
+        <p>Mark each sheet’s hog line, the direction of play and the stone size, then <b>Save &amp; run detection</b>.
+          <b>How to calibrate</b>, at the top of the left panel, walks through each step.</p>
+        <div class="keys">
+          <span>Zoom in / out at the pointer</span><kbd>Scroll</kbd>
+          <span>Zoom in / out</span><kbd>+ −</kbd>
+          <span>Nudge the selected handle 0.5 px</span><kbd>← ↑ → ↓</kbd>
+          <span>Nudge it 2 px</span><kbd>Shift + arrows</kbd>
+          <span>Cancel the line being drawn</span><kbd>Esc</kbd>
+          <span>Place a point without snapping</span><kbd>hold Alt</kbd>
+        </div>
       </div>
-      <span class="spacer"></span>
-      <button id="zOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
-      <button id="zFit" title="Show the whole frame">Fit</button>
-      <button id="zIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
     </div>
-    <div class="timebar" id="timebar">
-      <label for="t">Time</label>
-      <input type="range" id="t" min="0" max="60" step="1" value="0" aria-label="Time in the video">
-      <input type="text" id="tIn" value="0:00" aria-label="Time (h:mm:ss)" title="Type a time such as 1:02:30 or 45:10, then Enter">
-      <button id="tMinB" title="1 minute earlier">−1 min</button><button id="tBack" title="10 s earlier">−10 s</button>
-      <button id="tFwd" title="10 s later">+10 s</button><button id="tMinF" title="1 minute later">+1 min</button>
-      <span class="shotnav" id="shotnav" hidden><button id="shPrev" title="Previous detected delivery (motion trail; available after a first run)">◀ Delivery</button>
-        <span id="shPos"></span><button id="shNext" title="Next detected delivery (motion trail)">Delivery ▶</button></span>
-    </div>
-    <div class="stage">
-      <svg id="svg" viewBox="0 0 640 360" xmlns="http://www.w3.org/2000/svg" aria-label="Video frame with the gates">
-        <image id="bg" x="0" y="0" width="640" height="360" preserveAspectRatio="none"></image>
-        <g id="ov"></g>
-        <g id="ghost"></g>
-      </svg>
-      <div class="overlay-note" id="note"></div>
-      <div class="loading" id="loading">Loading frame…</div>
-      <div class="legend" id="legend">start <i></i> end (10 s)</div>
-    </div>
-    <div class="under"><span id="coords">x –, y –</span>
-      <span>Scroll to zoom · drag the picture to pan · <kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> nudge the selected
-        handle 0.5 px (<kbd>Shift</kbd> 2 px) · <kbd>Esc</kbd> cancels · hold <kbd>Alt</kbd> to stop snapping</span></div>
-  </section>
-  <aside class="panel side">
+  <button type="button" class="iconbtn" data-theme-toggle aria-label="Switch to dark mode"><svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.6A8 8 0 0 1 9.4 4a8 8 0 1 0 10.6 10.6z"/></svg><svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg></button>
+  </div>
+</header>
+<div class="page vgrid">
+  <aside class="panel side vleft" aria-label="Sheets">
     <div class="scroll">
-      <details class="help" id="help" open>
+      <details class="help" id="help">
         <summary>How to calibrate</summary>
         <ol>
           <li><b>Background.</b> <i>Clean</i> removes people. <i>Frame</i> shows one moment. <i>Motion trail</i> colours what
@@ -198,6 +192,43 @@
         <button id="add">+ Add sheet</button>
         <select id="copyFrom" aria-label="Copy the calibration of another video"><option value="">Copy from…</option></select>
       </div>
+    </div>
+  </aside>
+  <section class="vmain" aria-label="Picture">
+    <div class="stage media">
+      <svg id="svg" viewBox="0 0 640 360" xmlns="http://www.w3.org/2000/svg" aria-label="Video frame with the gates">
+        <image id="bg" x="0" y="0" width="640" height="360" preserveAspectRatio="none"></image>
+        <g id="ov"></g>
+        <g id="ghost"></g>
+      </svg>
+      <div class="overlay-note" id="note"></div>
+      <div class="loading" id="loading">Loading frame…</div>
+      <div class="legend" id="legend">start <i></i> end (10 s)</div>
+    </div>
+    <div class="timebar" id="timebar">
+      <label for="t">Time</label>
+      <input type="range" id="t" min="0" max="60" step="1" value="0" aria-label="Time in the video">
+      <input type="text" id="tIn" value="0:00" aria-label="Time (h:mm:ss)" title="Type a time such as 1:02:30 or 45:10, then Enter">
+      <button id="tMinB" title="1 minute earlier">−1 min</button><button id="tBack" title="10 s earlier">−10 s</button>
+      <button id="tFwd" title="10 s later">+10 s</button><button id="tMinF" title="1 minute later">+1 min</button>
+      <span class="shotnav" id="shotnav" hidden><button id="shPrev" title="Previous detected shot (motion trail; available after a first run)">◀ Shot</button>
+        <span id="shPos"></span><button id="shNext" title="Next detected shot (motion trail)">Shot ▶</button></span>
+    </div>
+    <div class="bar">
+      <div class="seg" role="group" aria-label="Background">
+        <button data-bg="median" title="Median of 15 frames across the video: people disappear">Clean</button>
+        <button data-bg="frame" title="The frame at the chosen time">Frame</button>
+        <button data-bg="trail" title="What moved in the 10 s after the chosen time (red = start, violet = end)">Motion trail</button>
+      </div>
+      <span class="spacer"></span>
+      <span class="zoom"><button id="zOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
+      <button id="zFit" title="Show the whole frame">Fit</button>
+      <button id="zIn" title="Zoom in (+)" aria-label="Zoom in">+</button></span>
+    </div>
+    <div class="under"><span id="coords">x –, y –</span><span>Scroll to zoom · shortcuts under <b>?</b></span></div>
+  </section>
+  <aside class="panel side vright" aria-label="Houses and saving">
+    <div class="scroll">
       <h2>Houses</h2>
       <div id="houses"></div>
       <div class="btns"><button id="addHouse">+ Add house</button></div>
@@ -770,7 +801,7 @@ svg.addEventListener("pointerdown", (e) => {
     if (sel !== i) { sel = i; renderCards(); }
     render(); e.preventDefault(); return;
   }
-  drag = { kind: "pan", sx: e.clientX, sy: e.clientY, view: { ...view }, moved: false, button: e.button };
+  drag = { kind: "click", sx: e.clientX, sy: e.clientY, moved: false, button: e.button };   // the picture itself does not move
 });
 svg.addEventListener("pointermove", (e) => {
   const p = toSvg(e);
@@ -779,13 +810,7 @@ svg.addEventListener("pointermove", (e) => {
   if (!drag) return;
   if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < DRAG_PX) return;   // a click, not a drag
   drag.moved = true;
-  if (drag.kind === "pan") {
-    svg.classList.add("panning");
-    const s = ppu();
-    view.x = drag.view.x - (e.clientX - drag.sx) / s; view.y = drag.view.y - (e.clientY - drag.sy) / s;
-    clampView(); applyView();
-    return;
-  }
+  if (drag.kind === "click") return;
   if (drag.kind === "house") {
     houses[drag.h][drag.k] = clampLoose(add(p, drag.off));
     dirty = true; render(); refreshHouseCard(drag.h);
@@ -796,8 +821,8 @@ svg.addEventListener("pointermove", (e) => {
 });
 function endDrag(e) {
   if (!drag) return;
-  const d = drag; drag = null; svg.classList.remove("panning");
-  if (d.kind === "pan") {
+  const d = drag; drag = null;
+  if (d.kind === "click") {
     if (!d.moved && d.button === 0 && e.type === "pointerup") click(toSvg(e), e);
     return;
   }
@@ -985,8 +1010,8 @@ function showJob(j) {
   if (!j || j.state === "none") { box.hidden = true; setBusy(false); return; }
   if (!j.full) {   // proxy only: a status line is enough
     const s = j.steps[0];
-    $("status").textContent = j.state === "error" ? `proxy failed: ${j.error}` :
-      s.state === "done" ? "proxy ready" : j.state === "queued" ? "proxy queued" : `making the proxy ${Math.round(s.progress * 100)}%`;
+    setStatus(j.state === "error" ? `proxy failed: ${j.error}` :
+      s.state === "done" ? "proxy ready" : j.state === "queued" ? "proxy queued" : `making the proxy ${Math.round(s.progress * 100)}%`);
     box.hidden = true; return;
   }
   const active_ = j.state === "queued" || j.state === "running";
@@ -995,14 +1020,16 @@ function showJob(j) {
   const icon = { pending: "○", running: "◐", done: "✓", error: "✕" };
   const head = j.state === "queued" ? `Waiting for another video to finish${j.queue_position ? ` (#${j.queue_position})` : ""}…`
     : j.state === "running" ? (j.rerun ? "Processing… (will run again with your latest calibration)" : "Processing…")
-    : j.state === "done" ? `Done: ${j.result.shots} deliveries found.` : `Failed: ${j.error}`;
+    : j.state === "done" ? `Done: ${j.result.shots} shots found.` : `Failed: ${j.error}`;
   box.innerHTML = `<h2>${esc(head)}</h2>` + j.steps.map(s => `<div class="step ${s.state}"><span class="ic">${icon[s.state]}</span>
     <span>${esc(s.label)}</span>${s.state === "running" ? `<div class="prog"><i style="width:${Math.round(s.progress * 100)}%"></i></div>` : ""}
     ${s.note ? `<span class="note">${esc(s.note)}</span>` : ""}</div>`).join("") +
     (j.state === "error" ? `<pre class="log">${esc(j.log.join("\n"))}</pre>` : "") +
-    (j.state === "done" ? `<p><a class="btn primary" href="${esc(doneHref())}">${THEN_LABEL ? "Back to labelling" : "Open the player"}</a></p>` : "");
-  $("status").textContent = active_ ? "processing" : "";
+    (j.state === "done" ? `<p><a class="btn primary" href="${esc(doneHref())}">${THEN_LABEL ? "Back to labelling" : "View shots"}</a></p>` : "");
+  setStatus(active_ ? "processing" : "");
 }
+// the small pill next to the video's name in the top bar
+function setStatus(text) { $("status").textContent = text; $("status").hidden = !text; }
 function pollJob() {
   clearTimeout(jobTimer);
   jobTimer = setTimeout(async () => {
@@ -1013,7 +1040,7 @@ function pollJob() {
     else if (j.state === "done" && !j.full) refreshLength();
     else if (j.state === "done" && j.full) {
       if (dirty) msg("Detection finished, but you changed the calibration since. Save & run again, or open the player below.", "warn");
-      else { msg(THEN_LABEL ? "Back to labelling…" : "Opening the player…", "ok"); setTimeout(() => { location.href = doneHref(); }, 700); }
+      else { msg(THEN_LABEL ? "Back to labelling…" : "Opening the shots…", "ok"); setTimeout(() => { location.href = doneHref(); }, 700); }
     }
   }, 1000);
 }
@@ -1035,9 +1062,9 @@ async function loadShots() {
   } catch (e) { /* no shots yet */ }
 }
 async function init() {
-  if (!VID) { msg("No video given. Go back and pick one."); return; }
-  $("vidName").textContent = VID; document.title = `Calibrate ${VID}`;
-  if (THEN_LABEL) { $("back").href = labelHref(); $("back").textContent = "← Labelling"; }
+  if (!VID) { videoTabs(null); msg("No video given: pick one on the home page."); return; }
+  $("vidName").textContent = VID; document.title = `Calibrate · ${VID} — Curling Shot Detector`;
+  videoTabs(VID, false);
   try { info = await Backend.getCalibration(VID); }
   catch (e) { msg(e.message); return; }
   const fsegs = info.calib ? info.calib.segments || [] : [];
@@ -1051,8 +1078,7 @@ async function init() {
   $("notes").value = info.calib ? String(info.calib.notes || "") : "";
   $("copyFrom").innerHTML = `<option value="">Copy from…</option>` + info.others.map(o => `<option>${esc(o)}</option>`).join("");
   $("copyFrom").disabled = !info.others.length;
-  if (info.shots !== null) { $("watch").hidden = false; $("watch").href = playerHref(); }
-  if (gates.length) $("help").open = false;
+  videoTabs(VID, info.shots !== null);
   const d = info.duration_s || 60;
   $("t").max = Math.max(1, Math.floor(d - 10));
   const savedT = parseFloat(store(`csd-cal-t-${VID}`));

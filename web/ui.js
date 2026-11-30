@@ -42,3 +42,17 @@
   document.addEventListener("DOMContentLoaded", label);
   dark.addEventListener("change", label);
 })();
+
+// The tabs in the top bar of a video's pages (#tabCal, #tabShots, #tabLabel): point them at `id`.
+// hasShots false: the Shots tab is off (the video never went through detection). id null: all off.
+function videoTabs(id, hasShots) {
+  const v = id ? "?v=" + encodeURIComponent(id) : "";
+  [["tabCal", "calibrate.html"], ["tabShots", "player.html"], ["tabLabel", "label.html"]].forEach(([tid, page]) => {
+    const a = document.getElementById(tid);
+    if (!a) return;
+    const off = !id || (tid === "tabShots" && !hasShots);
+    if (off) { a.removeAttribute("href"); a.setAttribute("aria-disabled", "true"); }
+    else { a.href = page + v; a.removeAttribute("aria-disabled"); }
+    if (tid === "tabShots") a.title = off ? "No shots yet: calibrate the video and run detection" : "The detected shots";
+  });
+}

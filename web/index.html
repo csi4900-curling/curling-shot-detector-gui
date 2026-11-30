@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Curling Shot Detector</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="app.css">
 <script src="ui.js"></script>
 <style>
@@ -88,10 +89,7 @@
 <body>
 <header class="appbar">
   <div class="appbar-in">
-    <a class="brand" href="index.html">
-      <svg class="logo" viewBox="-17 -17 34 34" aria-hidden="true"><circle class="lg-b" r="16"/><circle class="lg-i" r="10.5"/><circle class="lg-r" r="5.5"/><circle class="lg-i" r="1.8"/></svg>
-      Curling Shot Detector
-    </a>
+    <a class="brand" href="index.html" title="All videos"><svg class="logo" viewBox="-17 -17 34 34" aria-hidden="true"><circle class="lg-b" r="16"/><circle class="lg-i" r="10.5"/><circle class="lg-r" r="5.5"/><circle class="lg-i" r="1.8"/></svg><span class="brand-name">Curling Shot Detector</span></a>
     <span class="spacer"></span>
     <span class="status" id="backend">Connecting…</span>
     <div class="popwrap">
@@ -151,7 +149,7 @@ const $ = (id) => document.getElementById(id);
 const EXTS = [".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"];
 let videos = null, timer = null, busy = false;   // videos: null until the first answer
 let noBackend = false;   // no backend answers: only labelling works, on videos from this computer
-let filter = "all", lastHTML = "";
+let filter = "all", lastHTML = "", uploading = null;   // uploading: the AbortController of the upload under way
 // index.html?mode=label: a new upload opens the labelling page instead of the calibration editor
 const labelMode = new URLSearchParams(location.search).get("mode") === "label";
 const thumbs = new Map();   // video id -> its <img>, made once and moved into each new render (no refetch)
@@ -242,7 +240,7 @@ function render() {
     const s = states.get(v.id), i = videos.indexOf(v);
     let act = null;
     if (labelMode) act = ["Label", labelHref(v.id)];
-    else if (s.g === "ready") act = ["Open", playerHref(v.id)];
+    else if (s.g === "ready") act = ["View shots", playerHref(v.id)];
     else if (s.g === "cal") act = ["Calibrate", calHref(v.id)];
     const href = act ? act[1] : calHref(v.id);
     return `<article class="vcard">
@@ -258,10 +256,10 @@ function render() {
         <div class="popwrap">
           <button type="button" class="iconbtn more" data-pop="m${i}" aria-expanded="false" aria-label="More actions for ${esc(v.id)}">${MORE}</button>
           <div class="pop menu" id="m${i}" role="menu" hidden>
-            ${v.shots !== null ? `<a role="menuitem" href="${playerHref(v.id)}">Watch shots<small>${v.shots}</small></a>`
-              : `<span>Watch shots<small>not run</small></span>`}
             <a role="menuitem" href="${calHref(v.id)}">Calibrate${v.gates ? `<small>${plural(v.gates, "sheet")}</small>` : ""}</a>
-            <a role="menuitem" href="${labelHref(v.id)}" title="Confirm the shots by hand and export them as a CSV">Label by hand</a>
+            ${v.shots !== null ? `<a role="menuitem" href="${playerHref(v.id)}">Shots<small>${v.shots}</small></a>`
+              : `<span>Shots<small>not run yet</small></span>`}
+            <a role="menuitem" href="${labelHref(v.id)}" title="Confirm the shots by hand and export them as a CSV">Label<small>by hand</small></a>
           </div>
         </div>
       </div>
@@ -314,19 +312,28 @@ function upload(f) {
   $("drop").classList.add("busy");
   $("upProg").hidden = false;
   $("dropTitle").textContent = `Uploading ${f.name}…`;
+  $("dropSub").textContent = "Starting…";
+  $("choice").innerHTML = `<button type="button" id="cancelUp">Cancel upload</button>`;
+  $("choice").classList.add("on");
+  uploading = new AbortController();
+  $("cancelUp").onclick = (e) => { e.stopPropagation(); if (uploading) uploading.abort(); };
   const bar = $("upProg").firstElementChild;
   const t0 = performance.now();
   Backend.uploadVideo(f, (loaded, total) => {
     bar.style.width = (loaded / total * 100).toFixed(1) + "%";
     const rate = loaded / Math.max(0.001, (performance.now() - t0) / 1000);
     $("dropSub").textContent = `${mb(loaded)} of ${mb(total)} · ${mb(rate)}/s`;
-  }).then((d) => { location.href = openHref(d.id); })
-    .catch((e) => { reset(); showMsg("Upload failed: " + e.message + "."); });
+  }, uploading.signal).then((d) => { uploading = null; location.href = openHref(d.id); })
+    .catch((e) => {
+      uploading = null; reset();
+      if (e.aborted) showMsg(`Upload of ${f.name} cancelled: nothing was kept.`, "warn");
+      else showMsg("Upload failed: " + e.message + ".");
+    });
 }
 function reset() {
   busy = false;
   $("upProg").hidden = true; $("upProg").firstElementChild.style.width = "0";
-  $("choice").classList.remove("on");
+  $("choice").classList.remove("on"); $("choice").innerHTML = "";
   dropText();
 }
 
@@ -365,6 +372,7 @@ window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("drop", (e) => { e.preventDefault(); if (!e.target.closest("#drop")) handleFile(e.dataTransfer.files[0]); });
 $("chips").addEventListener("click", (e) => { const b = e.target.closest("[data-f]"); if (b) { filter = b.dataset.f; render(); } });
 $("search").addEventListener("input", () => { if (videos) render(); });
+window.addEventListener("beforeunload", (e) => { if (uploading) e.preventDefault(); });
 dropText();
 refresh();
 </script>

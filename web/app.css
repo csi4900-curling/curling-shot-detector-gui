@@ -45,6 +45,8 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }   /* even on elements whose class sets display */
+/* the scrollbar's room is kept on every page, so a page that scrolls is not narrower than one that does not */
+html { scrollbar-gutter: stable; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--font); }
 a { color: var(--accent-ink); }
 h1 { font-size: 18px; margin: 0; }
@@ -80,11 +82,12 @@ pre.log { font-size: 11px; max-height: 180px; overflow: auto; background: var(--
 
 /* ---- app bar: logo (a house), title, actions ---- */
 .appbar { background: var(--bg); border-bottom: 1px solid var(--line); position: relative; z-index: 30; }
-.appbar-in { max-width: 1440px; margin: 0 auto; padding: 0 clamp(16px, 3vw, 32px); min-height: 72px;
+/* as wide as a video page's columns (.vgrid), on every page, so the bar does not move between pages */
+.appbar-in { max-width: 1920px; margin: 0 auto; padding: 0 clamp(8px, 1.5vw, 16px); min-height: 72px;
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .appbar .spacer { flex: 1; }
-.brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--ink);
-  font-weight: 700; font-size: 16px; letter-spacing: -.01em; }
+.brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--ink); flex: none;
+  font-weight: 700; font-size: 16px; letter-spacing: -.01em; min-height: 44px; }
 .logo { width: 34px; height: 34px; flex: none; display: block; }
 .logo .lg-b { fill: var(--ring-blue); } .logo .lg-r { fill: var(--ring-red); } .logo .lg-i { fill: var(--bg); }
 .iconbtn { width: 44px; height: 44px; padding: 0; border-radius: 50%; justify-content: center; background: transparent; flex: none; }
@@ -124,3 +127,108 @@ pre.log { font-size: 11px; max-height: 180px; overflow: auto; background: var(--
 .pills button { border: 0; background: transparent; color: var(--muted); border-radius: 999px; height: 30px; padding: 0 12px;
   font-size: 12.5px; font-weight: 600; }
 .pills button[aria-pressed="true"] { background: var(--panel); color: var(--ink); box-shadow: var(--seg-shadow); }
+
+/* ---- the same top bar on every page: brand (home), the video, its three pages as tabs ---- */
+.brand:hover .brand-name { color: var(--accent-ink); }
+.ctx { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ctx::before { content: ""; width: 1px; height: 24px; background: var(--line); margin: 0 6px 0 4px; flex: none; }
+.ctx select, .ctx .name { border: 0; background: transparent; font-weight: 700; font-size: 15px; min-height: 40px; max-width: 32vw;
+  padding: 0 8px; border-radius: 10px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctx .name { display: block; line-height: 40px; margin: 0; }
+.ctx select { cursor: pointer; }
+.ctx select:hover { background: var(--surface2); }
+.tabs { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--surface2); gap: 2px; }
+.tabs a { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 999px;
+  color: var(--muted); text-decoration: none; font-weight: 600; font-size: 13.5px; }
+.tabs a svg { width: 16px; height: 16px; }
+.tabs a:hover { color: var(--ink); }
+.tabs a[aria-current="page"] { background: var(--panel); color: var(--ink); box-shadow: var(--seg-shadow); }
+.tabs a[aria-disabled="true"] { opacity: .45; pointer-events: none; }
+/* the tabs sit in the middle of the bar, above the video, wherever the video's name ends */
+.appbar-in { position: relative; }
+@media (min-width: 1100px) {
+  .appbar-in > .tabs { position: absolute; left: 50%; transform: translateX(-50%); }
+  .appbar-in > .ctx { max-width: calc(50% - 400px); }   /* a long name stops (…) before the tabs */
+  .ctx select, .ctx .name { min-width: 0; max-width: none; flex: 0 1 auto; }
+}
+@media (max-width: 900px) { .brand-name { display: none; } .ctx select, .ctx .name { max-width: 40vw; } }
+@media (max-width: 640px) { .tabs a span { display: none; } .tabs a { padding: 0 11px; } }
+
+/* ---- page building blocks shared by the video pages ---- */
+.page { max-width: 1600px; margin: 0 auto; padding: 24px clamp(16px, 3vw, 32px) 56px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 20px; min-width: 0; }
+.card > .hd { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; min-height: 30px; }
+.card > .hd h2 { font-size: 15px; font-weight: 700; margin: 0; }
+.card > .hd .tag { margin-left: auto; font-size: 12.5px; color: var(--muted); }
+.count { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--surface2); color: var(--muted); }
+.round { width: 44px; height: 44px; padding: 0; border-radius: 50%; justify-content: center; flex: none; }
+.round svg { width: 20px; height: 20px; }
+.round.play { width: 60px; height: 60px; border: 0; background: var(--accent); color: var(--on-accent);
+  box-shadow: 0 8px 20px -6px color-mix(in srgb, var(--accent) 60%, transparent); }
+.round.play svg { width: 24px; height: 24px; }
+.pillbtn.soft, .soft { background: var(--sel); color: var(--accent-ink); border-color: transparent; }
+.chip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; background: var(--surface2);
+  font-size: 13px; font-weight: 600; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; margin-bottom: 16px; }
+.field:last-child { margin-bottom: 0; }
+.field select { height: 40px; font-weight: 500; }
+.field .row2 { display: flex; align-items: center; gap: 8px; }
+.field .row2 button { width: 40px; height: 40px; justify-content: center; padding: 0; font-size: 18px; }
+.field .row2 input { flex: 1; height: 40px; text-align: center; min-width: 0; }
+.field .lab { display: flex; justify-content: space-between; }
+.field .lab output { color: var(--muted); font-weight: 500; }
+.field input[type=range] { accent-color: var(--accent); width: 100%; }
+.pop .sect { font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+.pop hr { border: 0; border-top: 1px solid var(--line); margin: 16px -20px; }
+/* a list of rows (shots) inside a card */
+.rows { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; margin: 0 -8px; padding: 0 2px; }
+.rows .row { width: 100%; min-height: 42px; padding: 0 10px; border: 0; border-radius: 12px; background: transparent; text-align: left;
+  display: grid; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.rows .row:hover { background: var(--surface2); }
+.rows .row.sel { background: var(--sel); }
+.rows .empty { padding: 8px 10px; color: var(--muted); font-size: 13px; margin: 0; }
+
+/* ---- a video's three pages (Calibrate, Shots, Label) share one layout: a card on each side of the video,
+   always the same widths, so the video keeps its place and size when switching between them ---- */
+.page.vgrid { --side: 340px; max-width: 1920px; padding: 12px clamp(8px, 1.5vw, 16px) 28px; display: grid; gap: 12px;
+  align-items: start; grid-template-columns: var(--side) minmax(0, 1fr) var(--side); grid-template-areas: "left main right"; }
+.vgrid > .vleft { grid-area: left; position: sticky; top: 12px; min-width: 0; }
+.vgrid > .vmain { grid-area: main; min-width: 0; }
+.vgrid > .vright { grid-area: right; position: sticky; top: 12px; min-width: 0; }
+@media (max-width: 1280px) {   /* both cards to the right of the video, one above the other */
+  .page.vgrid { grid-template-columns: minmax(0, 1fr) var(--side); grid-template-areas: "main left" "main right"; }
+  .vgrid > .vleft, .vgrid > .vright { position: static; }
+}
+@media (max-width: 960px) {
+  .page.vgrid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "left" "right"; }
+}
+/* the video (or the calibration picture): first in the middle column, the same on every page */
+.media { width: 100%; aspect-ratio: 16 / 9; display: block; background: #000; border-radius: 20px; box-shadow: var(--thumb-shadow); }
+.vmain > .msg { margin: 0 0 12px; }
+/* the controls right under the video: what plays or moves in it, centred, with settings on the right */
+.transport { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px 16px; margin-top: 14px; }
+.transport > .l { justify-self: start; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-width: 0; }
+.transport > .m { display: flex; align-items: center; gap: 8px; }
+.transport > .r { justify-self: end; display: flex; align-items: center; gap: 8px; }
+@media (max-width: 720px) {
+  .transport { grid-template-columns: 1fr; justify-items: center; }
+  .transport > .l, .transport > .r { justify-self: center; }
+}
+
+/* ---- moving between pages: the browser cross-fades them, while the top bar stays put and the video, the side
+   cards and the current tab glide to their new place (cross-document view transitions; browsers without them
+   just load the page) ---- */
+@view-transition { navigation: auto; }
+.appbar { view-transition-name: appbar; }
+.tabs a[aria-current="page"] { view-transition-name: tab-current; }
+.media { view-transition-name: media; }
+.vgrid > .vleft { view-transition-name: side-left; }
+.vgrid > .vright { view-transition-name: side-right; }
+::view-transition-group(*) { animation-duration: .24s; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .18s; }
+::view-transition-group(side-left), ::view-transition-group(side-right) { overflow: clip; border-radius: 22px; }
+::view-transition-group(media) { overflow: clip; border-radius: 20px; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}

@@ -32,9 +32,16 @@ const Backend = (() => {
 
     // Sends the file as the raw request body. onProgress(sentBytes, totalBytes).
     // Resolves to {id, source}; the backend starts making the proxy right away.
-    uploadVideo(file, onProgress) {
+    // signal (an AbortSignal, optional) stops the upload: the promise then rejects with error.aborted
+    // set, and the backend drops the incomplete file (API.md: 400, interrupted).
+    uploadVideo(file, onProgress, signal) {
       return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();   // fetch() cannot report upload progress
+        if (signal) {
+          if (signal.aborted) { reject(Object.assign(new Error("upload cancelled"), { aborted: true })); return; }
+          signal.addEventListener("abort", () => xhr.abort(), { once: true });
+        }
+        xhr.onabort = () => reject(Object.assign(new Error("upload cancelled"), { aborted: true }));
         xhr.open("POST", BASE + "upload?name=" + encodeURIComponent(file.name));
         xhr.setRequestHeader("X-CSD", "1");
         xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded, e.total); };
