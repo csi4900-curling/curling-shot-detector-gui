@@ -1,0 +1,31 @@
+# Local settings (a copy of .env.example)
+.env
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.venv*/
+
+# Model files (scripts/fetch_models.py); the stone detector weights are AGPL and large
+/models/
+
+# Written while the API runs: videos, proxies and caches, calibrations saved by the GUI,
+# pipeline runs and the shots / positions served to the GUI
+/data/
+/calib/
+/runs/
+/shots/
+
+# Videos and CSV downloads saved anywhere else in the working copy
+*.mp4
+*.mov
+*.m4v
+*.mkv
+*.avi
+*.webm
+*_labels*.csv
+
+.DS_Store
+Thumbs.db

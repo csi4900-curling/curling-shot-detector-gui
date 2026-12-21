@@ -1,0 +1,26 @@
+{
+  "schema_version": "curling-cv-detector-api-profile-v1",
+  "python": null,
+  "detector_checkpoint": "models/stones_v4.pt",
+  "detector_backend": "pytorch",
+  "detector_export": null,
+  "detector_device": "cpu",
+  "line_config": "prototype/config/line-events-5hz.json",
+  "match_config": "prototype/config/learned-directional-two-view-explicit-calibration.json",
+  "colour_config": "prototype/config/stone-colour.example.json",
+  "colour_cache": "models/openclip",
+  "colour_dependencies": null,
+  "ocr_model_dir": "models/ocr",
+  "runtime_environment": {},
+  "state_config": {
+    "house_radius_m": 1.829,
+    "stone_radius_m": 0.139,
+    "duplicate_nms_iou": 0.7,
+    "duplicate_nms_provenance": "Declared upstream default, not a learned optimum."
+  },
+  "notes": {
+    "origin": "Same values as gamestate-explorations prototype/config/workbench.json (the workbench profile), except machine paths. Paths are relative to the repository root.",
+    "detector_backend": "The workbench profile used openvino_gpu (Intel iGPU, needs an OpenVINO export of stones_v4 and the Intel OpenCL runtime). pytorch runs the stones_v4.pt checkpoint itself on the CPU; stone_detector.py notes OpenVINO predictions may differ numerically from PyTorch. Override with CSD_DETECTOR_BACKEND / CSD_DETECTOR_EXPORT / CSD_DETECTOR_DEVICE.",
+    "ocr_model_dir": "The match config points at validation/full-match-development-2026-10-23/ocr-models, which is not in the repository; runs use this folder instead (scripts/fetch_models.py fills it)."
+  }
+}

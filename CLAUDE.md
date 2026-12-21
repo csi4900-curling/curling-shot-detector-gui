@@ -1,8 +1,9 @@
 # Curling shot detector (mono-repo)
 apps/gui/: static pages (web/, no build step, no libraries) served by nginx (gateway/). The gateway
 forwards /api/single/ to services/gamestate (CSD_SINGLE_URL, :8102), /api/multi/ to services/llm-video
-(CSD_MULTI_URL, :8103), both with the prefix stripped, and /api/ to the hog-line detector backend
-(CSD_BACKEND_URL, csd-backend:8001, its own repository). Any engine missing: 503 {"no_backend": true}.
+(CSD_MULTI_URL, :8103), both with the prefix stripped, and /api/ to the fixed-camera detector
+(CSD_BACKEND_URL, csd-backend:8001: services/detector, its own CLAUDE.md; never commit its data/, calib/,
+runs/, shots/, models/ or videos). Any engine missing: 503 {"no_backend": true}.
 Pages call engines only through web/facades/ (backend.js, single.js, multi.js).
 Contracts: apps/gui/API.md (detector), apps/gui/MODES_API.md (camera modes), services/*/API.md (extras).
 Change a contract, its service and its facade together.

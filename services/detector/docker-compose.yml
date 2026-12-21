@@ -1,0 +1,30 @@
+# Curling CV detector, backend: the HTTP API and the left/right pipeline.
+# Settings come from the environment or a .env file next to this one (see .env.example).
+#
+#   docker compose up -d --build                                  the API, for the GUI (separate folder)
+#   docker compose run --rm api python scripts/fetch_models.py    model files into models/ (once)
+#   docker compose run --rm api bash                              shell with the same environment
+#
+# The API joins the Docker network "csd" as csd-backend, where the GUI's gateway looks for it.
+services:
+  api:
+    build: .
+    image: csd-cv-backend
+    user: "${CSD_UID:-1000}:${CSD_GID:-1000}"
+    volumes:
+      - .:/app
+    environment:
+      CSD_BIND: "0.0.0.0"
+      CSD_ALLOWED_HOSTS: ${CSD_ALLOWED_HOSTS:-}
+      CSD_DETECTOR_BACKEND: ${CSD_DETECTOR_BACKEND:-}
+      CSD_DETECTOR_DEVICE: ${CSD_DETECTOR_DEVICE:-}
+      CSD_DETECTOR_EXPORT: ${CSD_DETECTOR_EXPORT:-}
+    ports:
+      - "${CSD_HOST:-127.0.0.1}:${CSD_PORT:-8001}:8001"
+    networks:
+      csd:
+        aliases: [csd-backend]
+
+networks:
+  csd:
+    name: ${CSD_NETWORK:-csd}

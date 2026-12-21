@@ -1,0 +1,23 @@
+# Run the stone detector on the Intel GPU (OpenVINO), under Docker Desktop on Windows (WSL2).
+# Use it on top of docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+#
+# or once for all commands, in .env: COMPOSE_FILE=docker-compose.yml;docker-compose.gpu.yml
+# (':' instead of ';' on Linux and macOS).
+#
+# Needs: an Intel GPU whose Windows driver supports WSL2 compute (for Iris Plus / Ice Lake: Intel's
+# 31.0.101.2145 or newer, not the 2020 driver laptops shipped with), and the OpenVINO export of the
+# detector in models/ (docker compose run --rm api python scripts/fetch_models.py --openvino).
+# Check: docker compose run --rm api python -c "import openvino as ov; print(ov.Core().available_devices)"
+# must list GPU. Without one the detector stops with an error: it never falls back to the CPU.
+services:
+  api:
+    devices:
+      - /dev/dxg                        # the WSL2 GPU device
+    volumes:
+      - /usr/lib/wsl:/usr/lib/wsl:ro    # the Windows driver's WSL libraries (libdxcore)
+    environment:
+      LD_LIBRARY_PATH: /usr/lib/wsl/lib
+      CSD_DETECTOR_BACKEND: openvino_gpu
+      CSD_DETECTOR_EXPORT: models/stones_v4_openvino_model

@@ -11,11 +11,11 @@ wheelchair-curling project. It has three ways of working, which the home page of
 side.
 
 The **fixed camera** mode is the original app. You drop a video from a camera that never moves,
-mark the hog lines (and houses) on a frame, and a separate detector backend finds every
+mark the hog lines (and houses) on a frame, and the detector finds every
 delivery. The home page lists these videos as cards, and each video has three tabs:
 *Calibrate*, *Shots* and *Label* (confirm shots by hand and export a CSV). There is no separate
-labelling mode on the home page any more. This mode's engine lives in its
-own repository (`curling-motion-trail-detector-api`), and this repository holds only its pages.
+labelling mode on the home page any more. This mode's engine is the fixed-camera CV detector,
+copied from `curling-cv-detector-api` into `services/detector`.
 
 The **single camera** mode follows the game state of one broadcast feed (the left/right
 split-screen broadcasts). You calibrate the rink on a frame, then the pipeline detects throws,
@@ -112,7 +112,8 @@ docker compose up -d --build
 This builds the gateway (`web`), the single camera service (`single`, container `csd-single`)
 and the multi camera service (`multi`, container `csd-multi`) on the Docker network `csd`. For a
 demo without models, set `CSD_SINGLE_FAKE=1` and `CSD_MULTI_FAKE=1` in `.env`. The fixed camera
-detector backend is started from its own repository and joins the same network. The multi
+detector (`detector`, alias `csd-backend`, port 8001) is built from `services/detector`, whose
+folder is mounted so its videos, results and models stay there. The multi
 camera image installs torch and ultralytics, so its first build is large and slow.
 
 ### For real analyses

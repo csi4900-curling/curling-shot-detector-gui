@@ -1,0 +1,17 @@
+# Run the fixed-camera detector's stone model on the Intel GPU (OpenVINO), under Docker Desktop on
+# Windows (WSL2): the mono-repo version of services/detector/docker-compose.gpu.yml.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.detector-gpu.yml up -d detector
+#
+# or once for all commands, in .env: COMPOSE_FILE=docker-compose.yml;docker-compose.detector-gpu.yml
+# (':' instead of ';' on Linux and macOS). Needs what services/detector/docker-compose.gpu.yml lists.
+services:
+  detector:
+    devices:
+      - /dev/dxg                        # the WSL2 GPU device
+    volumes:
+      - /usr/lib/wsl:/usr/lib/wsl:ro    # the Windows driver's WSL libraries (libdxcore)
+    environment:
+      LD_LIBRARY_PATH: /usr/lib/wsl/lib
+      CSD_DETECTOR_BACKEND: openvino_gpu
+      CSD_DETECTOR_EXPORT: models/stones_v4_openvino_model

@@ -1,0 +1,20 @@
+# Pipeline and API (Python 3.13). The Dockerfile installs CPU PyTorch first:
+#   pip install torch==2.9.1 torchvision==0.24.1 --index-url https://download.pytorch.org/whl/cpu
+# Versions recorded in the original repository: numpy, scipy, opencv, pillow (prototype/requirements.txt),
+# open_clip_torch (requirements-colour.txt), torch 2.9.1 (requirements-tracking.txt). ultralytics: the
+# version stones_v4 was exported with (its model card). rapidocr and onnxruntime were not recorded there.
+numpy==2.5.2
+scipy==1.18.1
+opencv-python-headless==5.0.0.93
+Pillow==12.3.0
+ultralytics==8.4.95
+open_clip_torch==3.3.0
+rapidocr
+onnxruntime==1.31.1
+# ByteTrack (ultralytics.trackers) imports lap; Ultralytics would otherwise try to pip-install it at run time
+lap>=0.5.12
+# OpenVINO: the detector's openvino_gpu backend (Intel GPU, the original workbench profile) and the export
+# of stones_v4 that it runs (scripts/fetch_models.py --openvino); the export was made with this version
+openvino==2026.5.0
+# tests (tests/, prototype/tests)
+pytest
