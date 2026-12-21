@@ -7,6 +7,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="app.css">
 <script src="ui.js"></script>
+<script src="multicam.js"></script>
 <style>
 /* hero: the drop box over a faint house, on pebbled ice, above a hog line */
 .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--line); background-color: var(--hero);
@@ -38,11 +39,25 @@
 .choice { display: none; gap: 8px; justify-content: center; margin-top: 4px; flex-wrap: wrap; }
 .choice.on { display: flex; }
 .choice .btn, .choice button { border-radius: 999px; padding: 9px 18px; }
-.modenote { margin: 16px auto 0; text-align: center; font-size: 13px; color: var(--muted); }
+/* the camera question asked when a video is added: two cards, then a quiet cancel */
+.choice.cam { flex-direction: column; align-items: stretch; width: 100%; max-width: 520px; gap: 12px; }
+.camopts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 560px) { .camopts { grid-template-columns: 1fr; } }
+.choice .camopt { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 18px 18px 16px;
+  border-radius: 18px; border: 1.5px solid var(--line); background: var(--panel); text-align: left; white-space: normal;
+  transition: border-color .12s, background .12s, transform .12s; }
+.choice .camopt:hover { border-color: var(--accent); background: var(--sel); transform: translateY(-1px); }
+.camopt .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--sel);
+  color: var(--accent-ink); margin-bottom: 4px; }
+.camopt .ic svg { width: 22px; height: 22px; }
+.camopt b { font-size: 15px; font-weight: 700; color: var(--ink); }
+.camopt span { font-size: 13px; line-height: 1.45; color: var(--muted); }
+.choice .linkbtn { align-self: center; border: 0; background: transparent; color: var(--muted); font-weight: 600; padding: 6px 12px; }
+.choice .linkbtn:hover { color: var(--ink); }
 .hero .msg { margin: 16px 0 0; }
 
 /* videos */
-.videos { max-width: 1240px; margin: 0 auto; padding: 48px clamp(16px, 4vw, 40px) 96px; }
+.videos { max-width: 1240px; margin: 0 auto; padding: 48px clamp(16px, 4vw, 40px) 160px; }   /* room for a card's menu */
 .vhead { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 16px; margin-bottom: 28px; }
 .vhead h2 { font-size: 26px; font-weight: 700; letter-spacing: -.02em; margin: 0; }
 .vhead .spacer { flex: 1; }
@@ -78,12 +93,29 @@
 .vcard .more { width: 36px; height: 36px; border: 0; color: var(--muted); }
 .vcard .more svg { width: 18px; height: 18px; }
 .menu { width: 220px; padding: 6px; display: flex; flex-direction: column; top: calc(100% + 6px); }
-.menu a, .menu span { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 9px;
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
+.menu button { border: 0; background: transparent; width: 100%; font-weight: 500; }
+.menu a, .menu span, .menu button { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 9px;
   text-decoration: none; font-size: 14px; color: var(--ink); }
-.menu a:hover { background: var(--surface2); }
+.menu a:hover, .menu button:hover { background: var(--surface2); }
 .menu span { color: var(--muted); }
 .menu small { margin-left: auto; font-size: 12px; color: var(--muted); }
 @media (max-width: 640px) { .appbar .status { display: none; } .search, .search input { width: 100%; } }
+.menu .danger { color: var(--err); }
+.menu .danger:hover { background: var(--err-bg); }
+.menu .danger:disabled { color: var(--muted); background: transparent; opacity: 1; }
+
+/* the confirmation before a video is deleted */
+.dlg { width: min(440px, calc(100vw - 32px)); padding: 24px 24px 20px; border: 1px solid var(--line); border-radius: 20px;
+  background: var(--panel); color: var(--ink); box-shadow: var(--shadow); }
+.dlg::backdrop { background: rgba(9, 14, 24, .45); }
+.dlg h2 { margin: 0 0 10px; font-size: 18px; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.dlg p { margin: 0 0 10px; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.dlg p b { color: var(--ink); font-weight: 600; }
+.dlg .msg { margin: 4px 0 0; }
+.dlg .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.dlg .acts button { border-radius: 999px; padding: 9px 18px; }
+.dlg button.del { background: var(--err); border-color: var(--err); color: #fff; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -99,9 +131,11 @@
       <div class="pop" id="helpPop" role="dialog" aria-label="How it works" hidden>
         <h2>How it works</h2>
         <ol class="steps">
-          <li><span><b>Upload.</b> The backend makes a light 640×360 copy of the video to work on.</span></li>
-          <li><span><b>Calibrate.</b> Mark each sheet’s hog line and the direction of play.</span></li>
-          <li><span><b>Watch or label.</b> Detection takes about a minute per hour of video; then review the shots, or confirm each one by hand.</span></li>
+          <li><span><b>Upload.</b> Say whether it was filmed by one static camera or cut between several cameras.
+            The backend makes a light 640×360 copy to work on.</span></li>
+          <li><span><b>Calibrate</b> (static camera). Mark each sheet’s hog line and the direction of play.</span></li>
+          <li><span><b>Watch.</b> Detection takes about a minute per hour of video; then review the shots on the gamesheets and in the player.
+            A multi-camera video opens straight in the player, its shots already loaded.</span></li>
         </ol>
         <p>Very large files can also be copied into the backend’s <code>data/videos/</code> folder: they show up here.</p>
       </div>
@@ -123,8 +157,6 @@
       <p class="formats" id="formats">MP4 · MOV · M4V · MKV · AVI · WebM</p>
       <input type="file" id="file" accept="video/*,.mkv,.avi,.m4v" hidden>
     </div>
-    <p class="modenote" id="modeNote" hidden>The video opens in the labelling page.
-      <a href="label.html?local">Label a file from this computer</a> without uploading it, or <a href="index.html">detect shots</a> instead.</p>
     <div class="msg err" id="msg"></div>
   </div>
   <div class="hogline" aria-hidden="true"><span>HOG LINE</span></div>
@@ -143,15 +175,23 @@
   <div class="grid" id="rows"><p class="note">Loading…</p></div>
 </main>
 
+<dialog class="dlg" id="delDlg" aria-labelledby="delTitle">
+  <h2 id="delTitle"></h2>
+  <p id="delWhat"></p>
+  <p>Nothing is erased: the files move to the backend’s <b>data/trash</b> folder. Put them back to restore the
+    video, or delete that folder to free the space.</p>
+  <div class="msg err" id="delMsg"></div>
+  <div class="acts"><button type="button" id="delCancel">Cancel</button>
+    <button type="button" class="del" id="delOk">Delete video</button></div>
+</dialog>
+
 <script src="facades/backend.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const EXTS = [".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"];
 let videos = null, timer = null, busy = false;   // videos: null until the first answer
-let noBackend = false;   // no backend answers: only labelling works, on videos from this computer
+let noBackend = false;   // no backend answers: nothing can be uploaded or shown
 let filter = "all", lastHTML = "", uploading = null;   // uploading: the AbortController of the upload under way
-// index.html?mode=label: a new upload opens the labelling page instead of the calibration editor
-const labelMode = new URLSearchParams(location.search).get("mode") === "label";
 const thumbs = new Map();   // video id -> its <img>, made once and moved into each new render (no refetch)
 
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
@@ -164,30 +204,31 @@ function hms(s) {
 function mb(n) { return n >= 1e9 ? (n / 1e9).toFixed(2) + " GB" : (n / 1e6).toFixed(0) + " MB"; }
 function showMsg(text, kind = "err") { const m = $("msg"); m.className = `msg ${kind}` + (text ? " on" : ""); m.textContent = text || ""; }
 function calHref(id) { return `calibrate.html?v=${encodeURIComponent(id)}`; }
-function playerHref(id) { return `player.html?v=${encodeURIComponent(id)}`; }
-function labelHref(id) { return `label.html?v=${encodeURIComponent(id)}`; }
-const openHref = (id) => labelMode ? labelHref(id) : calHref(id);   // where a new upload opens
+function shotsHref(id) { return `sheets.html?v=${encodeURIComponent(id)}`; }   // the gamesheets; each opens the player
+function playerHref(id) { return `player.html?v=${encodeURIComponent(id)}`; }   // multi-camera videos: the preloaded shots
+// where a video opens once added: the player (multi-camera) or the calibration editor (static camera)
+const openHref = (id) => MultiCam.isMulti(id) ? playerHref(id) : calHref(id);
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
-// the drop box's text, which depends on whether there is a backend and on the mode
+// the drop box's text, which depends on whether there is a backend
 function dropText() {
   if (busy || $("choice").classList.contains("on")) return;
-  $("chooseBtn").hidden = false; $("formats").hidden = false;
-  $("drop").classList.remove("busy");
-  if (noBackend) {
-    $("dropTitle").textContent = "Label a video from this computer";
-    $("dropSub").textContent = "No backend is running, so there is no detection. The video plays here and is never uploaded.";
-    $("modeNote").hidden = true;
-  } else {
-    $("dropTitle").textContent = labelMode ? "Drop a video to label" : "Drop a game video";
-    $("dropSub").textContent = "Drag it here, or";
-    $("modeNote").hidden = !labelMode;
-  }
+  $("chooseBtn").hidden = noBackend; $("formats").hidden = noBackend;
+  $("drop").classList.toggle("busy", noBackend);
+  $("dropTitle").textContent = noBackend ? "No backend is running" : "Drop a game video";
+  $("dropSub").textContent = noBackend
+    ? "Videos are uploaded to the backend, which prepares them, detects the shots and plays them back. Start the backend and this page picks it up."
+    : "Drag it here, or";
 }
 
 // what a video's card says: state group (for the filters), the pill on the thumbnail, the line under the name
 function stateOf(v) {
   const j = v.job, sheets = v.gates ? plural(v.gates, "sheet") : "";
+  if (MultiCam.isMulti(v.id)) {   // no calibration or detection: ready as soon as it is here (the original plays while the proxy is made)
+    const run = j && j.state === "running" && j.steps.find(s => s.state === "running");
+    return { g: "ready", pill: "Multi-camera", dot: "#a78bfa", pct: run ? Math.round(run.progress * 100) : null,
+      meta: `${plural(MultiCam.shotCount(v.id), "shot")} preloaded` };
+  }
   if (j && (j.state === "queued" || j.state === "running")) {
     const st = j.steps.find(s => s.state === "running") || j.steps.find(s => s.state === "pending");
     const pct = st ? Math.round(st.progress * 100) : 0;
@@ -237,10 +278,10 @@ function render() {
   const shown = videos.filter(v => (filter === "all" || states.get(v.id).g === filter) && (!q || v.id.toLowerCase().includes(q)));
   if (!shown.length) { setRows(`<p class="note">No video matches.</p>`); return; }
   setRows(shown.map(v => {
-    const s = states.get(v.id), i = videos.indexOf(v);
+    const s = states.get(v.id), i = videos.indexOf(v), multi = MultiCam.isMulti(v.id);
     let act = null;
-    if (labelMode) act = ["Label", labelHref(v.id)];
-    else if (s.g === "ready") act = ["View shots", playerHref(v.id)];
+    if (multi) act = ["View shots", playerHref(v.id)];
+    else if (s.g === "ready") act = ["View shots", shotsHref(v.id)];
     else if (s.g === "cal") act = ["Calibrate", calHref(v.id)];
     const href = act ? act[1] : calHref(v.id);
     return `<article class="vcard">
@@ -256,10 +297,17 @@ function render() {
         <div class="popwrap">
           <button type="button" class="iconbtn more" data-pop="m${i}" aria-expanded="false" aria-label="More actions for ${esc(v.id)}">${MORE}</button>
           <div class="pop menu" id="m${i}" role="menu" hidden>
-            <a role="menuitem" href="${calHref(v.id)}">Calibrate${v.gates ? `<small>${plural(v.gates, "sheet")}</small>` : ""}</a>
-            ${v.shots !== null ? `<a role="menuitem" href="${playerHref(v.id)}">Shots<small>${v.shots}</small></a>`
-              : `<span>Shots<small>not run yet</small></span>`}
-            <a role="menuitem" href="${labelHref(v.id)}" title="Confirm the shots by hand and export them as a CSV">Label<small>by hand</small></a>
+            ${multi ? `<a role="menuitem" href="${playerHref(v.id)}">Shots<small>${MultiCam.shotCount(v.id)} preloaded</small></a>`
+              : `<a role="menuitem" href="${calHref(v.id)}">Calibrate${v.gates ? `<small>${plural(v.gates, "sheet")}</small>` : ""}</a>
+            ${v.shots !== null ? `<a role="menuitem" href="${shotsHref(v.id)}">Shots<small>${v.shots}</small></a>`
+              : `<span>Shots<small>not run yet</small></span>`}`}
+            <hr role="separator">
+            <button type="button" role="menuitem" data-cam="${multi ? "static" : "multi"}" data-id="${esc(v.id)}"
+              title="${multi ? "Calibrate it and detect its shots (its saved calibration and shots, if any, come back)"
+                : "Skip calibration and open it in the player with preloaded shots (its detections are kept)"}">${
+              multi ? "Use as static camera" : "Use as multi-camera"}</button>
+            <button type="button" role="menuitem" class="danger" data-del="${esc(v.id)}"${s.g === "proc"
+              ? ` disabled title="Wait for the processing to finish"` : ""}>Delete video…</button>
           </div>
         </div>
       </div>
@@ -297,18 +345,18 @@ async function refresh() {
     noBackend = !!e.noBackend; setBackend("err"); dropText();
     if (noBackend) {
       showMsg(""); $("chips").innerHTML = "";
-      setRows(`<p class="note">No backend is running, so there are no videos here.
-        Labelling works without it: <a href="label.html?local">label a video from this computer</a>.</p>`);
+      setRows(`<p class="note">No backend is running, so there are no videos here.</p>`);
     } else showMsg("Cannot reach the backend: " + e.message);
   }
   const active = (videos || []).some(v => v.job && (v.job.state === "queued" || v.job.state === "running"));
   timer = setTimeout(refresh, active ? 1500 : 8000);
 }
 
-function upload(f) {
+// camera: "static" or "multi", as answered in askCamera; kept for the new video's id once the upload is done
+function upload(f, camera) {
   busy = true;
-  $("choice").classList.remove("on");
-  $("chooseBtn").hidden = true; $("formats").hidden = true; $("modeNote").hidden = true;
+  $("choice").classList.remove("on", "cam");
+  $("chooseBtn").hidden = true; $("formats").hidden = true;
   $("drop").classList.add("busy");
   $("upProg").hidden = false;
   $("dropTitle").textContent = `Uploading ${f.name}…`;
@@ -323,7 +371,12 @@ function upload(f) {
     bar.style.width = (loaded / total * 100).toFixed(1) + "%";
     const rate = loaded / Math.max(0.001, (performance.now() - t0) / 1000);
     $("dropSub").textContent = `${mb(loaded)} of ${mb(total)} · ${mb(rate)}/s`;
-  }, uploading.signal).then((d) => { uploading = null; location.href = openHref(d.id); })
+  }, uploading.signal).then((d) => {
+    uploading = null;
+    MultiCam.set(d.id, camera);
+    $("dropTitle").textContent = camera === "multi" ? "Opening the player…" : "Opening the calibration…";
+    location.href = openHref(d.id);
+  })
     .catch((e) => {
       uploading = null; reset();
       if (e.aborted) showMsg(`Upload of ${f.name} cancelled: nothing was kept.`, "warn");
@@ -333,35 +386,72 @@ function upload(f) {
 function reset() {
   busy = false;
   $("upProg").hidden = true; $("upProg").firstElementChild.style.width = "0";
-  $("choice").classList.remove("on"); $("choice").innerHTML = "";
+  $("choice").classList.remove("on", "cam"); $("choice").innerHTML = "";
   dropText();
+}
+
+// How was the game filmed? Resolves to "static" or "multi", or null when cancelled.
+const CAM_STATIC = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="13" height="10" rx="2"/><path d="m16 11 5-3v8l-5-3"/></svg>`;
+const CAM_MULTI = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="9" height="7" rx="1.6"/><rect x="12.5" y="13" width="9" height="7" rx="1.6"/><path d="M14 4.5h5.5a2 2 0 0 1 2 2V10M10 19.5H4.5a2 2 0 0 1-2-2V14"/></svg>`;
+function askCamera(f) {
+  return new Promise((resolve) => {
+    $("chooseBtn").hidden = true; $("formats").hidden = true;
+    $("dropTitle").textContent = "How was this game filmed?";
+    $("dropSub").textContent = f.name;
+    $("choice").innerHTML = `<div class="camopts">
+        <button type="button" class="camopt" data-cam="static"><span class="ic">${CAM_STATIC}</span><b>Static camera</b>
+          <span>One fixed camera over the sheets. You calibrate it, then the shots are detected.</span></button>
+        <button type="button" class="camopt" data-cam="multi"><span class="ic">${CAM_MULTI}</span><b>Multi-camera</b>
+          <span>Broadcast or edited footage with several angles. Opens straight in the player, shots preloaded.</span></button>
+      </div>
+      <button type="button" class="linkbtn" data-cam="">Cancel</button>`;
+    $("choice").classList.add("on", "cam");
+    $("choice").querySelector(".camopt").focus();
+    const done = (camera) => {
+      $("choice").onclick = null; document.removeEventListener("keydown", onKey);
+      $("choice").classList.remove("on", "cam"); $("choice").innerHTML = "";
+      resolve(camera);
+    };
+    const onKey = (e) => { if (e.key === "Escape") done(null); };
+    document.addEventListener("keydown", onKey);
+    $("choice").onclick = (e) => {
+      const b = e.target.closest("[data-cam]"); if (!b) return;
+      e.stopPropagation(); done(b.dataset.cam || null);
+    };
+  });
 }
 
 async function handleFile(f) {
   if (!f || busy) return;
   showMsg("");
-  if (noBackend) { location.href = "label.html?local&again"; return; }
+  if (noBackend) { showMsg("No backend is running, so the video cannot be uploaded."); return; }
   const ext = (f.name.match(/\.[^.]+$/) || [""])[0].toLowerCase();
   if (!EXTS.includes(ext)) { showMsg(`${f.name} is not a video type this tool reads (${EXTS.join(", ")}).`); return; }
+  busy = true;   // the drop box ignores other files while the question is up
+  const camera = await askCamera(f);
+  busy = false;
+  if (!camera) { reset(); return; }
   try { videos = await Backend.listVideos(); } catch (e) { /* the upload reports it */ }
   // the backend stores uploads under a cleaned-up name (API.md, POST /api/upload): compare with both
   const clean = (f.name.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^[_-]+|[_-]+$/g, "").slice(0, 60) || "video") + ext;
   const same = (videos || []).find(v => v.size === f.size && (v.source_name === f.name || v.source_name === clean ||
     (v.source_name || "").startsWith(clean.slice(0, -ext.length) + "_")));
-  if (!same) { upload(f); return; }
+  if (!same) { upload(f, camera); return; }
   $("chooseBtn").hidden = true; $("formats").hidden = true;
   $("dropTitle").textContent = `${f.name} is already here as “${same.id}”.`;
   $("dropSub").textContent = "Open it, or upload it again as a separate copy.";
-  $("choice").innerHTML = `<a class="btn primary" href="${openHref(same.id)}">Open ${esc(same.id)}</a>
+  $("choice").innerHTML = `<a class="btn primary" id="openSame" href="#">Open ${esc(same.id)}</a>
     <button type="button" id="again">Upload a copy</button><button type="button" id="cancel">Cancel</button>`;
   $("choice").classList.add("on");
-  $("again").onclick = (e) => { e.stopPropagation(); upload(f); };
+  // opening it applies the camera answer too; its calibration and detected shots stay on the backend either way
+  $("openSame").onclick = (e) => { e.preventDefault(); MultiCam.set(same.id, camera); location.href = openHref(same.id); };
+  $("again").onclick = (e) => { e.stopPropagation(); upload(f, camera); };
   $("cancel").onclick = (e) => { e.stopPropagation(); reset(); };
 }
 
 const drop = $("drop");
-// without a backend nothing can be uploaded: the labelling page opens on a file from this computer instead
-function choose() { if (busy) return; if (noBackend) location.href = "label.html?local"; else $("file").click(); }
+// without a backend nothing can be uploaded
+function choose() { if (!busy && !noBackend) $("file").click(); }
 drop.addEventListener("click", (e) => { if (!e.target.closest(".choice, a")) choose(); });
 $("file").addEventListener("change", () => { handleFile($("file").files[0]); $("file").value = ""; });
 ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
@@ -370,6 +460,49 @@ drop.addEventListener("drop", (e) => { e.preventDefault(); handleFile(e.dataTran
 // a file dropped outside the box should not replace the page
 window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("drop", (e) => { e.preventDefault(); if (!e.target.closest("#drop")) handleFile(e.dataTransfer.files[0]); });
+// a card's "Use as multi-camera / static camera": only this browser's note changes, never the backend's files
+$("rows").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-cam]"); if (!b) return;
+  MultiCam.set(b.dataset.id, b.dataset.cam);
+  document.body.click();   // closes the menu (ui.js)
+  lastHTML = ""; render();
+});
+// a card's "Delete video…": asks first, then the backend moves its files to its trash folder
+let delId = null;
+$("rows").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-del]"); if (!b) return;
+  const v = (videos || []).find(x => x.id === b.dataset.del); if (!v) return;
+  document.body.click();   // closes the menu (ui.js)
+  delId = v.id;
+  const parts = ["The video",
+    v.source && v.proxy ? "its light copy" : null, v.gates ? "its calibration" : null,
+    v.shots !== null && !MultiCam.isMulti(v.id) ? `its ${plural(v.shots, "detected shot")}` : null].filter(Boolean);
+  const list = parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0];
+  $("delTitle").textContent = `Delete “${v.id}”?`;
+  $("delWhat").textContent = `${list} will leave this list.`;
+  $("delMsg").className = "msg err"; $("delMsg").textContent = "";
+  $("delOk").disabled = false; $("delOk").textContent = "Delete video";
+  $("delDlg").showModal();
+  $("delCancel").focus();
+});
+$("delCancel").addEventListener("click", () => $("delDlg").close());
+$("delOk").addEventListener("click", async () => {
+  const id = delId;
+  $("delOk").disabled = true; $("delOk").textContent = "Deleting…";
+  try {
+    const r = await Backend.deleteVideo(id);
+    MultiCam.set(id, "static");   // forget this browser's note about it too
+    thumbs.delete(id);
+    $("delDlg").close();
+    showMsg(`“${id}” was deleted. Its files are in the backend’s ${r.trash || "trash"} folder.`, "ok");
+    refresh();
+  } catch (e) {
+    $("delOk").disabled = false; $("delOk").textContent = "Delete video";
+    $("delMsg").textContent = /no such API route/.test(e.message)
+      ? "This backend cannot delete videos." : `Could not delete it: ${e.message}.`;
+    $("delMsg").classList.add("on");
+  }
+});
 $("chips").addEventListener("click", (e) => { const b = e.target.closest("[data-f]"); if (b) { filter = b.dataset.f; render(); } });
 $("search").addEventListener("input", () => { if (videos) render(); });
 window.addEventListener("beforeunload", (e) => { if (uploading) e.preventDefault(); });

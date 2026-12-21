@@ -26,7 +26,7 @@ To plug in another engine, either:
   is required by the GUI.
 * While no backend answers, the gateway itself answers every `/api/` request with 503 and
   `{"error": "no backend is running at ...", "no_backend": true}`. The facade marks that
-  error (`error.noBackend`), and the pages fall back to labelling videos from the computer.
+  error (`error.noBackend`), and the pages say that no backend is running.
   A backend's own errors pass through unchanged, so it should not use `no_backend`.
 * `v` is a video id: the video's file name without its extension. Ids are case-sensitive.
 
@@ -40,17 +40,18 @@ the editor halves every click. Videos of any size or aspect ratio are scaled to 
 
 | method and path | answer | used by |
 |---|---|---|
-| `GET /api/videos` | `{"videos": [Video]}` | home page, labelling |
+| `GET /api/videos` | `{"videos": [Video]}` | home page, player |
 | `POST /api/upload?name=<file name>` | `{"id", "source"}` | home page |
+| `POST /api/delete?v=` | `{"id", "trash", "moved"}` | home page |
 | `GET /api/frame?v=&mode=&t=` | JPEG, 1280×720 | editor |
-| `GET /api/calib?v=` | CalibrationInfo | editor, labelling (sheet names) |
+| `GET /api/calib?v=` | CalibrationInfo | editor |
 | `POST /api/calib?v=` | SaveResult | editor |
 | `POST /api/process?v=` | Job | editor |
 | `GET /api/job?v=` | Job, or `{"state": "none"}` | editor |
-| `GET /api/shots?v=` | Shots | editor, player, labelling |
+| `GET /api/shots?v=` | Shots | editor, gamesheets |
 | `GET /api/shots` | `{"videos": [Shots]}` | player |
 | `GET /api/positions?v=` | Positions | player |
-| `GET /api/video?v=&kind=` (and `HEAD`) | the video file | player, labelling |
+| `GET /api/video?v=&kind=` (and `HEAD`) | the video file | player |
 
 ### `GET /api/videos`
 
@@ -64,7 +65,7 @@ Every video the backend has, in display order.
 | `size` | integer or null | the original's size in bytes, same purpose |
 | `duration_s` | number or null | length in seconds, null if unknown |
 | `gates` | integer or null | sheets in its calibration; null: not calibrated |
-| `shots` | integer or null | deliveries found by the last run; null: never run (the labelling page then suggests nothing) |
+| `shots` | integer or null | deliveries found by the last run; null: never run |
 | `stale` | boolean | the calibration changed after the last run |
 | `job` | Job or null | its latest job since the backend started |
 
@@ -82,6 +83,17 @@ characters (`video` if nothing is left); if the id is taken (ignoring case), `_2
 is appended. The home page repeats this rule to notice a file that is already uploaded.
 
 Errors the GUI expects: 415 (not a video type, or unreadable), 400 (empty or interrupted).
+
+### `POST /api/delete?v=<id>`
+
+Takes the video off the list, with everything made from it: original, proxy, calibration, shots,
+stone positions, run folders and cached frames. Nothing should be erased: this backend moves the
+files to `data/trash/<id>-<time>/`, keeping their paths, and answers
+`{"id", "trash": "data/trash/<id>-<time>", "moved": [paths]}`. Putting the files back restores
+the video; deleting that folder frees the space. The id is free again for a new upload.
+
+Errors the GUI expects: 404 (unknown video), 409 (a job for it is queued or running). A backend
+without this route answers 404 `no such API route`, and the home page says it cannot delete.
 
 ### `GET /api/frame?v=<id>&mode=<mode>&t=<seconds>`
 
@@ -190,7 +202,7 @@ the job. This backend's steps are `proxy`, `detect` (motion at the hog lines), `
 stone detector confirms or rejects each delivery), `positions` (where the stones stop) and
 `summary`; `verify` and `positions` never fail a job: without the stone model or houses they
 finish with a `note` saying they were skipped. The editor then the editor then asks for `job` once a second until `state` is `done` or `error`,
-and opens the player when it is `done`. If the calibration is saved again while a job runs,
+and opens the gamesheets (then the player) when it is `done`. If the calibration is saved again while a job runs,
 the backend should run it again afterwards (`rerun`), so the results match what was saved.
 
 | field | type | meaning |
@@ -212,7 +224,7 @@ detector saw (null: unknown; the player then fits the timeline to the shots).
 | Shot field | type | meaning |
 |---|---|---|
 | `shot_idx` | integer | number of the delivery, from 0, in time order |
-| `time_s` | number | the estimated moment of release (the hand labels mark that moment): the hog-line crossing plus an offset learned from labelled videos, about −0.5 s for `out` and about −11 s for `in` |
+| `time_s` | number | the estimated moment of release: the hog-line crossing plus an offset measured on hand-timed videos, about −0.5 s for `out` and about −11 s for `in` |
 | `confidence` | number, 0–1 | after the stone check when there was one |
 | `sheet` | string | the gate's `sheet` label |
 | `direction` | `out` or `in` | `out`: delivered from the end the camera watches; `in`: delivered from the far end, seen arriving |
@@ -241,6 +253,15 @@ right), y along the sheet (+ = toward the back line).
 `unsettled` (it never did, e.g. people in the house: the steadiest layout seen is given),
 `no_house` (no house calibrated for that sheet and end) or `no_model` (no stone detector).
 `stones` is sorted by distance from the tee; only stones within 2.5 m of the tee are read.
+
+Optional, for the gamesheets (`sheets.html`), which draw what is there and skip what is not:
+
+| field | type | meaning |
+|---|---|---|
+| `sheet_stones` | [stone] | every stone in play after the shot, guards included (same fields as `stones`); drawn instead of `stones` when present |
+| `paths` | [{`kind`, `colour`, `points`}] | observed paths: `kind` `delivered` (the shot's stone) or `moved` (a stone it moved); `points` [[t, x_m, y_m]] in the house's frame, `[t, null, null]` where it was not seen |
+| stone `colour` | `red`, `yellow` or null | handle colour |
+| stone `change` | string | `delivered`, `moved`, `unchanged`, …: the stone marked as new is the `delivered` one (without it, the page compares with the previous shot into that house) |
 
 ### `GET /api/video?v=<id>&kind=proxy|source`
 

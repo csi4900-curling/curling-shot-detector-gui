@@ -128,7 +128,7 @@ pre.log { font-size: 11px; max-height: 180px; overflow: auto; background: var(--
   font-size: 12.5px; font-weight: 600; }
 .pills button[aria-pressed="true"] { background: var(--panel); color: var(--ink); box-shadow: var(--seg-shadow); }
 
-/* ---- the same top bar on every page: brand (home), the video, its three pages as tabs ---- */
+/* ---- the same top bar on every page: brand (home), the video, its pages as tabs ---- */
 .brand:hover .brand-name { color: var(--accent-ink); }
 .ctx { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .ctx::before { content: ""; width: 1px; height: 24px; background: var(--line); margin: 0 6px 0 4px; flex: none; }
@@ -148,7 +148,7 @@ pre.log { font-size: 11px; max-height: 180px; overflow: auto; background: var(--
 .appbar-in { position: relative; }
 @media (min-width: 1100px) {
   .appbar-in > .tabs { position: absolute; left: 50%; transform: translateX(-50%); }
-  .appbar-in > .ctx { max-width: calc(50% - 400px); }   /* a long name stops (…) before the tabs */
+  .appbar-in > .ctx { max-width: calc(50% - 350px); }   /* a long name stops (…) before the tabs */
   .ctx select, .ctx .name { min-width: 0; max-width: none; flex: 0 1 auto; }
 }
 @media (max-width: 900px) { .brand-name { display: none; } .ctx select, .ctx .name { max-width: 40vw; } }
@@ -189,7 +189,7 @@ pre.log { font-size: 11px; max-height: 180px; overflow: auto; background: var(--
 .rows .row.sel { background: var(--sel); }
 .rows .empty { padding: 8px 10px; color: var(--muted); font-size: 13px; margin: 0; }
 
-/* ---- a video's three pages (Calibrate, Shots, Label) share one layout: a card on each side of the video,
+/* ---- a video's pages (Calibrate, Shots) share one layout: a card on each side of the video,
    always the same widths, so the video keeps its place and size when switching between them ---- */
 .page.vgrid { --side: 340px; max-width: 1920px; padding: 12px clamp(8px, 1.5vw, 16px) 28px; display: grid; gap: 12px;
   align-items: start; grid-template-columns: var(--side) minmax(0, 1fr) var(--side); grid-template-areas: "left main right"; }

@@ -43,16 +43,21 @@
   dark.addEventListener("change", label);
 })();
 
-// The tabs in the top bar of a video's pages (#tabCal, #tabShots, #tabLabel): point them at `id`.
+// The tabs in the top bar of a video's pages (#tabCal, #tabShots): point them at `id`.
+// The Shots tab opens the gamesheets (sheets.html), from which a sheet opens the player at that shot.
 // hasShots false: the Shots tab is off (the video never went through detection). id null: all off.
+// A multi-camera video (multicam.js) has no calibration and no gamesheets: Calibrate is off and Shots
+// opens the player.
 function videoTabs(id, hasShots) {
   const v = id ? "?v=" + encodeURIComponent(id) : "";
-  [["tabCal", "calibrate.html"], ["tabShots", "player.html"], ["tabLabel", "label.html"]].forEach(([tid, page]) => {
+  const multi = typeof MultiCam !== "undefined" && MultiCam.isMulti(id);
+  [["tabCal", "calibrate.html"], ["tabShots", multi ? "player.html" : "sheets.html"]].forEach(([tid, page]) => {
     const a = document.getElementById(tid);
     if (!a) return;
-    const off = !id || (tid === "tabShots" && !hasShots);
+    const off = !id || (tid === "tabShots" && !hasShots && !multi) || (tid === "tabCal" && multi);
     if (off) { a.removeAttribute("href"); a.setAttribute("aria-disabled", "true"); }
     else { a.href = page + v; a.removeAttribute("aria-disabled"); }
-    if (tid === "tabShots") a.title = off ? "No shots yet: calibrate the video and run detection" : "The detected shots";
+    if (tid === "tabShots") a.title = multi ? "The preloaded shots" : off ? "No shots yet: calibrate the video and run detection" : "The detected shots";
+    if (tid === "tabCal") a.title = multi ? "Multi-camera videos are not calibrated" : "";
   });
 }

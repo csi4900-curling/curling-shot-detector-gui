@@ -5,9 +5,8 @@
 #   docker compose logs -f web          gateway log (each request, and errors reaching the backend)
 #   docker compose down
 #
-# The GUI starts with or without a backend. Without one, only Labelling works, on videos chosen on
-# this computer; detection needs the backend (its own repository, `docker compose up -d` there,
-# before or after this one). The backend joins the Docker network "csd" as csd-backend, where this
+# The GUI starts with or without a backend, but its pages need one (its own repository,
+# `docker compose up -d` there, before or after this one). The backend joins the Docker network "csd" as csd-backend, where this
 # gateway sends /api/ by default. Whichever starts first creates the network; the second prints a
 # warning that it already exists, which is expected. A backend elsewhere: set CSD_BACKEND_URL.
 services:

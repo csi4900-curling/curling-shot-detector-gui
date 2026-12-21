@@ -75,6 +75,10 @@ const Backend = (() => {
     // queue proxy (if missing) -> detection -> stone check -> positions -> summary; resolves to the job (see getJob)
     startDetection: (id) => call("POST", `process?${v(id)}`),
 
+    // moves the video and everything made from it (proxy, calibration, shots, positions) out of the
+    // backend's list, into its trash folder; resolves to {id, trash, moved}. Refused while a job runs.
+    deleteVideo: (id) => call("POST", `delete?${v(id)}`),
+
     // {state: none|queued|running|done|error, full, steps: [{name, label, state, progress, note}],
     //  log, error, result: {shots}, rerun, queue_position}
     getJob: (id) => call("GET", `job?${v(id)}`),
@@ -84,7 +88,8 @@ const Backend = (() => {
     getShots: (id) => call("GET", `shots?${v(id)}`),
 
     // settled stone positions: {video, houses, shots: [{shot_idx, status, t_settle, house, end,
-    //   stones: [{x_m, y_m, r_m, in_house, conf, px}]}], ends: [...]}; null when there are none yet
+    //   stones: [{x_m, y_m, r_m, in_house, conf, px, colour?, change?}], sheet_stones?, paths?}], ends: [...]};
+    //   null when there are none yet. sheet_stones and paths (optional) feed the gamesheets.
     async getPositions(id) {
       try { return await call("GET", `positions?${v(id)}`); }
       catch (e) { if (/no stone positions/.test(e.message)) return null; throw e; }
