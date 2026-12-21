@@ -11,8 +11,10 @@ wheelchair-curling project. It has three ways of working, which the home page of
 side.
 
 The **fixed camera** mode is the original app. You drop a video from a camera that never moves,
-mark the hog lines on a frame, and a separate detector backend finds every delivery; the
-*Labelling* page lets you confirm shots by hand and export a CSV. This mode's engine lives in its
+mark the hog lines (and houses) on a frame, and a separate detector backend finds every
+delivery. The home page lists these videos as cards, and each video has three tabs:
+*Calibrate*, *Shots* and *Label* (confirm shots by hand and export a CSV). There is no separate
+labelling mode on the home page any more. This mode's engine lives in its
 own repository (`curling-motion-trail-detector-api`), and this repository holds only its pages.
 
 The **single camera** mode follows the game state of one broadcast feed (the left/right
@@ -172,13 +174,17 @@ opens in the PySide6 app and the other way round.
 
 ### Fixed camera (`index.html`, `calibrate.html`, `player.html`, `label.html`)
 
-Unchanged from before the merge; `apps/gui/README.md` describes it in full.
+The redesigned pages from the `claude/ui-redesign` branch: video cards on the home page, one
+layout and top bar for a video's three tabs, light and dark themes. `apps/gui/README.md`
+describes them in full. The single and multi camera pages use the same top bar, with the two
+modes as its tabs.
 
 ## 6. Developing
 
 **Pages.** Plain HTML and JavaScript, no build and no libraries. Edit a file under
 `apps/gui/web/` and reload; with `scripts/dev.sh` there is nothing to restart. Shared styles are
-in `app.css` (light and dark themes through CSS variables). Keep API calls in the facades.
+in `app.css` (light and dark themes through CSS variables), and `ui.js` (loaded in every page's
+`<head>`) handles the theme button and the "?" popovers. Keep API calls in the facades.
 
 **Changing a contract.** Change `MODES_API.md` (or the service's `API.md`), then the service and
 the facade in the same commit, so the two sides never disagree.

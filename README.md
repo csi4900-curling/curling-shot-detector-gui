@@ -4,7 +4,7 @@ One web app for analysing curling video, from three engines:
 
 | mode | what it does | engine | code |
 |---|---|---|---|
-| **Fixed camera** (*Detection*, *Labelling*) | finds every delivery crossing the hog line in a fixed-camera video; label shots by hand and export a CSV | hog-line motion-trail detector (separate repository, [curling-motion-trail-detector-api](https://github.com/csi4900-curling/curling-motion-trail-detector-api)) | [`apps/gui`](apps/gui) |
+| **Fixed camera** (the home page's *Videos*) | finds every delivery crossing the hog line in a fixed-camera video; each video has *Calibrate*, *Shots* and *Label* tabs (label shots by hand, export a CSV) | hog-line motion-trail detector (separate repository, [curling-motion-trail-detector-api](https://github.com/csi4900-curling/curling-motion-trail-detector-api)) | [`apps/gui`](apps/gui) |
 | **Single camera** · game state | calibrates the rink on one broadcast feed, then reconstructs each throw: stone trajectories, the board before and after, points lying, ends and score | the app-workbench pipeline, from `gamestate-explorations` | [`services/gamestate`](services/gamestate) |
 | **Multi camera** · LLM video | cuts broadcast footage with camera changes into clips, and asks a vision model (local OpenAI-compatible server or Gemini) whether each clip shows a live throw | the pipeline from `llm-video-processing` | [`services/llm-video`](services/llm-video) |
 

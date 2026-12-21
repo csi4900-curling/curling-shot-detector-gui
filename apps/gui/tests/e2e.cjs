@@ -11,15 +11,18 @@
 //   redraw VIDEO [--run]       delete every sheet and draw it again with mouse clicks and drags at the
 //                              coordinates of VIDEO's saved calibration; --run then presses "Save & run"
 //                              and waits for the shot player
+//   houses VIDEO               remove VIDEO's houses (first camera segment) and click them again at the saved
+//                              coordinates, save and compare; then the player's house diagram (needs
+//                              shots/VIDEO_positions.json with a settled shot)
 //   upload FILE COPY_FROM      drop FILE on the home page, copy COPY_FROM's calibration in the editor,
 //                              run, wait for the shot player
 //   label VIDEO [OUT.csv]      on the labelling page of VIDEO (which has detections): the control rows; confirm suggestions and
 //                              shots of your own, undo, reload, export the CSV (also written to OUT.csv),
 //                              clear the list and load the CSV back
-//   label-upload FILE [OUT.csv]  switch the home page to Labelling, drop FILE (a video Chromium plays, e.g.
+//   label-upload FILE [OUT.csv]  open the home page for labelling (?mode=label), drop FILE (a video Chromium plays, e.g.
 //                              WebM; it must have no detections), confirm shots with the keyboard while it
 //                              plays, export the CSV
-//   label-local FILE [OUT.csv]  with no backend running: the home page in Labelling mode opens the labelling
+//   label-local FILE [OUT.csv]  with no backend running: the home page opens the labelling
 //                              page on a file from this computer (FILE, e.g. WebM), nothing is uploaded or
 //                              suggested; step buttons and keys, confirm a shot, export the CSV, reload and
 //                              open FILE again; the play button; Sheets 1 and Directions B leave one button
@@ -101,11 +104,11 @@ async function drawGate(page, g) {
 
 async function waitPlayer(page, vid, timeoutMs) {
   await page.waitForURL(u => u.pathname.endsWith("/player.html"), { timeout: timeoutMs });
-  await page.waitForFunction(() => /\d+ detections/.test(document.querySelector("#listCount").textContent));
+  await page.waitForFunction(() => /^\d+$/.test(document.querySelector("#listCount").textContent));
   const url = new URL(page.url());
   const count = parseInt(await page.textContent("#listCount"), 10);
-  const title = await page.textContent("#listTitle");
-  check(`player:${vid}`, url.searchParams.get("v") === vid && title.includes(vid), { url: page.url(), count });
+  const shown = (await page.textContent("#vidName")).trim();
+  check(`player:${vid}`, url.searchParams.get("v") === vid && shown === vid, { url: page.url(), count });
   return count;
 }
 
@@ -137,6 +140,46 @@ async function redraw(page, vid, run) {
   await page.click("#run");
   const n = await waitPlayer(page, vid, 15 * 60 * 1000);
   check(`run:${vid}`, n > 0, { detections: n, seconds: Math.round((Date.now() - t0) / 1000) });
+}
+
+// remove the first segment's houses and click them again (tee, back, front, left, right) at the saved
+// coordinates, save, and compare the file; then the player's house diagram, when positions exist
+async function housesFlow(page, vid) {
+  const get = async (path) => { const r = await page.request.get(`${base}/api/${path}`); return r.ok() ? r.json() : null; };
+  const orig = (await get(`calib?v=${encodeURIComponent(vid)}`)).calib;
+  const want = (orig.segments[0].houses || []).filter(h => [h.tee, ...h.pts].every(p => p[0] >= 0 && p[0] <= 640 && p[1] >= 0 && p[1] <= 360));
+  if (!want.length) { check(`houses:${vid}`, false, { error: "the calibration has no house inside the picture to redraw" }); return; }
+  await openCalib(page, vid);
+  page.on("dialog", d => d.accept());
+  while (await page.locator('#houses [data-ha="del"]').count()) await page.locator('#houses [data-ha="del"]').first().click();
+  for (const h of want) {
+    await page.click("#addHouse");
+    for (const p of [h.tee, ...h.pts]) { const [x, y] = await toScreen(page, p[0], p[1]); await page.mouse.click(x, y); }
+    const i = await page.evaluate(() => houses.length - 1);
+    await page.selectOption(`#houses .card[data-h="${i}"] [data-hf="sheet"]`, h.sheet);
+    await page.selectOption(`#houses .card[data-h="${i}"] [data-hf="end"]`, h.end);
+  }
+  const fits = await page.evaluate(() => houses.map(h => { const f = fitHouse(h); return f ? f.err : null; }));
+  await page.click("#save");
+  await page.waitForFunction(() => /^(Saved|No changes)/.test(document.querySelector("#msg").textContent.trim()));
+  const saved = (await get(`calib?v=${encodeURIComponent(vid)}`)).calib.segments[0].houses || [];
+  let maxErr = 0, same = saved.length === want.length;
+  want.forEach((h, i) => {
+    const s = saved[i];
+    if (!s || s.sheet !== h.sheet || s.end !== h.end) { same = false; return; }
+    [h.tee, ...h.pts].forEach((p, k) => { const q = [s.tee, ...s.pts][k]; maxErr = Math.max(maxErr, Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1])); });
+  });
+  check(`houses:${vid}`, same && maxErr <= 0.5 && fits.every(e => e !== null && e <= 3),
+    { houses: saved.length, max_point_error_px: Math.round(maxErr * 100) / 100, fit_px: fits.map(e => e && Math.round(e * 100) / 100) });
+  const pos = await get(`positions?v=${encodeURIComponent(vid)}`);
+  if (!pos) return;
+  const shown = pos.shots.find(s => s.status === "settled" && s.stones.length);
+  if (!shown) return;
+  await page.goto(`${base}/player.html?v=${encodeURIComponent(vid)}&t=${shown.t_release}`);
+  await page.waitForFunction(() => !document.querySelector("#house").hidden && document.querySelectorAll("#houseSvg .stone").length > 0,
+    null, { timeout: 30000 });
+  const n = await page.evaluate(() => document.querySelectorAll("#houseSvg .stone").length);
+  check(`player-house:${vid}`, n === shown.stones.length, { stones_drawn: n, stones_in_api: shown.stones.length, shot: shown.shot_idx });
 }
 
 async function run(page, vid) {
@@ -206,8 +249,9 @@ async function label(page, id, out) {
   const sug = await page.evaluate(() => sugg.map(s => ({ shot_idx: s.shot_idx, t: s.t, sheet: s.sheet, from: s.from, name: s.name })));
   const names = await page.evaluate(() => sheetNames);
   const buttons = await page.$$eval("#confirms [data-b]", bs => bs.map(b => [b.dataset.b, b.textContent, getComputedStyle(b).backgroundColor]));
-  // one row: end A's buttons, then end B's; the next row moves in the video, around play/pause
-  const rows = await page.evaluate(() => ["#confirms", ".ctrl .row2", ".ctrl .row3"].map(s => {
+  // under the video: the row that moves in it (around play/pause), then one row of confirm buttons (end A's, then
+  // end B's), and below the timeline which buttons to show
+  const rows = await page.evaluate(() => [".transport", "#confirms", ".which"].map(s => {
     const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }));
   const tops = await page.$$eval("#confirms [data-b]", bs => bs.map(b => Math.round(b.getBoundingClientRect().top)));
   const nav = await page.$$eval("#steps button", bs => bs.map(b => b.dataset.step || b.id));
@@ -232,8 +276,8 @@ async function label(page, id, out) {
   await page.keyboard.press("4");                              // same moment and sheet again: refused
   const dup = (await page.textContent("#flash")).trim();
   const farRow = await page.evaluate((t) => labels.findIndex(l => l.t === t), far);
-  await page.fill(`#labList [data-note="${farRow}"]`, 'missed, "far" shot');
-  await page.press(`#labList [data-note="${farRow}"]`, "Tab");
+  // the page has no note field any more; a note (as from an imported CSV) must still survive the round trip, quoted
+  await page.evaluate((i) => { labels[i].note = 'missed, "far" shot'; save(); }, farRow);
   await page.click('#labList [data-del="0"]');
   const afterDel = await page.evaluate(() => labels.length);
   await page.keyboard.press("Control+z");
@@ -276,9 +320,9 @@ async function labelUpload(page, file, out) {
   const t0 = Date.now();
   await page.goto(`${base}/?mode=label`);
   await page.waitForFunction(() => !document.querySelector("#rows").textContent.includes("Loading"));
-  const pressed = await page.getAttribute('.seg [data-mode="label"]', "aria-pressed");
-  const rows = await page.locator("#rows tr").count(), btns = await page.locator('td.act a.btn.primary[href^="label.html"]').count();
-  check("label-upload:home-mode", pressed === "true" && rows > 0 && btns === rows,
+  const note = await page.isVisible("#modeNote");
+  const rows = await page.locator("#rows .vcard").count(), btns = await page.locator('#rows .vact[href^="label.html"]').count();
+  check("label-upload:home-mode", note && rows > 0 && btns === rows,
     { drop_title: (await page.textContent("#dropTitle")).trim(), videos: rows, label_buttons: btns });
   await page.setInputFiles("#file", file);
   const choice = page.locator("#choice.on"), failed = page.locator("#msg.on");
@@ -290,9 +334,12 @@ async function labelUpload(page, file, out) {
   await page.waitForFunction(() => /No detection has been run/.test(document.querySelector("#sugNote").textContent));
   check("label-upload:no-suggestions", (await page.locator("#sugList .row").count()) === 0 && await page.evaluate(() => sugg === null),
     { video: id, seconds: Math.round((Date.now() - t0) / 1000), note: (await page.textContent("#sugNote")).trim().slice(0, 80) });
+  await page.click('[data-pop="playPop"]');                    // Source is under Playback
   await page.selectOption("#selSrc", "source");                // the proxy is H.264, which Playwright's Chromium lacks
+  await page.keyboard.press("Escape");                         // closes Playback
   await page.waitForFunction(() => vid.readyState >= 2, null, { timeout: 60000 });
   check("label-upload:video-plays", true, { source: await page.inputValue("#selSrc"), duration_s: await page.evaluate(() => vid.duration) });
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());   // the keys below go to the page
   await seekTo(page, 12.34);
   await page.keyboard.press("1");                              // sheet 1, from A
   await page.keyboard.press(" ");                              // play
@@ -402,6 +449,7 @@ async function labelLocal(page, file, out) {
     if (flow === "run") await run(page, args[0]);
     else if (flow === "unchanged") await unchanged(page, args.length ? args : ["proxy_01", "proxy_02", "proxy_03", "proxy_04", "proxy_05"]);
     else if (flow === "redraw") await redraw(page, args[0], args.includes("--run"));
+    else if (flow === "houses") await housesFlow(page, args[0]);
     else if (flow === "upload") await upload(page, args[0], args[1]);
     else if (flow === "label") await label(page, args[0], args[1]);
     else if (flow === "label-upload") await labelUpload(page, args[0], args[1]);

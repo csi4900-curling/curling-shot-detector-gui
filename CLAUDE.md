@@ -6,7 +6,8 @@ forwards /api/single/ to services/gamestate (CSD_SINGLE_URL, :8102), /api/multi/
 Pages call engines only through web/facades/ (backend.js, single.js, multi.js).
 Contracts: apps/gui/API.md (detector), apps/gui/MODES_API.md (camera modes), services/*/API.md (extras).
 Change a contract, its service and its facade together.
-Fixed camera pages: index, calibrate, player, label (apps/gui/README.md; labels stay in localStorage).
+Fixed camera pages: index (video cards, no mode switch), calibrate, player, label as one video's tabs
+(apps/gui/README.md; labels stay in localStorage). Every page: app.css + ui.js (theme, popovers), same top bar.
 Single camera: web/single.html + services/gamestate/api (adapter over prototype/workbench.py; keep
 services/gamestate/AGENTS.md's evidence rules when touching the pipeline).
 Multi camera: web/multi.html + services/llm-video/api (runs src/ pipeline as a subprocess; ruff/basedpyright gates).
