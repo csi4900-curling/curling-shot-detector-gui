@@ -8,8 +8,10 @@
 <link rel="stylesheet" href="app.css">
 <script src="ui.js"></script>
 <style>
-/* the shared layout (app.css .vgrid): the shots on the left of the video, the house after the shot on the right;
-   under the video, the playback controls, then the selected shot and the timeline */
+/* the shared layout (app.css .vgrid): the throws on the left of the video, the selected throw on the right
+   (a static camera video: the board after it; a multi-camera video: the clip the vision model judged);
+   under the video, the playback controls, then the selected throw and the timeline */
+:root { --red: #d1342f; --yellow: #e0b100; }
 .transport .l { font-size: 13px; color: var(--muted); }
 .transport .l b { color: var(--ink); font-weight: 600; }
 .transport .l span { display: inline-flex; align-items: center; gap: 6px; }
@@ -19,59 +21,92 @@
 .now h1 { font-size: 26px; font-weight: 800; letter-spacing: -.03em; }
 .now .t { font-size: 18px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 .now .hint { color: var(--muted); }
-.dot.out { background: var(--dir-a); } .dot.in { background: var(--dir-b); }
+.dot.red { background: var(--red); } .dot.yellow { background: var(--yellow); } .dot.none { background: var(--muted); }
+.dot.throw { background: var(--accent); } .dot.clip { background: var(--muted); opacity: .5; } .dot.err { background: var(--err); }
 
-/* the timeline: every shot a stone on a strip of ice, the played part tinted */
+/* the timeline: every throw a stone on a strip of ice, the played part tinted */
 .timeline { position: relative; height: 56px; margin-top: 14px; border-radius: 16px; background: var(--surface2);
   border: 1px solid var(--line); cursor: pointer; }
 .timeline .played { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--played); border-radius: 16px 0 0 16px;
   pointer-events: none; }
 .timeline::before { content: ""; position: absolute; left: 14px; right: 14px; top: 50%; height: 2px; margin-top: -1px; background: var(--line); }
 .timeline .tick { position: absolute; top: 50%; width: 13px; height: 13px; border-radius: 50%; transform: translate(-50%, -50%);
-  border: 2px solid var(--surface2); }
-.timeline .tick.out { background: var(--dir-a); }
-.timeline .tick.in { background: var(--dir-b); }
-.timeline .tick.cur { width: 22px; height: 22px; border: 4px solid var(--ink); z-index: 2; }
+  border: 2px solid var(--surface2); background: var(--muted); }
+.timeline .tick.red { background: var(--red); } .timeline .tick.yellow { background: var(--yellow); }
+.timeline .tick.throw { background: var(--accent); }
+.timeline .tick.clip { width: 8px; height: 8px; border-width: 1px; opacity: .55; }
+.timeline .tick.cur { width: 22px; height: 22px; border: 4px solid var(--ink); z-index: 2; opacity: 1; }
 .timeline .head { position: absolute; top: -6px; bottom: -6px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 2px;
   pointer-events: none; z-index: 3; }
 .axis { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-/* settled stones in the far house (GET /api/positions) */
+/* the board after a throw (static camera), seen by the thrower: back line at the top */
 .house svg { width: 100%; max-width: 260px; display: block; margin: 0 auto; }
 .house.none svg { opacity: .45; }
 .house .ice { fill: var(--ice); }
 .house .r12 { fill: var(--house-blue); } .house .r8 { fill: var(--ice); } .house .r4 { fill: var(--house-red); } .house .btn { fill: var(--ice); }
 .house .cl { stroke: var(--house-line); stroke-width: .015; }
 .house .stone { fill: #8a929c; stroke: #39414b; stroke-width: .025; }
-.house .stone.new { stroke: var(--accent); stroke-width: .06; }
+.house .handle { fill: #c7ccd2; } .house .handle.red { fill: #d8322a; } .house .handle.yellow { fill: #f2c418; }
+.house .mark { fill: none; stroke: var(--accent); stroke-width: .05; }
+.house .ghost { fill: none; stroke: var(--ink); stroke-width: .025; stroke-dasharray: .06 .05; opacity: .45; }
+.house .path { fill: none; stroke: var(--accent); stroke-width: .05; stroke-linecap: round; stroke-linejoin: round; }
+.house .path.moved { stroke: var(--ink); stroke-width: .035; stroke-dasharray: .1 .08; opacity: .55; }
 .house .lab { fill: var(--muted); font-size: .16px; font-family: var(--font); }
 .house .hinfo { margin: 14px 0 0; font-size: 13px; color: var(--muted); }
 .house .hinfo b { color: var(--ink); font-weight: 600; }
-.house #btnSettle { margin-top: 12px; width: 100%; justify-content: center; height: 38px; border-radius: 999px; font-weight: 600; font-size: 13px; }
+.side-acts { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.side-acts button, .side-acts a { flex: 1; justify-content: center; height: 38px; border-radius: 999px; font-weight: 600; font-size: 13px; }
+dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 14px 0 0; font-size: 13px; }
+dl.facts dt { color: var(--muted); }
+dl.facts dd { margin: 0; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
+ul.lims { margin: 10px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); }
+
+/* the clip the vision model judged (multi-camera) */
+.clipcard img { width: 100%; display: block; border-radius: 12px; background: var(--surface2); min-height: 80px; }
+.verdict { font-weight: 700; } .verdict.yes { color: var(--ok); } .verdict.err { color: var(--err); }
+.clipcard details { margin-top: 10px; font-size: 13px; }
+.clipcard .note { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
+ol.steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; font-size: 13px; }
+ol.steps li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 2px 8px; align-items: center; }
+ol.steps li .nt { grid-column: 2; font-size: 12px; color: var(--muted); }
+ol.steps li .prog { grid-column: 2; }
+ol.steps .pending { color: var(--muted); } ol.steps .error { color: var(--err); } ol.steps .done { color: var(--ok); }
 
 .shots { padding: 20px 12px 10px; }
-.shots > .hd { padding: 0 8px; }
-.shots .pills { margin-left: auto; }
+.shots > .hd { padding: 0 8px; flex-wrap: wrap; }
+.shots .opt { margin-left: auto; font-size: 12.5px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
 .list { max-height: calc(100vh - 200px); min-height: 200px; }
 @media (max-width: 960px) { .list { max-height: 50vh; } }
-.list .row { grid-template-columns: 40px minmax(0, 1fr) auto 64px; }
+.list .row { grid-template-columns: 40px minmax(0, 1fr) auto; }
 .list .row.sel .tm { font-weight: 700; }
 .list .row .n { font-size: 13px; color: var(--muted); font-weight: 600; }
-.list .row .d, .list .row .c { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
-.list .row .c { justify-content: flex-end; }
-.list .row .bar { width: 24px; height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
-.list .row .bar i { display: block; height: 100%; background: var(--muted); }
+.list .row .d { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); max-width: 150px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list .row.off .tm, .list .row.off .n { opacity: .6; }
+.list .end { position: sticky; top: 0; z-index: 1; margin: 6px 0 2px; padding: 6px 10px; font-size: 11.5px; font-weight: 700;
+  letter-spacing: .08em; text-transform: uppercase; color: var(--muted); background: var(--panel); }
+.list .end:first-child { margin-top: 0; }
+.ctx .modetag { flex: none; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--sel); color: var(--accent-ink); }
+
+/* the analysis settings of a multi-camera video */
+#anaPop { width: 360px; max-height: calc(100vh - 220px); overflow: auto; }
+#anaPop .field { margin-bottom: 12px; }
+#anaPop .field input[type=text], #anaPop .field input[type=password], #anaPop .field input[type=number] { height: 38px; width: 100%; }
+#anaPop .check { flex-direction: row; align-items: center; font-weight: 500; }
+#anaPop .acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#anaPop .acts button { border-radius: 999px; }
+#anaLine { font-size: 12.5px; color: var(--muted); margin: 10px 0 0; }
 </style>
 </head>
 <body>
 <header class="appbar">
   <div class="appbar-in">
     <a class="brand" href="index.html" title="All videos"><svg class="logo" viewBox="-17 -17 34 34" aria-hidden="true"><circle class="lg-b" r="16"/><circle class="lg-i" r="10.5"/><circle class="lg-r" r="5.5"/><circle class="lg-i" r="1.8"/></svg><span class="brand-name">Curling Shot Detector</span></a>
-    <div class="ctx"><h1 class="name" id="vidName"></h1></div>
+    <div class="ctx"><h1 class="name" id="vidName"></h1><span class="modetag" id="camTag"></span></div>
     <nav class="tabs" aria-label="This video">
       <a id="tabCal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span>Calibrate</span></a>
       <a id="tabShots" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l5.5-3.5z" fill="currentColor"/></svg><span>Shots</span></a>
-      <a id="tabLabel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12.5V4.5a1 1 0 0 1 1-1h8l8 8-9 9z"/><circle cx="8.5" cy="8.5" r="1.4"/></svg><span>Label</span></a>
     </nav>
     <span class="spacer"></span>
     <div class="popwrap">
@@ -80,13 +115,16 @@
       </button>
       <div class="pop" id="helpPop" role="dialog" aria-label="Shots help" hidden>
         <h2>Shots</h2>
-        <p>Every jump starts a few seconds before the release (the lead-in, under Playback), so you see the whole delivery.
-          Times are the estimated release. <span class="dot out"></span> delivered from end A (the end the camera watches),
-          <span class="dot in"></span> from end B. In the house, an outlined stone is new or moved.</p>
+        <p data-cam="static">Every jump starts a few seconds before the stone crosses the hog line (the lead-in, under Playback),
+          so you see the whole delivery. Throws are listed by end, coloured by the stone’s handle. On the right, the board after
+          the throw: a blue ring marks the delivered stone, dashed rings where the stones it moved were.</p>
+        <p data-cam="multi">The video was cut into clips at the camera cuts, and a vision model judged whether each clip shows a
+          throw. Every jump starts a few seconds before the clip (the lead-in, under Playback). On the right, the frames the
+          model saw and its answer: correct it if it is wrong. Analysis settings are under Analysis.</p>
         <div class="keys">
-          <span>Previous / next shot</span><kbd>← →</kbd>
+          <span>Previous / next throw</span><kbd>← →</kbd>
           <span>Play or pause</span><kbd>Space</kbd>
-          <span>Replay this shot</span><kbd>R</kbd>
+          <span>Replay this throw</span><kbd>R</kbd>
         </div>
       </div>
     </div>
@@ -97,12 +135,8 @@
 <div class="page vgrid" id="layout">
   <section class="card shots vleft" aria-labelledby="listTitle">
     <div class="hd">
-      <h2 id="listTitle">Shots</h2><span class="count" id="listCount"></span>
-      <div class="pills" role="group" aria-label="Filter by end" id="endFilter">
-        <button type="button" data-end="" aria-pressed="true">All</button>
-        <button type="button" data-end="out" aria-pressed="false">From A</button>
-        <button type="button" data-end="in" aria-pressed="false">From B</button>
-      </div>
+      <h2 id="listTitle">Throws</h2><span class="count" id="listCount"></span>
+      <label class="opt" data-cam="multi" title="Also list the clips the model judged not to be a throw"><input type="checkbox" id="showClips"> other clips</label>
     </div>
     <div class="rows list" id="list"></div>
   </section>
@@ -113,65 +147,93 @@
     <div class="transport">
       <div class="l">
         <span id="clock"><b>0:00</b></span>
-        <span><i class="dot out"></i>A</span><span><i class="dot in"></i>B</span>
+        <span data-cam="static"><i class="dot red"></i>red</span><span data-cam="static"><i class="dot yellow"></i>yellow</span>
       </div>
       <div class="m">
-        <button type="button" class="round" id="btnPrev" aria-label="Previous shot" title="Previous shot (←)">
+        <button type="button" class="round" id="btnPrev" aria-label="Previous throw" title="Previous throw (←)">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 6v12l-8.5-6z"/><rect x="6" y="6" width="2.2" height="12" rx="1"/></svg></button>
-        <button type="button" class="round" id="btnReplay" aria-label="Replay this shot" title="Replay (R)">
+        <button type="button" class="round" id="btnReplay" aria-label="Replay this throw" title="Replay (R)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/></svg></button>
         <button type="button" class="round play" id="btnPlay" aria-label="Play" title="Play or pause (Space)">
           <svg id="icPlay" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
           <svg id="icPause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" hidden><rect x="6.5" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.2"/></svg></button>
-        <button type="button" class="round" id="btnNext" aria-label="Next shot" title="Next shot (→)">
+        <button type="button" class="round" id="btnNext" aria-label="Next throw" title="Next throw (→)">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 6v12l8.5-6z"/><rect x="15.8" y="6" width="2.2" height="12" rx="1"/></svg></button>
       </div>
-      <div class="r popwrap">
-        <button type="button" class="pillbtn" data-pop="playPop" aria-expanded="false" style="height: 44px">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Playback</button>
-        <div class="pop" id="playPop" role="dialog" aria-label="Playback settings" hidden style="width: 300px">
-          <label class="field">Source
-            <select id="selSrc">
-              <option value="proxy">Proxy (640×360, fast)</option>
-              <option value="source">Original video</option>
-              <option value="file">A file on this computer…</option>
-            </select>
-          </label>
-          <input id="file" type="file" accept="video/*" hidden>
-          <div class="field">
-            <label for="leadIn">Lead-in, seconds before the release</label>
-            <div class="row2">
-              <button type="button" id="leadDown" aria-label="Shorter lead-in">−</button>
-              <input id="leadIn" type="number" min="0" max="30" step="1" value="5">
-              <button type="button" id="leadUp" aria-label="Longer lead-in">+</button>
+      <div class="r">
+        <div class="popwrap" data-cam="multi">
+          <button type="button" class="pillbtn" data-pop="anaPop" aria-expanded="false" style="height: 44px">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="5"/></svg>Analysis</button>
+          <div class="pop up" id="anaPop" role="dialog" aria-label="Analysis settings" hidden>
+            <p class="sect">The vision model</p>
+            <label class="field">Model backend
+              <select id="optBackend"><option value="openai">Local server (OpenAI-compatible)</option><option value="gemini">Google Gemini</option></select></label>
+            <label class="field">Endpoint
+              <span class="row2"><input type="text" id="optEndpoint" spellcheck="false" autocomplete="off">
+                <button type="button" id="btnCheck" title="Ask this endpoint which models it serves" style="width:auto;padding:0 12px;font-size:13px">Check</button></span></label>
+            <label class="field">Model
+              <input type="text" id="optModel" list="modelList" spellcheck="false" autocomplete="off"><datalist id="modelList"></datalist></label>
+            <label class="field">What the model sees
+              <select id="optMode"><option value="sheet">One contact sheet per clip</option><option value="frames">The clip's frames</option></select></label>
+            <label class="field" id="fpsBox">Frames per second <input type="number" id="optFps" min="0.1" max="30" step="0.5"></label>
+            <label class="field">Requests at once <input type="number" id="optConc" min="1" max="32" step="1"></label>
+            <label class="field">Thinking <select id="optThinking"><option value="on">on</option><option value="off">off</option></select></label>
+            <label class="field">API key (this run only, never saved)
+              <input type="password" id="optKey" autocomplete="off" spellcheck="false" placeholder="from the service's .env"></label>
+            <label class="field check"><input type="checkbox" id="optReuse" checked> Reuse the clips already cut from this video</label>
+            <div class="acts"><button class="primary" id="btnAnalyse">Analyse</button><button id="btnCancel" hidden>Cancel</button></div>
+            <p id="anaLine"></p>
+          </div>
+        </div>
+        <div class="popwrap">
+          <button type="button" class="pillbtn" data-pop="playPop" aria-expanded="false" style="height: 44px">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Playback</button>
+          <div class="pop up" id="playPop" role="dialog" aria-label="Playback settings" hidden style="width: 300px">
+            <label class="field">Source
+              <select id="selSrc">
+                <option value="service">The video on the service</option>
+                <option value="file">A file on this computer…</option>
+              </select>
+            </label>
+            <input id="file" type="file" accept="video/*" hidden>
+            <div class="field">
+              <label for="leadIn">Lead-in, seconds before each throw</label>
+              <div class="row2">
+                <button type="button" id="leadDown" aria-label="Shorter lead-in">−</button>
+                <input id="leadIn" type="number" min="0" max="30" step="1" value="5">
+                <button type="button" id="leadUp" aria-label="Longer lead-in">+</button>
+              </div>
             </div>
           </div>
-          <label class="field"><span class="lab">Hide shots below<output id="minConfVal">0%</output></span>
-            <input id="minConf" type="range" min="0" max="0.95" step="0.05" value="0">
-          </label>
         </div>
       </div>
     </div>
     <div class="now" id="now"></div>
-    <div class="timeline" id="timeline" title="Click to jump to the nearest shot"></div>
+    <div class="timeline" id="timeline" title="Click to jump to the nearest throw"></div>
     <div class="axis" id="axis"></div>
   </section>
 
-  <section class="card house vright none" id="house" aria-labelledby="houseTitle">
-    <div class="hd"><h2 id="houseTitle">After a shot</h2><span class="tag" id="houseTag"></span></div>
-    <svg id="houseSvg" viewBox="-2.45 -2.75 4.9 5.5" role="img" aria-label="Where the stones stopped, seen from the thrower"></svg>
-    <p class="hinfo" id="houseInfo"></p>
-    <button type="button" class="soft" id="btnSettle" title="Show the moment the stones came to rest" hidden>Jump to settle</button>
+  <section class="card vright house none" id="side" aria-labelledby="sideTitle">
+    <div class="hd"><h2 id="sideTitle">After a throw</h2><span class="tag" id="sideTag"></span></div>
+    <div id="sideBody"></div>
   </section>
 </div>
-<script src="facades/backend.js"></script>
+<script src="facades/single.js"></script>
+<script src="facades/multi.js"></script>
+<script src="facades/modes.js"></script>
+<script src="cams.js"></script>
 <script>
-let DATA = null;   // {videos: {id: [shot, ...]}, durations: {id: seconds}}, from the backend (start())
+"use strict";
 const $ = (id) => document.getElementById(id);
 const vid = $("vid");
-let video = null, shots = [], cur = -1, fileURL = null, endFilter = "";
+const Q = new URLSearchParams(location.search), VID = Q.get("v"), CAM = Cams.fromURL(), MULTI = CAM === "multi";
+const F = Cams.facade(CAM);
+let results = null, all = [], shots = [], cur = -1, fileURL = null;
+let job = null, jobTimer = null, health = null;   // multi-camera: the analysis
+const OPTS_KEY = "csd-multi-options";
 
 function fmt(t) {
+  if (t === null || t === undefined || !isFinite(t)) return "–";
   const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = (t % 60).toFixed(1).padStart(4, "0");
   return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
@@ -182,174 +244,256 @@ function clock(t) {   // whole seconds
 }
 function lead() { const x = parseFloat($("leadIn").value); return isFinite(x) && x >= 0 ? x : 5; }
 function pref(k, v) { try { if (v === undefined) return localStorage.getItem("csd-player-" + k); localStorage.setItem("csd-player-" + k, v); } catch (e) { return null; } }
+const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const human = (s) => String(s || "").replace(/_/g, " ");
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const active = (j) => !!j && (j.state === "queued" || j.state === "running");
+function warn(html, kind = "warn") { $("warn").className = `msg ${kind}` + (html ? " on" : ""); $("warn").innerHTML = html || ""; }
 
-const esc = (x) => String(x).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-function warn(html) { $("warn").innerHTML = html; $("warn").classList.add("on"); }
+// what each throw is anchored on: a static throw's hog-line crossing, a clip's first frame
+const anchor = (e) => MULTI ? e.time_s : (e.detail && e.detail.crossing_time_s) ?? e.time_s;
+const colourOf = (e) => (e.detail && e.detail.delivered && e.detail.delivered.colour) || "";
+const duration = () => (results && results.duration_s) || vid.duration || Math.max(60, ...all.map(e => (e.end_s || e.time_s) + 10));
 
+// ---------------------------------------------------------------- the video
 function loadSource() {
-  const sel = $("selSrc").value;
-  if (!video) return;
-  $("warn").classList.remove("on");
-  if (sel === "file") { $("file").click(); return; }
-  vid.src = Backend.videoURL(video, sel);
+  if ($("selSrc").value === "file") { $("file").click(); return; }
+  warn("");
+  vid.src = F.videoURL(VID);
 }
 $("file").addEventListener("change", () => {
   const f = $("file").files[0]; if (!f) return;
   if (fileURL) URL.revokeObjectURL(fileURL);
-  fileURL = URL.createObjectURL(f); vid.src = fileURL; $("warn").classList.remove("on");
+  fileURL = URL.createObjectURL(f); vid.src = fileURL; warn("");
 });
 vid.addEventListener("error", async () => {
-  const sel = $("selSrc").value;
-  if (sel === "file") return;
-  const what = sel === "proxy" ? "proxy" : "original video", src = vid.getAttribute("src") || "";
-  let found = null;   // does the backend have the file?
-  try { found = (await fetch(src, { method: "HEAD", cache: "no-store" })).ok; } catch (e) { found = null; }
-  if (found !== false && !vid.canPlayType('video/mp4; codecs="avc1.64001E"')) {
-    warn(`This browser cannot play H.264 (MP4) video, so the ${what} of ${esc(video)} does not play here.
-      Open this page in Chrome, Edge, Safari or Firefox. The shot list and timeline still work.`);
-  } else if (found === false) {
-    warn(`The backend has no ${what} of ${esc(video)}. Videos are not kept in the repositories: put them in the backend
-      and make the proxies (see its README), switch Source under Playback, or choose a file on this computer.`);
-  } else if (found === true) {
-    warn(`This browser cannot decode the ${what} of ${esc(video)} (an unusual format or codec). Switch Source under Playback
-      to the proxy, which is always H.264 MP4.`);
-  } else {
-    warn(`Could not play the ${what} of ${esc(video)}: the backend did not answer.`);
-  }
+  if ($("selSrc").value === "file" || !vid.getAttribute("src")) return;
+  let found = null;   // does the service have the file?
+  try { found = (await fetch(vid.getAttribute("src"), { method: "HEAD", cache: "no-store" })).ok; } catch (e) { found = null; }
+  warn(found === false ? `The service has no recording of ${esc(VID)} any more. Choose a file on this computer under Playback.`
+    : found === true ? `This browser cannot play this video (MKV, AVI and some codecs do not play in browsers). The throws still list;
+      choose a playable copy on this computer under Playback, or play the file in a desktop player at the times shown.`
+    : `Could not play ${esc(VID)}: the service did not answer.`);
 });
 
-function selectVideo(v) {
-  video = v; $("vidName").textContent = v; pref("video", v);
-  document.title = `Shots · ${v} — Curling Shot Detector`;
-  videoTabs(v, true);
-  cur = -1;
-  refilter();
-  loadSource();
-  loadPositions(v);
-}
-// the shots shown: minimum confidence and end; the selected shot stays selected if it is still shown
+// ---------------------------------------------------------------- the throws
 function refilter() {
-  const mc = parseFloat($("minConf").value) || 0, keep = shots[cur];
-  shots = DATA.videos[video].filter(s => s.confidence >= mc && (!endFilter || s.direction === endFilter));
+  const keep = shots[cur];
+  shots = MULTI && !$("showClips").checked ? all.filter(e => e.kind === "throw") : all.slice();
   cur = keep ? shots.indexOf(keep) : -1;
   renderList(); renderTimeline(); showNow();
 }
-
+function clipClass(e) { return e.kind === "throw" ? "throw" : (e.detail.error && e.detail.model_verdict === null && !e.detail.overridden ? "err" : "clip"); }
 function renderList() {
-  $("listCount").textContent = shots.length;
-  $("list").innerHTML = shots.length ? shots.map((s, i) => {
-    const pct = Math.round(s.confidence * 100);
-    return `<button type="button" class="row" id="r${i}" data-i="${i}"><span class="n">#${s.shot_idx}</span><span class="tm">${fmt(s.time_s)}</span>
-      <span class="d"><span class="dot ${esc(s.direction)}"></span>${esc(s.sheet)} · ${s.direction === "out" ? "A" : "B"}</span>
-      <span class="c"><span class="bar"><i style="width:${pct}%"></i></span>${pct}%</span></button>`;
-  }).join("") : `<p class="empty">No shot matches the filters.</p>`;
+  const nThrows = all.filter(e => e.kind === "throw").length;
+  $("listCount").textContent = nThrows;
+  $("listTitle").textContent = nThrows === 1 ? "Throw" : "Throws";
+  if (!results) { $("list").innerHTML = `<p class="empty">${MULTI ? "No results yet." : "Not analysed yet."}</p>`; return; }
+  if (!shots.length) {
+    $("list").innerHTML = `<p class="empty">${all.length ? "No throws. Tick “other clips” to see every clip."
+      : MULTI ? "No clip: no camera cut showed a stone." : "No throw was detected in the analysed interval."}</p>`;
+    return;
+  }
+  const ends = new Map(((results.summary || {}).ends || []).map(e => [e.end_index, e]));
+  $("list").innerHTML = shots.map((e, i) => {
+    const d = e.detail || {}, endK = MULTI ? null : d.end_index || null, prevEnd = i ? (shots[i - 1].detail || {}).end_index || null : undefined;
+    const head = !MULTI && endK !== prevEnd ? `<div class="end">${endK ? `End ${esc(endK)}` : "End unknown"}${ends.get(endK) && ends.get(endK).end_score
+      ? " · " + Object.entries(ends.get(endK).end_score).map(([t, n]) => `${esc(t)} ${esc(n)}`).join(" – ") : ""}</div>` : "";
+    const n = MULTI ? (e.kind === "throw" ? all.filter(x => x.kind === "throw").indexOf(e) + 1 : "–") : all.indexOf(e) + 1;
+    const what = MULTI ? `<span class="dot ${clipClass(e)}"></span>${esc(e.kind === "throw" ? (e.confidence != null ? Math.round(e.confidence * 100) + "%" : "") : e.label.replace(/^c_\d+ · /, ""))}${d.overridden ? " ✎" : ""}`
+      : `<span class="dot ${colourOf(e) || "none"}"></span>${esc((d.delivered && d.delivered.team) || colourOf(e) || "")}${d.status && d.status !== "review_proposal" ? " · no board" : ""}`;
+    return head + `<button type="button" class="row${MULTI && e.kind !== "throw" ? " off" : ""}" id="r${i}" data-i="${i}"><span class="n">#${n}</span>
+      <span class="tm">${fmt(anchor(e))}</span><span class="d">${what}</span></button>`;
+  }).join("");
 }
 function renderTimeline() {
-  const dur = DATA.durations[video];
-  $("timeline").innerHTML = '<div class="played" id="played"></div>' + shots.map((s, i) =>
-    `<div class="tick ${esc(s.direction)}" id="k${i}" style="left:${(s.time_s / dur * 100).toFixed(3)}%"></div>`).join("") + '<div class="head" id="head"></div>';
+  const dur = duration();
+  $("timeline").innerHTML = '<div class="played" id="played"></div>' + shots.map((e, i) =>
+    `<div class="tick ${MULTI ? clipClass(e) : colourOf(e)}" id="k${i}" style="left:${(Math.min(anchor(e), dur) / dur * 100).toFixed(3)}%" title="${esc(fmt(anchor(e)) + " · " + e.label)}"></div>`).join("") +
+    '<div class="head" id="head"></div>';
   $("axis").innerHTML = [0, .25, .5, .75, 1].map(f => `<span>${clock(dur * f)}</span>`).join("");
   moveHead();
 }
 function showNow() {
-  const s = shots[cur];
-  $("now").innerHTML = s
-    ? `<h1>Shot #${s.shot_idx}</h1><span class="t">${fmt(s.time_s)}</span>
-       <span class="chip">Sheet ${esc(s.sheet)}</span>
-       <span class="chip"><span class="dot ${esc(s.direction)}"></span>From end ${s.direction === "out" ? "A" : "B"}</span>
-       <span class="chip">${Math.round(s.confidence * 100)}% confidence</span>${
-         s.stone_score !== undefined ? `<span class="chip">Stone ${s.stone_score >= 0.5 ? "seen" : "not seen"} at the hog line</span>` : ""}`
-    : `<span class="hint">${DATA.videos[video].length} shots. Pick one in the list, or press → to jump to the first.</span>`;
-  document.querySelectorAll(".row.sel, .tick.cur").forEach(e => { e.classList.remove("sel", "cur"); e.removeAttribute("aria-current"); });
-  if (s) {
+  const e = shots[cur];
+  if (!e) {
+    $("now").innerHTML = results && shots.length ? `<span class="hint">${plural(shots.length, MULTI && $("showClips").checked ? "clip" : "throw")}. Pick one in the list, or press → to jump to the first.</span>` : "";
+  } else if (MULTI) {
+    $("now").innerHTML = `<h1>${esc(e.label)}</h1><span class="t">${fmt(e.time_s)} – ${fmt(e.end_s || e.time_s)}</span>` +
+      (e.confidence != null ? `<span class="chip">${Math.round(e.confidence * 100)}% confidence</span>` : "") +
+      (e.detail.overridden ? `<span class="chip">Corrected by hand</span>` : "");
+  } else {
+    const d = e.detail || {};
+    $("now").innerHTML = `<h1>Throw ${all.indexOf(e) + 1}</h1><span class="t">${fmt(anchor(e))}</span>` +
+      (d.end_index ? `<span class="chip">End ${esc(d.end_index)}${d.throw_in_end ? `, throw ${esc(d.throw_in_end)}` : ""}</span>` : "") +
+      (colourOf(e) ? `<span class="chip"><span class="dot ${esc(colourOf(e))}"></span>${esc((d.delivered && d.delivered.team) || colourOf(e))}</span>` : "");
+  }
+  document.querySelectorAll(".row.sel, .tick.cur").forEach(x => { x.classList.remove("sel", "cur"); x.removeAttribute("aria-current"); });
+  if (e) {
     $("r" + cur).classList.add("sel"); $("r" + cur).setAttribute("aria-current", "true"); $("k" + cur).classList.add("cur");
     $("r" + cur).scrollIntoView({ block: "nearest" });
   }
-  renderHouse();
+  renderSide();
 }
 
-// ---------------------------------------------------------------- settled stones (GET /api/positions)
-// The diagram is in metres from the tee, as the thrower sees the house: its back at the top.
-const RINGS = [[1.829, "r12"], [1.219, "r8"], [0.610, "r4"], [0.152, "btn"]], STONE_R = 0.145, HALF_W = 2.375;
-let POS = null, posFor = new Map(), posTried = false;   // positions of the selected video; shot_idx -> result
-async function loadPositions(v) {
-  POS = null; posFor = new Map(); posTried = false; renderHouse();
-  let p = null;
-  try { p = await Backend.getPositions(v); } catch (e) { p = null; }
-  if (v !== video) return;   // another video was picked meanwhile
-  POS = p; posTried = true; posFor = new Map((p ? p.shots : []).map(r => [r.shot_idx, r]));
-  renderHouse();
-}
-function prevLayout(r) {   // the stones in that house after the previous shot there: what is new is marked
-  const before = POS.shots.filter(o => o.house === r.house && o.t_cross < r.t_cross && o.status === "settled");
-  return before.length ? before[before.length - 1].stones : [];
-}
-function renderHouse() {
-  // the card stays (an empty house) when the video has no positions, so the video keeps its size and place
-  const s = shots[cur], none = !POS || !POS.shots.length;
-  $("house").classList.toggle("none", none);
-  const r = s && !none ? posFor.get(s.shot_idx) : null;
-  $("houseTitle").textContent = s ? `After shot #${s.shot_idx}` : "After a shot";
-  $("houseTag").textContent = r && r.house ? `Sheet ${r.sheet} · end ${r.end}` : "";
-  let g = `<rect class="ice" x="${-HALF_W}" y="-2.75" width="${2 * HALF_W}" height="5.5" rx=".12"></rect>`;
+// ---------------------------------------------------------------- the right card
+function renderSide() { if (MULTI) renderClip(); else renderBoard(); }
+
+// Static camera: the board after the throw, in the service's rink coordinates (metres, tee at (0, 0), hog line at
+// y = hog_y_m, see services/gamestate/API.md), drawn as the thrower sees the house: the back of it at the top.
+const RINGS = [[1.829, "r12"], [1.219, "r8"], [0.610, "r4"], [0.152, "btn"]], HALF_W = 2.375;
+function boardSVG(d) {
+  const sign = (d.hog_y_m || 6.401) < 0 ? -1 : 1, P = (x, y) => [sign * x, sign * y];
+  const r = (d.dimensions && d.dimensions.stone_radius_m) || 0.139;
+  let g = `<defs><clipPath id="hclip"><rect x="${-HALF_W}" y="-2.75" width="${2 * HALF_W}" height="5.5"/></clipPath></defs>`;
+  g += `<rect class="ice" x="${-HALF_W}" y="-2.75" width="${2 * HALF_W}" height="5.5" rx=".12"></rect>`;
   g += RINGS.map(([rad, c]) => `<circle class="${c}" cx="0" cy="0" r="${rad}"></circle>`).join("");
   g += `<line class="cl" x1="0" y1="-2.75" x2="0" y2="2.75"></line><line class="cl" x1="${-HALF_W}" y1="0" x2="${HALF_W}" y2="0"></line>`;
   g += `<text class="lab" x="0" y="-2.55" text-anchor="middle">back</text><text class="lab" x="0" y="2.68" text-anchor="middle">toward the hog line</text>`;
-  let info = "", settle = null;
-  if (none) info = !posTried ? "" :
-    `Where the stones stopped is read for the houses marked in <a href="${esc($("tabCal").getAttribute("href") || "#")}">Calibrate</a>
-      (then run detection again). This video has none yet.`;
-  else if (!s) info = "Pick a shot to see where the stones stopped.";
-  else if (!r) info = "No position reading for this shot.";
-  else if (r.status === "no_house") info = `No house calibrated for sheet ${esc(r.sheet)} at the far end: add one in Calibrate.`;
-  else if (r.status === "no_model") info = "The backend has no stone detector, so positions were not read.";
-  else {
-    const prev = prevLayout(r);
-    g += r.stones.map(st => {
-      const isNew = st.new !== undefined ? st.new : !prev.some(o => Math.hypot(o.x_m - st.x_m, o.y_m - st.y_m) < 0.25);
-      return `<circle class="stone${isNew ? " new" : ""}" cx="${st.x_m}" cy="${-st.y_m}" r="${STONE_R}"><title>${
-        st.x_m.toFixed(2)} m across, ${st.y_m.toFixed(2)} m along, ${st.r_m.toFixed(2)} m from the tee${isNew ? " (new or moved)" : ""}</title></circle>`;
-    }).join("");
-    const n = r.stones.length, inH = r.stones.filter(st => st.in_house).length;
-    info = r.status === "settled"
-      ? `<b>${inH} in the house</b> · ${n} stone${n === 1 ? "" : "s"} · settled ${clock(r.t_settle)}`
-      : `Did not settle (people in the house?): best guess, ${n} stone${n === 1 ? "" : "s"}`;
-    settle = r.t_settle;
+  if (d.after || d.paths) {
+    g += `<g clip-path="url(#hclip)">`;
+    for (const p of d.paths || []) {
+      let dd = "", last = null;
+      for (const q of p.points) { const [x, y] = P(q[1], q[2]); dd += `${last !== null && q[0] - last < 1 ? "L" : "M"}${x.toFixed(3)} ${y.toFixed(3)}`; last = q[0]; }
+      g += `<path class="path${p.delivered ? "" : " moved"}" d="${dd}"></path>`;
+    }
+    const after = new Map((d.after || []).map(s => [String(s.id), s]));
+    for (const s of d.before || []) {
+      const a = after.get(String(s.id));
+      if (a && Math.hypot(a.x - s.x, a.y - s.y) <= 0.05) continue;
+      const [x, y] = P(s.x, s.y);
+      g += `<circle class="ghost" cx="${x.toFixed(3)}" cy="${y.toFixed(3)}" r="${r}"><title>before the throw: ${esc(s.colour || "?")}</title></circle>`;
+    }
+    for (const s of d.after || []) {
+      const [x, y] = P(s.x, s.y), col = s.colour === "red" || s.colour === "yellow" ? s.colour : "";
+      g += `<g><title>${esc(s.colour || "unknown colour")} · ${Math.hypot(s.x, s.y).toFixed(2)} m from the tee${s.change ? " · " + esc(human(s.change)) : ""}</title>
+        <circle class="stone" cx="${x.toFixed(3)}" cy="${y.toFixed(3)}" r="${r}"></circle>
+        <circle class="handle ${col}" cx="${x.toFixed(3)}" cy="${y.toFixed(3)}" r="${r * .55}"></circle>
+        ${s.change === "delivered" ? `<circle class="mark" cx="${x.toFixed(3)}" cy="${y.toFixed(3)}" r="${r + .06}"></circle>` : ""}</g>`;
+    }
+    g += `</g>`;
   }
-  $("houseSvg").innerHTML = g;
-  $("houseInfo").innerHTML = info;
-  $("btnSettle").hidden = settle === null || settle === undefined;
-  $("btnSettle").dataset.t = settle ?? "";
+  return `<svg viewBox="-2.45 -2.75 4.9 5.5" role="img" aria-label="Where the stones are after the throw, seen from the thrower">${g}</svg>`;
 }
-$("btnSettle").onclick = () => {
-  const t = parseFloat($("btnSettle").dataset.t);
-  if (!isFinite(t)) return;
-  const seek = () => { vid.pause(); vid.currentTime = t; };
-  if (vid.readyState >= 1) seek(); else vid.addEventListener("loadedmetadata", seek, { once: true });
-};
+function renderBoard() {
+  const e = shots[cur], d = (e && e.detail) || {}, hasBoard = !!(e && d.after && d.after.length);
+  $("side").classList.toggle("none", !hasBoard);
+  $("sideTitle").textContent = e ? `After throw ${all.indexOf(e) + 1}` : "After a throw";
+  $("sideTag").textContent = d.end_index ? `End ${d.end_index}` : "";
+  if (!results) { $("sideBody").innerHTML = boardSVG({}) + `<p class="hinfo">The board after each throw shows here once the video is analysed.</p>`; return; }
+  if (!e) { $("sideBody").innerHTML = boardSVG({}) + `<p class="hinfo">Pick a throw to see the board after it.</p>`; return; }
+  const R = (d.dimensions && d.dimensions.house_radius_m) || 1.829, r = (d.dimensions && d.dimensions.stone_radius_m) || 0.139;
+  const inH = (d.after || []).filter(s => Math.hypot(s.x, s.y) <= R + r).length;
+  const kin = d.kinematics || {}, ch = d.changes || {};
+  const info = !hasBoard ? (d.status && d.status !== "review_proposal" ? `No board for this throw${d.reason ? ": " + esc(human(d.reason)) : ""}.` : "No board for this throw.")
+    : `<b>${inH} in the house</b> · ${plural(d.after.length, "stone")} in play` + (d.settle_interval_s ? ` · settled ${clock(d.settle_interval_s[0])}` : "");
+  const facts = [
+    ["Points lying", d.points_lying ? Object.entries(d.points_lying).map(([t, n]) => `${esc(t)} ${esc(n)}`).join(" · ") : "–"],
+    ["Speed", kin.receiving_mean_speed_m_s != null ? `${esc(kin.receiving_mean_speed_m_s)} m/s at the receiving end` : "–"],
+    ["Curl", kin.lateral_curl_m != null ? `${esc(kin.lateral_curl_m)} m` : "–"],
+    ["Changes", esc(Object.entries(ch).filter(([, n]) => n).map(([k, n]) => `${n} ${human(k)}`).join(", ")) || "–"],
+  ];
+  $("sideBody").innerHTML = boardSVG(d) + `<p class="hinfo">${info}</p>
+    <dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+    <div class="side-acts">${d.settle_interval_s ? `<button type="button" class="soft" data-seek="${esc(d.settle_interval_s[0])}" title="Show the board settled">Jump to settle</button>` : ""}
+      ${d.crossing_time_s != null ? `<button type="button" data-seek="${esc(d.crossing_time_s)}" title="Show the hog-line crossing">Hog line</button>` : ""}</div>
+    ${(d.limitations || []).length ? `<ul class="lims">${d.limitations.map(l => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}`;
+}
+
+// Multi-camera: the clip the model judged, with its answer and the buttons to correct it; while an analysis
+// runs, its steps
+function verdictText(v) { return v === true ? "throw" : v === false ? "no throw" : "no answer"; }
+const ICON = { pending: "○", running: "◐", done: "✓", error: "✗" };
+function stepsHTML(j) {
+  return `<ol class="steps">${j.steps.map(s => `<li class="${esc(s.state)}"><span>${ICON[s.state] || "○"}</span><span>${esc(s.label)}</span>
+    ${s.state === "running" ? `<span class="prog"><i style="width:${Math.round((s.progress || 0) * 100)}%"></i></span>` : ""}
+    ${s.detail || s.note ? `<span class="nt">${esc([s.detail, s.note].filter(Boolean).join(" · "))}</span>` : ""}</li>`).join("")}</ol>`;
+}
+function renderClip() {
+  const e = shots[cur];
+  $("side").classList.remove("none", "house"); $("side").classList.add("clipcard");
+  if (active(job)) {
+    $("sideTitle").textContent = job.state === "queued" ? "Waiting to analyse" : "Analysing";
+    $("sideTag").textContent = job.state === "queued" && job.queue_position ? `#${job.queue_position} in line` : "";
+    $("sideBody").innerHTML = stepsHTML(job) + `<p class="note">${job.cancel_requested ? "Cancelling…" : "You can leave this page; the service keeps going."}</p>`;
+    return;
+  }
+  if (!results) {
+    $("sideTitle").textContent = "Not analysed yet"; $("sideTag").textContent = "";
+    $("sideBody").innerHTML = (job && job.state === "error" ? `<div class="msg err on">Failed: ${esc(job.error || "unknown error")}</div>` : "") +
+      `<p class="hinfo">The vision model has not looked at this video yet. Open <b>Analysis</b> under the video to check the settings and start it.</p>
+      <div class="side-acts"><button type="button" class="primary" id="sideAnalyse">Analyse now</button></div>`;
+    $("sideAnalyse").onclick = () => startAnalysis();
+    renderAnalysis();
+    return;
+  }
+  if (!e) {
+    $("sideTitle").textContent = "The clip"; $("sideTag").textContent = "";
+    const s = results.summary || {};
+    $("sideBody").innerHTML = `<p class="hinfo">Pick a throw to see the frames the model judged and its answer.</p>
+      <dl class="facts"><dt>Clips</dt><dd>${esc(s.n_clips)}</dd><dt>Model</dt><dd>${esc([s.backend, s.model].filter(Boolean).join(" · "))}${s.fake ? " · FAKE" : ""}</dd>
+      ${s.n_errors ? `<dt>Errored</dt><dd>${esc(s.n_errors)}</dd>` : ""}${s.n_pending ? `<dt>Not classified</dt><dd>${esc(s.n_pending)}</dd>` : ""}
+      ${s.n_overridden ? `<dt>Corrected</dt><dd>${esc(s.n_overridden)}</dd>` : ""}</dl>` +
+      ((results.links || []).length ? `<div class="side-acts">${results.links.map(l => `<a class="btn" href="${esc(Multi.url(l.href))}">${esc(l.label)}</a>`).join("")}</div>` : "");
+    return;
+  }
+  const d = e.detail, c = d.cut || {}, eff = d.overridden ? d.override : d.model_verdict;
+  $("sideTitle").textContent = `Clip ${d.clip}`; $("sideTag").textContent = d.input_mode_used ? `sent as ${d.input_mode_used}` : "";
+  const facts = [
+    ["Verdict", `<span class="verdict ${eff === true ? "yes" : eff === null ? "err" : ""}">${verdictText(eff)}</span>` +
+      (d.overridden ? ` <span class="muted">(yours; the model said ${verdictText(d.model_verdict)})</span>` : "")],
+    ["Confidence", d.confidence == null ? "–" : Number(d.confidence).toFixed(2)],
+    ["Reason", d.reason ? esc(d.reason) : "–"],
+    d.error ? ["Error", `<span class="verdict err">${esc(d.error)}</span>`] : null,
+    ["Camera cut", c.cut_time_s != null ? `at ${fmt(c.cut_time_s)}` + (c.source ? ` (${esc(c.source)})` : "") : "–"],
+  ].filter(Boolean);
+  $("sideBody").innerHTML = `<a href="${esc(Multi.url(d.sheet))}" target="_blank" rel="noopener" title="Open the contact sheet">
+      <img src="${esc(Multi.url(d.sheet))}" alt="Contact sheet of ${esc(d.clip)}: the frames the model judged" loading="lazy"></a>
+    <dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+    <div class="side-acts">
+      <button type="button" data-verdict="true" ${eff === true ? "disabled" : ""}>A throw</button>
+      <button type="button" data-verdict="false" ${eff === false ? "disabled" : ""}>Not a throw</button>
+    </div>
+    ${d.overridden ? `<div class="side-acts"><button type="button" class="soft" data-verdict="null">Back to the model's verdict</button></div>` : ""}
+    <p class="note">Corrections are saved with this run.</p>
+    ${d.description ? `<details><summary>What the model saw</summary><p>${esc(d.description)}</p></details>` : ""}
+    ${d.thinking ? `<details><summary>The model's reasoning</summary><pre class="log">${esc(d.thinking)}</pre></details>` : ""}`;
+}
+$("sideBody").addEventListener("click", async (ev) => {
+  const s = ev.target.closest("[data-seek]");
+  if (s) { seek(Number(s.dataset.seek), true); return; }
+  const b = ev.target.closest("button[data-verdict]"), e = shots[cur];
+  if (!b || !e || !MULTI) return;
+  b.disabled = true;
+  try { results = await Multi.setVerdict(VID, e.detail.clip, JSON.parse(b.dataset.verdict)); setResults(e.detail.clip); }
+  catch (err) { b.disabled = false; warn("Could not save the correction: " + esc(err.message), "err"); }
+});
+
+// ---------------------------------------------------------------- moving in the video
+function seek(t, pause) {
+  const go_ = () => { vid.currentTime = Math.max(0, t); if (pause) vid.pause(); else vid.play().catch(() => {}); };
+  if (vid.readyState >= 1) go_(); else vid.addEventListener("loadedmetadata", go_, { once: true });
+}
 function go(i) {
   if (!shots.length) return;
   cur = Math.max(0, Math.min(i, shots.length - 1));
-  const t = Math.max(0, shots[cur].time_s - lead());
-  const play = () => { vid.currentTime = t; vid.play().catch(() => {}); };
-  if (vid.readyState >= 1) play(); else vid.addEventListener("loadedmetadata", play, { once: true });
+  seek(anchor(shots[cur]) - lead());
   showNow();
 }
 function nearest(t) {
-  let best = 0; shots.forEach((s, i) => { if (Math.abs(s.time_s - t) < Math.abs(shots[best].time_s - t)) best = i; });
+  let best = 0; shots.forEach((e, i) => { if (Math.abs(anchor(e) - t) < Math.abs(anchor(shots[best]) - t)) best = i; });
   return best;
 }
 // "next" from the playhead when nothing is selected yet
 function nextIdx(dir) {
   if (cur >= 0) return cur + dir;
   const t = vid.currentTime || 0;
-  if (dir > 0) { const i = shots.findIndex(s => s.time_s > t + 0.5); return i < 0 ? shots.length - 1 : i; }
-  let i = -1; shots.forEach((s, j) => { if (s.time_s < t) i = j; }); return Math.max(0, i);
+  if (dir > 0) { const i = shots.findIndex(e => anchor(e) > t + 0.5); return i < 0 ? shots.length - 1 : i; }
+  let i = -1; shots.forEach((e, j) => { if (anchor(e) < t) i = j; }); return Math.max(0, i);
 }
 function togglePlay() { vid.paused ? vid.play().catch(() => {}) : vid.pause(); }
 function moveHead() {
-  if (!DATA || !video) return;
-  const dur = DATA.durations[video], pct = (Math.min(vid.currentTime || 0, dur) / dur * 100).toFixed(3) + "%";
+  const dur = duration(), pct = (Math.min(vid.currentTime || 0, dur) / dur * 100).toFixed(3) + "%";
   const h = $("head"); if (h) h.style.left = pct;
   const p = $("played"); if (p) p.style.width = pct;
   $("clock").innerHTML = `<b>${clock(vid.currentTime)}</b> / ${clock(dur)}`;
@@ -365,61 +509,170 @@ $("btnPlay").onclick = togglePlay;
 vid.addEventListener("play", playState); vid.addEventListener("pause", playState);
 $("list").addEventListener("click", (e) => { const r = e.target.closest(".row"); if (r) go(+r.dataset.i); });
 $("timeline").addEventListener("click", (e) => {
-  if (!DATA) return;
   const rect = $("timeline").getBoundingClientRect();
-  const t = (e.clientX - rect.left) / rect.width * DATA.durations[video];
-  if (shots.length) go(nearest(t));
+  const t = (e.clientX - rect.left) / rect.width * duration();
+  if (shots.length) go(nearest(t)); else seek(t, true);
 });
 vid.addEventListener("timeupdate", moveHead);
-$("selSrc").addEventListener("change", () => { pref("src", $("selSrc").value === "file" ? "" : $("selSrc").value); loadSource(); });
-$("minConf").addEventListener("input", () => { $("minConfVal").textContent = Math.round($("minConf").value * 100) + "%"; });
-$("minConf").addEventListener("change", () => { if (DATA) refilter(); });
+vid.addEventListener("loadedmetadata", () => { if (results && !results.duration_s) renderTimeline(); else moveHead(); });
+$("selSrc").addEventListener("change", loadSource);
 $("leadIn").addEventListener("change", () => pref("lead", $("leadIn").value));
 const stepLead = (d) => { $("leadIn").value = Math.max(0, Math.min(30, lead() + d)); pref("lead", $("leadIn").value); };
 $("leadDown").onclick = () => stepLead(-1);
 $("leadUp").onclick = () => stepLead(1);
-$("endFilter").addEventListener("click", (e) => {
-  const b = e.target.closest("[data-end]"); if (!b) return;
-  endFilter = b.dataset.end;
-  $("endFilter").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
-  if (DATA) refilter();
-});
+$("showClips").addEventListener("change", () => { pref("clips", $("showClips").checked ? "1" : ""); refilter(); });
 document.addEventListener("keydown", (e) => {
-  if (e.target.matches("input, select")) return;
+  if (e.target.matches("input, select, textarea")) return;
+  if (e.key === " " && e.target.matches("button, a")) return;
   if (e.key === "ArrowRight") { go(nextIdx(1)); e.preventDefault(); }
   else if (e.key === "ArrowLeft") { go(nextIdx(-1)); e.preventDefault(); }
   else if (e.key === " ") { togglePlay(); e.preventDefault(); }
   else if (e.key === "r") go(cur < 0 ? 0 : cur);
 });
 
-// initial state: ?v=proxy_01&t=123.4 jumps to the shot nearest t
+// ---------------------------------------------------------------- results
+function setResults(selClip) {
+  all = results ? [...results.events].sort((a, b) => a.time_s - b.time_s) : [];
+  const keepClip = selClip || (shots[cur] && shots[cur].detail && shots[cur].detail.clip);
+  shots = []; cur = -1;
+  refilter();
+  if (keepClip) { const i = shots.findIndex(e => e.detail && e.detail.clip === keepClip); if (i >= 0) { cur = i; showNow(); } }
+  videoTabs(VID, CAM, !!results);
+  const sm = (results && results.summary) || {};
+  if (sm.fake) warn(MULTI ? "<b>Fake pipeline:</b> made-up clips and verdicts, not computed from this video."
+    : "<b>Fake pipeline:</b> these throws are a built-in example, not results computed from this video.");
+}
+async function loadResults() {
+  try { results = MULTI ? await Multi.getResults(VID) : await Single.getResults(VID); }
+  catch (e) {
+    results = null;
+    if (e.noBackend) { warn(`The ${MULTI ? "multi-camera" : "static camera"} service is not running.`, "err"); return false; }
+    if (MULTI || e.status !== 404) { warn("Cannot read the results: " + esc(e.message), "err"); return false; }
+  }
+  setResults();
+  return true;
+}
+
+// ---------------------------------------------------------------- multi-camera: the analysis
+function savedOpts() { try { return JSON.parse(localStorage.getItem(OPTS_KEY) || "{}") || {}; } catch (e) { return {}; } }
+function saveOpts() {
+  const o = readOpts(); delete o.api_key; delete o.reuse;
+  try { localStorage.setItem(OPTS_KEY, JSON.stringify(o)); } catch (e) { /* not kept */ }
+}
+function defaults() { return (health && health.defaults) || { backend: "openai", mode: "sheet", fps: 1, concurrency: 1, thinking: "on" }; }
+function fillDefaults() {
+  const d = defaults(), s = savedOpts();
+  $("optBackend").value = s.backend || d.backend || "openai";
+  $("optEndpoint").value = s.endpoint || "";
+  $("optModel").value = s.model || "";
+  $("optMode").value = s.mode || d.mode || "sheet";
+  $("optFps").value = s.fps || d.fps || 1;
+  $("optConc").value = s.concurrency || d.concurrency || 1;
+  $("optThinking").value = s.thinking || d.thinking || "on";
+  backendChanged();
+}
+function backendChanged() {
+  const d = defaults(), g = $("optBackend").value === "gemini", b = health && health.backends;
+  $("optEndpoint").placeholder = (g ? d.gemini_endpoint : d.endpoint) || "";
+  $("optModel").placeholder = g ? (d.gemini_model || "gemini default") : (d.model || "auto: the model the server has loaded");
+  $("btnCheck").hidden = g;
+  $("modelList").innerHTML = (g ? [] : ((b && b.openai.models) || [])).map(m => `<option value="${esc(m)}">`).join("");
+  $("optKey").placeholder = b ? ((g ? b.gemini.key : b.openai.key) ? "set in the service (leave empty)" : (g ? "needed: none set in the service" : "none set (local servers rarely need one)"))
+    : "from the service's .env";
+  $("fpsBox").hidden = $("optMode").value !== "frames";
+}
+function readOpts() {
+  const o = { backend: $("optBackend").value, mode: $("optMode").value, thinking: $("optThinking").value,
+    fps: parseFloat($("optFps").value) || 1, concurrency: parseInt($("optConc").value, 10) || 1, reuse: $("optReuse").checked };
+  const ep = $("optEndpoint").value.trim(), model = $("optModel").value.trim(), key = $("optKey").value.trim();
+  if (ep) o.endpoint = ep;
+  if (model) o.model = model;
+  if (key) o.api_key = key;
+  return o;
+}
+$("optBackend").addEventListener("change", () => { $("optEndpoint").value = ""; $("optModel").value = ""; backendChanged(); saveOpts(); });
+$("optMode").addEventListener("change", () => { backendChanged(); saveOpts(); });
+["optEndpoint", "optModel", "optFps", "optConc", "optThinking"].forEach(id => $(id).addEventListener("change", saveOpts));
+$("btnCheck").addEventListener("click", async () => {
+  const ep = $("optEndpoint").value.trim() || defaults().endpoint;
+  $("anaLine").textContent = `Checking ${ep}…`;
+  try {
+    const h = await Multi.health(ep), o = h.backends.openai;
+    $("modelList").innerHTML = o.models.map(m => `<option value="${esc(m)}">`).join("");
+    $("anaLine").textContent = o.reachable ? `${ep} answers` + (o.models.length ? `: ${o.models.join(", ")}` : "") : `${ep} does not answer (${o.error || "no reply"})`;
+  } catch (e) { $("anaLine").textContent = "Check failed: " + e.message; }
+});
+let otherBusy = null;
+function renderAnalysis() {
+  const running = active(job);
+  $("btnAnalyse").disabled = running || !!otherBusy;
+  $("btnAnalyse").textContent = results ? "Analyse again" : "Analyse";
+  $("btnCancel").hidden = !running; $("btnCancel").disabled = !!(job && job.cancel_requested);
+  const sa = document.getElementById("sideAnalyse"); if (sa) sa.disabled = running || !!otherBusy;
+  $("anaLine").innerHTML = otherBusy && !running ? `${esc(Modes.message(otherBusy))} <a href="${esc(otherBusy.href)}">Open it</a>.`
+    : !job || job.state === "none" ? (health && !health.ready ? "The service cannot analyse yet: " + esc(health.problems.join(" ")) : "")
+    : esc({ queued: `Queued${job.queue_position ? " (#" + job.queue_position + " in line)" : ""}.`,
+        running: job.cancel_requested ? "Cancelling…" : "Analysing…",
+        done: job.result ? `Done: ${job.result.count} throws in ${job.result.clips} clips` + (job.result.pending ? `, ${job.result.pending} clips errored (analyse again to retry them)` : "") + "." : "Done.",
+        error: "Failed: " + (job.error || "unknown error"),
+        cancelled: "Cancelled. Clips already classified are kept; analysing again resumes." }[job.state] || job.state);
+}
+async function pollJob() {
+  clearTimeout(jobTimer);
+  const was = active(job);
+  try { job = await Multi.getJob(VID); } catch (e) { job = job || null; }
+  renderAnalysis();
+  if (active(job)) { renderSide(); jobTimer = setTimeout(pollJob, 1000); }
+  else if (was) { await loadResults(); renderSide(); }
+}
+async function startAnalysis() {
+  warn(""); saveOpts();
+  $("btnAnalyse").disabled = true;
+  otherBusy = await Modes.otherBusy("multi");   // checked again now, not only by the last poll
+  if (otherBusy) { renderAnalysis(); return; }
+  try { job = await Multi.analyze(VID, readOpts()); $("optKey").value = ""; renderAnalysis(); renderSide(); pollJob(); }
+  catch (e) {
+    renderAnalysis();
+    warn((e.status === 409 ? "Cannot analyse now: " : "Analysis refused: ") + esc(e.message) + " Check the settings under <b>Analysis</b>.", "err");
+  }
+}
+$("btnAnalyse").addEventListener("click", startAnalysis);
+$("btnCancel").addEventListener("click", async () => {
+  try { job = await Multi.cancel(VID); renderAnalysis(); renderSide(); pollJob(); } catch (e) { warn("Cancel failed: " + esc(e.message), "err"); }
+});
+
+// ---------------------------------------------------------------- start: ?v=<id>&cam=static|multi&t=<seconds>
 async function start() {
-  const q = new URLSearchParams(location.search);
-  let list;
-  try { list = await Backend.listShots(); }
-  catch (e) { videoTabs(null); $("listCount").textContent = ""; warn(`Cannot reach the backend: ${esc(e.message)}`); return; }
-  DATA = { videos: {}, durations: {} };
-  for (const x of list) {
-    DATA.videos[x.id] = x.shots;
-    const last = x.shots.length ? Math.max(...x.shots.map(s => s.time_s)) : 0;
-    DATA.durations[x.id] = x.duration_s || last + 30;   // length unknown: fit the shots
-  }
-  const ids = Object.keys(DATA.videos);
-  if (!ids.length) {
-    videoTabs(q.get("v"), false);
-    warn(`No video has detected shots yet. <a href="index.html">Add a video</a>, calibrate it and run detection.`); return;
-  }
-  const savedSrc = pref("src");
-  if (savedSrc && [...$("selSrc").options].some(o => o.value === savedSrc)) $("selSrc").value = savedSrc;
+  document.querySelectorAll("[data-cam]").forEach(el => { if (el.dataset.cam !== CAM) el.hidden = true; });
+  if (!VID) { videoTabs(null); warn(`No video given. <a href="index.html">Pick one</a>.`); return; }
+  $("vidName").textContent = VID; $("camTag").textContent = Cams.NAME[CAM];
+  document.title = `Shots · ${VID} — Curling Shot Detector`;
+  videoTabs(VID, CAM, false);
   const savedLead = pref("lead"); if (savedLead) $("leadIn").value = savedLead;
-  const startV = DATA.videos[q.get("v")] ? q.get("v") : (DATA.videos[pref("video")] ? pref("video") : ids[0]);
-  selectVideo(startV);
-  if (q.get("v") && !DATA.videos[q.get("v")]) {
-    $("warn").innerHTML = `“${esc(q.get("v"))}” has no detected shots yet: <a href="calibrate.html?v=${encodeURIComponent(q.get("v"))}">calibrate it</a>
-      and run detection. Showing ${esc(startV)}.`;
-    $("warn").classList.add("on");
+  $("showClips").checked = pref("clips") === "1";
+  let info = null;
+  try { info = (await F.listVideos()).find(x => x.id === VID) || null; }
+  catch (e) { warn(e.noBackend ? `The ${MULTI ? "multi-camera" : "static camera"} service is not running.` : "Cannot reach the service: " + esc(e.message), "err"); renderSide(); return; }
+  if (!info) { warn(`There is no video “${esc(VID)}” on the ${MULTI ? "multi-camera" : "static camera"} service. <a href="index.html">Back to the videos</a>.`, "err"); videoTabs(null); return; }
+  if (info.name) $("vidName").title = info.name;
+  loadSource();
+  if (MULTI) {
+    try { health = await Multi.health(); } catch (e) { health = null; }
+    fillDefaults();
+    Modes.watchOther("multi", (b) => { otherBusy = b; renderAnalysis(); });
+    job = info.job || null;
+    let startErr = null;   // the home page could not start the analysis after the upload
+    try { startErr = JSON.parse(sessionStorage.getItem("csd-multi-start-error") || "null"); sessionStorage.removeItem("csd-multi-start-error"); } catch (e) { /* none */ }
+    if (startErr && startErr.id === VID && !active(job)) warn(`The analysis did not start: ${esc(startErr.error)} Check the settings under <b>Analysis</b>, then press Analyse.`, "err");
   }
-  if (q.has("t") && shots.length) go(nearest(parseFloat(q.get("t"))));
+  if (!(await loadResults())) { renderSide(); return; }
+  if (!MULTI && !results) {
+    warn(`“${esc(VID)}” has no analysed throws yet: <a href="${esc(Cams.href("calibrate.html", VID, "static"))}">calibrate it and analyse it</a>.`);
+  }
+  if (MULTI) { renderAnalysis(); if (active(job)) pollJob(); }
+  renderSide();
+  const t = parseFloat(Q.get("t"));
+  if (Number.isFinite(t) && shots.length) go(nearest(t + (MULTI ? 0 : 2)));   // a static throw's time is 2 s before its crossing
 }
 start();
 </script>

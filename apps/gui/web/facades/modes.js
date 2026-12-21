@@ -1,26 +1,33 @@
-// Camera modes facade: one analysis at a time across the single and multi camera modes.
+// Camera modes facade: one analysis at a time across the static camera and multi-camera services.
 //
 // The two services run side by side and each queues its own jobs, but the GUI lets only one
-// mode analyse at a time, so two heavy pipelines never compete for the same machine (GPU,
-// memory, disk). Before starting an analysis, a page asks whether the other mode has one queued
-// or running (MODES_API.md: GET videos, each video's job), and keeps its Analyse button off
-// while it has. A mode whose service is not running is never busy.
+// analyse at a time, so two heavy pipelines never compete for the same machine (GPU, memory,
+// disk). Before starting an analysis, a page asks whether the other service has one queued or
+// running (MODES_API.md: GET videos, each video's job), and keeps its Analyse button off while
+// it has. A service that is not running is never busy.
+//
+// Modes are named by the service's mode: "single" (static camera, services/gamestate) and
+// "multi" (multi-camera, services/llm-video).
 "use strict";
 
 const Modes = (() => {
   const OTHER = { single: "multi", multi: "single" };
-  const NAME = { single: "single camera", multi: "multi camera" };
-  const PAGE = { single: "single.html", multi: "multi.html" };
+  const NAME = { single: "static camera", multi: "multi-camera" };
+  const CAM = { single: "static", multi: "multi" };
   const active = (j) => !!j && (j.state === "queued" || j.state === "running");
 
-  // {mode, name, page, video, state} for the mode's first queued or running analysis, or null
+  // {mode, name, video, href, state} for the mode's first queued or running analysis, or null.
+  // href: the page that shows that analysis (and can cancel it).
   async function busy(mode) {
     let r;
     try { r = await fetch(`api/${mode}/videos`, { cache: "no-store" }); } catch (e) { return null; }
     if (!r.ok) return null;   // includes the gateway's 503 when the service is not running
     let d = null; try { d = await r.json(); } catch (e) { return null; }
     const v = ((d && d.videos) || []).find(x => active(x.job));
-    return v ? { mode, name: NAME[mode], page: PAGE[mode], video: v.id, state: v.job.state } : null;
+    if (!v) return null;
+    const page = mode === "single" ? "calibrate.html" : "player.html";
+    return { mode, name: NAME[mode], video: v.id, state: v.job.state,
+      href: `${page}?v=${encodeURIComponent(v.id)}&cam=${CAM[mode]}` };
   }
 
   return {
@@ -43,6 +50,6 @@ const Modes = (() => {
 
     // what to tell the user while the other mode is busy (plain text)
     message: (b) => `A ${b.name} analysis is ${b.state === "queued" ? "queued" : "running"} (${b.video}). ` +
-      `Only one camera mode can analyse at a time: wait for it to finish, or cancel it on the ${b.name} page.`,
+      `Only one analysis runs at a time: wait for it to finish, or cancel it on that video's page.`,
   };
 })();
