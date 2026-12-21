@@ -1,24 +1,30 @@
-# Camera-mode services: the API the GUI expects
+# Camera services: the API the GUI expects
 
-The GUI has two camera modes besides the fixed-camera detector's pages (calibrate, shots, label):
+A video is added as filmed by a **static camera** or as **multi-camera** footage (the question on
+the home page), and lives on that camera's service:
 
-| mode | page | facade | service | gateway prefix | default address |
-|---|---|---|---|---|---|
-| Single camera (game state) | `web/single.html` | `web/facades/single.js` | `services/gamestate` | `/api/single/` | `http://csd-single:8102` (`CSD_SINGLE_URL`) |
-| Multi camera (LLM video) | `web/multi.html` | `web/facades/multi.js` | `services/llm-video` | `/api/multi/` | `http://csd-multi:8103` (`CSD_MULTI_URL`) |
+| camera (`cam`) | mode | pages | facade | service | gateway prefix | default address |
+|---|---|---|---|---|---|---|
+| `static` | `single` | `calibrate.html`, `sheets.html`, `player.html` | `web/facades/single.js` | `services/gamestate` | `/api/single/` | `http://csd-single:8102` (`CSD_SINGLE_URL`) |
+| `multi` | `multi` | `player.html` | `web/facades/multi.js` | `services/llm-video` | `/api/multi/` | `http://csd-multi:8103` (`CSD_MULTI_URL`) |
 
-The gateway strips the prefix: `GET /api/single/videos` reaches the single-camera service as
+The home page lists both services' videos. A video's pages name it by id and camera,
+`?v=<id>&cam=static|multi`, since each service has its own ids (`web/cams.js`).
+
+The gateway strips the prefix: `GET /api/single/videos` reaches the static camera service as
 `GET /videos`. As for the detector ([API.md](API.md)), the pages never build a service URL
 themselves; they call their facade, and the facade calls the endpoints below. While a service
 does not answer, the gateway answers its prefix with 503 and
-`{"error": "no single camera service is running at ...", "no_backend": true}` (or *multi*), and
+`{"error": "no static camera service is running at ...", "no_backend": true}` (or *multi-camera*), and
 the facade marks the error `noBackend` so the page can say so.
 
-The GUI lets only one camera mode analyse at a time: `web/facades/modes.js` reads the other
-mode's `videos` (a video whose `job` is `queued` or `running` makes it busy) and the pages keep
-*Analyse* off while it is busy. The services themselves do not check each other.
+The GUI lets only one service analyse at a time: `web/facades/modes.js` reads the other
+service's `videos` (a video whose `job` is `queued` or `running` makes it busy) and the pages keep
+*Analyse* off while it is busy (a multi-camera upload then waits to be started from its player).
+The services themselves do not check each other.
 
-Both services answer the same core endpoints, so both pages share one shape of code. Each
+Both services answer the same core endpoints, so the home page and the player share one shape
+of code. Each
 service documents what it adds (calibration, review, options) in its own `API.md`.
 
 ## Transport
@@ -41,6 +47,7 @@ service documents what it adds (calibration, review, options) in its own `API.md
 | `POST analyze?v=<id>` | JSON body of options (may be `{}`); answers Job, 409 when the video is not ready (e.g. not calibrated) |
 | `GET job?v=<id>` | Job, or `{"state": "none"}` |
 | `POST cancel?v=<id>` | Job |
+| `POST delete?v=<id>` | `{"id", "trash", "moved": [path]}`: moves the video and what was made from it into the service's trash folder (nothing is erased); 409 while it is queued or being analysed |
 | `GET results?v=<id>` | Results; 404 when there are none |
 | `GET video?v=<id>` (and `HEAD`) | the video file, answering `Range` (206) |
 

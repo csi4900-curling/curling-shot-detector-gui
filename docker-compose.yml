@@ -1,17 +1,16 @@
-# Curling shot detector mono-repo: the GUI and its gateway, the fixed-camera detector and the two
-# camera-mode services.
+# Curling shot detector mono-repo: the GUI and its gateway, the two camera services (static camera:
+# game state; multi-camera: LLM video) and the fixed-camera detector, which no page uses any more.
 # Settings come from the environment or a .env file next to this one (see .env.example).
 #
-#   docker compose up -d --build              GUI + detector + single camera + multi camera services
-#   docker compose up -d web detector         the GUI and the fixed-camera detector only
-#   docker compose up -d --build web          the GUI alone (labelling; detection needs the detector)
+#   docker compose up -d --build              GUI + static camera + multi-camera services + detector
+#   docker compose up -d --build web single multi   the GUI and the two camera services only
 #   docker compose logs -f web                gateway log
 #   docker compose down
 #
 # Then open http://localhost:${CSD_PORT:-8000}/. The gateway forwards
-#   /api/single/  to csd-single (services/gamestate, game state of one broadcast feed)
-#   /api/multi/   to csd-multi  (services/llm-video, LLM throw detection across camera cuts)
-#   /api/         to csd-backend (services/detector, the fixed-camera CV detector).
+#   /api/single/  to csd-single (services/gamestate: static camera videos, game state)
+#   /api/multi/   to csd-multi  (services/llm-video: multi-camera videos, LLM throw detection)
+#   /api/         to csd-backend (services/detector, the fixed-camera CV detector; no page uses it).
 # Every service may start, stop or restart on its own; the pages say when one is missing.
 # See docs/ONBOARDING.md.
 services:

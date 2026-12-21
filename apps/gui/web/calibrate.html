@@ -8,1100 +8,437 @@
 <link rel="stylesheet" href="app.css">
 <script src="ui.js"></script>
 <style>
-/* the shared layout (app.css .vgrid): the guide, camera segments and sheets on the left of the picture, the houses,
-   notes and Save on the right; under the picture, the time, then the background and the zoom */
-.vgrid > .panel { border-radius: 22px; padding: 18px 20px; }
-.bar { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-top: 12px; }
+/* a static camera video (services/gamestate): align the rink template on each camera of the frame,
+   save the calibration, then analyse; the editor on the left, the saved calibrations and the analysis
+   on the right */
+:root { --red: #d1342f; --yellow: #e0b100; }
+.calpage { max-width: 1600px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) 400px; align-items: start; }
+@media (max-width: 1100px) { .calpage { grid-template-columns: minmax(0, 1fr); } }
+.calpage > .msg { grid-column: 1 / -1; margin: 0; }
+.side { display: grid; gap: 16px; position: sticky; top: 12px; }
+@media (max-width: 1100px) { .side { position: static; } }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0; }
+.bar label { color: var(--muted); font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
 .bar .spacer { flex: 1; }
-.seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--surface2); gap: 2px; }
-.seg button { border: 0; background: transparent; color: var(--muted); border-radius: 999px; height: 32px; padding: 0 14px;
-  font-size: 13px; font-weight: 600; }
-.seg button[aria-pressed="true"] { background: var(--panel); color: var(--ink); box-shadow: var(--seg-shadow); }
-.zoom { display: inline-flex; gap: 6px; }
-.zoom button { height: 36px; min-width: 36px; justify-content: center; border-radius: 999px; padding: 0 12px; }
-.timebar { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 14px; color: var(--muted); font-size: 13px; }
-.timebar button { border-radius: 999px; padding: 4px 11px; font-size: 13px; }
-.timebar input[type=text] { border-radius: 999px; text-align: center; }
-.timebar input[type=range] { flex: 1; min-width: 180px; }
-.timebar input[type=text] { width: 76px; font-variant-numeric: tabular-nums; }
-.timebar.off { opacity: .55; }
-.timebar .shotnav { display: inline-flex; gap: 6px; align-items: center; }
-.stage { position: relative; overflow: hidden; touch-action: none; user-select: none; }
-.stage svg { width: 100%; height: 100%; display: block; cursor: default; }
-.stage svg.placing { cursor: crosshair; }
-.overlay-note { position: absolute; left: 10px; top: 10px; background: rgba(0, 0, 0, .78); color: #fff;
-  padding: 5px 9px; border-radius: 6px; font-size: 13px; pointer-events: none; display: none; max-width: 70%; }
-.overlay-note.on { display: block; }
-.loading { position: absolute; right: 10px; top: 10px; background: rgba(0, 0, 0, .78); color: #fff;
-  padding: 4px 9px; border-radius: 6px; font-size: 12px; display: none; pointer-events: none; }
-.loading.on { display: block; }
-.legend { position: absolute; right: 10px; bottom: 10px; background: rgba(0, 0, 0, .78); color: #fff;
-  padding: 4px 9px; border-radius: 6px; font-size: 12px; display: none; pointer-events: none; align-items: center; gap: 6px; }
-.legend.on { display: flex; }
-.legend i { display: inline-block; width: 90px; height: 8px; border-radius: 4px;
-  background: linear-gradient(90deg, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff); }
-.under { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: space-between; margin-top: 10px;
-  font-size: 12px; color: var(--muted); }
-.under #coords { font-variant-numeric: tabular-nums; min-width: 130px; }
-/* gate drawing: bright colours that read on the video in both themes */
-.band { fill: rgba(255, 214, 10, .14); stroke: #ffd60a; stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
-.hog { stroke: #ff453a; stroke-width: 2.5; vector-effect: non-scaling-stroke; pointer-events: none; }
-.dir { stroke: #32d74b; stroke-width: 2.5; vector-effect: non-scaling-stroke; pointer-events: none; }
-.dirhead { fill: #32d74b; pointer-events: none; }
-.guide { stroke: #32d74b; stroke-width: 1; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; pointer-events: none; opacity: .9; }
-.gauge { fill: rgba(218, 143, 255, .05); stroke: #f0c4ff; stroke-width: 1.5; vector-effect: non-scaling-stroke; cursor: move;
-  pointer-events: all; filter: drop-shadow(0 0 1px #000); }
-.lbl { fill: #fff; paint-order: stroke; stroke: #000; stroke-width: 3px; font-weight: 700; pointer-events: none;
-  font-family: system-ui, sans-serif; }
-.h { fill: #fff; stroke-width: 2.5; vector-effect: non-scaling-stroke; cursor: pointer; }
-.h.p { stroke: #ff453a; } .h.tip { stroke: #32d74b; } .h.gw, .h.gh { stroke: #c86bff; }
-.h.active { fill: #ffd60a; }
-.gate.dim { opacity: .55; }
-#bg.stale { opacity: .55; }
-.ghost { stroke: #ff453a; stroke-width: 2; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; pointer-events: none; }
-.ghost.trace { stroke: #32d74b; }
-.ghostpt { fill: #ff453a; pointer-events: none; }
-.ghostpt.trace { fill: #32d74b; }
-.side { max-height: calc(100vh - 24px); display: flex; flex-direction: column; }
-.side.vright { padding-bottom: 0; }
-@media (max-width: 1280px) { .side { max-height: none; } }
-.side .scroll { overflow: auto; flex: 1; margin: 0 -20px; padding: 0 20px; }
-.side h2 { margin: 14px 0 8px; font-size: 15px; font-weight: 700; }
-.side .scroll > h2:first-child { margin-top: 0; }
-.help { font-size: 13px; margin-bottom: 12px; border-radius: 14px; background: var(--surface2); padding: 10px 14px; }
-.help summary { cursor: pointer; font-weight: 600; color: var(--ink); }
-.help[open] { padding-bottom: 12px; }
-.help ol { padding-left: 18px; margin: 6px 0 0; }
-.help li { margin-bottom: 5px; }
-.key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 3px; }
-.card { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; }
-.card.sel { border-color: var(--accent); background: var(--sel); }
-.card .row1 { display: flex; gap: 6px; align-items: center; }
-.card .row1 input { width: 84px; font-weight: 600; }
-.card .row1 .id { color: var(--muted); font-size: 12px; flex: 1; }
-.card .row1 button { padding: 3px 7px; }
-.card .grid { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; align-items: center; margin-top: 6px;
-  font-size: 13px; }
-.card .grid label, .card .grid .lab { color: var(--muted); }
-.card .grid input[type=number] { width: 62px; }
-.card .grid > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; min-width: 0; }
-.card .warn { font-size: 12px; background: var(--warn-bg); color: var(--warn); border-radius: 6px; padding: 4px 7px; margin-top: 6px; }
-.card .hint { font-size: 12px; color: var(--muted); }
-.card details { margin-top: 6px; font-size: 13px; }
-.card details summary { color: var(--muted); cursor: pointer; }
-.card .xy { display: inline-flex; gap: 4px; align-items: center; }
-.card .xy input { width: 66px; }
-.btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
-.btns select { max-width: 170px; }
-.notes { display: block; color: var(--muted); font-size: 13px; margin-top: 8px; }
-.notes textarea { width: 100%; resize: vertical; margin-top: 4px; }
-.foot { position: sticky; bottom: 0; background: var(--panel); border-top: 1px solid var(--line); margin: 8px -20px 0;
-  padding: 12px 20px 16px; border-radius: 0 0 22px 22px; }
-.actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.actions button { flex: 1; justify-content: center; padding: 10px 14px; border-radius: 999px; font-weight: 600; }
-.job { margin-top: 8px; }
-.job h2 { font-size: 14px; }
-.job .step { display: grid; grid-template-columns: 18px 1fr; gap: 2px 6px; margin: 5px 0; font-size: 13px; }
-.job .step .ic { text-align: center; }
-.job .step .prog { grid-column: 2; }
-.job .step .note { grid-column: 2; font-size: 12px; color: var(--muted); }
-.job .step.done .ic { color: var(--ok); }
-.job .step.error .ic { color: var(--err); }
-.empty { color: var(--muted); font-size: 13px; padding: 6px 0 10px; }
-/* houses: tee + four points on the 12-ft ring; the fitted rings are drawn as a check */
-.ring { fill: none; stroke: #64d2ff; stroke-width: 1.2; vector-effect: non-scaling-stroke; pointer-events: none; opacity: .9; }
-.ring.r0 { stroke-width: 2; }
-.ring.bad { stroke: #ff453a; stroke-dasharray: 5 3; }
-.house.dim { opacity: .5; }
-.h.hp { stroke: #64d2ff; } .h.tee { stroke: #ff9f0a; }
-.hlbl { fill: #64d2ff; paint-order: stroke; stroke: #000; stroke-width: 3px; font-weight: 700; pointer-events: none;
-  font-family: system-ui, sans-serif; }
-.segbar { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 0 0 10px; font-size: 13px; color: var(--muted); }
-.segbar select { max-width: 190px; }
+input[type=number] { width: 90px; }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 8px 8px 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); position: relative; }
+.cal { display: grid; grid-template-columns: minmax(0, 520px) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 800px) { .cal { grid-template-columns: 1fr; } }
+#calCanvas { width: 100%; max-width: 520px; aspect-ratio: 960 / 1080; display: block; border-radius: 12px; cursor: grab;
+  touch-action: none; background: #20262b; }
+#calCanvas:focus-visible { outline: 2px solid var(--accent); }
+.howto { font-size: 13px; color: var(--muted); margin: 0 0 8px; }
+.howto b { color: var(--ink); }
+.cards2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cards2 figure { margin: 0; }
+.cards2 canvas { width: 100%; aspect-ratio: 960 / 1080; border-radius: 8px; display: block; }
+.cards2 figcaption { font-size: 12px; margin-top: 4px; }
+.cards2 figcaption.err { color: var(--err); }
+.saved { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 13px; }
+.saved li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.saved li button { margin-left: auto; height: 30px; font-size: 12.5px; padding: 0 10px; }
+.saved .muted { color: var(--muted); }
+ol.checklist { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 6px; font-size: 13px; }
+ol.checklist li { display: grid; grid-template-columns: 18px minmax(0, 1fr) 70px; gap: 8px; align-items: center; }
+ol.checklist li .nt { grid-column: 2 / -1; font-size: 12px; color: var(--muted); margin-top: -4px; }
+ol.checklist .pending { color: var(--muted); } ol.checklist .error { color: var(--err); } ol.checklist .done { color: var(--ok); }
+.teams { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 6px 0 12px; }
+.teams label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; }
+.teams label i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+.teams input { width: 100%; }
+.runacts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.runacts .primary, .runacts .btn { border-radius: 999px; padding: 9px 18px; }
+#runHint { font-size: 12.5px; color: var(--muted); margin: 8px 0 0; }
+.ctx .modetag { flex: none; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--sel); color: var(--accent-ink); }
 </style>
 </head>
 <body>
 <header class="appbar">
   <div class="appbar-in">
     <a class="brand" href="index.html" title="All videos"><svg class="logo" viewBox="-17 -17 34 34" aria-hidden="true"><circle class="lg-b" r="16"/><circle class="lg-i" r="10.5"/><circle class="lg-r" r="5.5"/><circle class="lg-i" r="1.8"/></svg><span class="brand-name">Curling Shot Detector</span></a>
-    <div class="ctx"><h1 class="name" id="vidName"></h1><span class="count" id="status" hidden></span></div>
+    <div class="ctx"><h1 class="name" id="vidName"></h1><span class="modetag" title="Calibrated, then analysed by the game state service">Static camera</span></div>
     <nav class="tabs" aria-label="This video">
       <a id="tabCal" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span>Calibrate</span></a>
       <a id="tabShots"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l5.5-3.5z" fill="currentColor"/></svg><span>Shots</span></a>
-      <a id="tabLabel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12.5V4.5a1 1 0 0 1 1-1h8l8 8-9 9z"/><circle cx="8.5" cy="8.5" r="1.4"/></svg><span>Label</span></a>
     </nav>
     <span class="spacer"></span>
+    <span class="tag small muted" id="svcTag"></span>
     <div class="popwrap">
-      <button type="button" class="iconbtn" data-pop="helpPop" aria-expanded="false" aria-label="Help and shortcuts">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.4"/><circle cx="12" cy="17" r=".7" fill="currentColor"/></svg>
-      </button>
+      <button type="button" class="iconbtn" data-pop="helpPop" aria-expanded="false" aria-label="Help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.4"/><circle cx="12" cy="17" r=".7" fill="currentColor"/></svg></button>
       <div class="pop" id="helpPop" role="dialog" aria-label="Calibration help" hidden>
-        <h2>Calibrate</h2>
-        <p>Mark each sheet’s hog line, the direction of play and the stone size, then <b>Save &amp; run detection</b>.
-          <b>How to calibrate</b>, at the top of the left panel, walks through each step.</p>
-        <div class="keys">
-          <span>Zoom in / out at the pointer</span><kbd>Scroll</kbd>
-          <span>Zoom in / out</span><kbd>+ −</kbd>
-          <span>Nudge the selected handle 0.5 px</span><kbd>← ↑ → ↓</kbd>
-          <span>Nudge it 2 px</span><kbd>Shift + arrows</kbd>
-          <span>Cancel the line being drawn</span><kbd>Esc</kbd>
-          <span>Place a point without snapping</span><kbd>hold Alt</kbd>
+        <h2>Calibrate, then analyse</h2>
+        <ol class="steps">
+          <li><span><b>Pick a frame</b> where every sheet is clearly visible and load it.</span></li>
+          <li><span><b>Align the rink template</b> on the ice of each camera (left half, then right half of the frame).</span></li>
+          <li><span><b>Check both cameras</b>, look at the projected cyan lines, confirm and save.</span></li>
+          <li><span><b>Analyse.</b> The game state service follows every stone through the calibrated interval and reads the
+            board after each throw; then the throws open on the gamesheets.</span></li>
+        </ol>
+        <p>The pipeline maps every stone position through this calibration. Saving again makes a new record; the old one is kept.</p>
+      </div>
+    </div>
+    <button type="button" class="iconbtn" data-theme-toggle aria-label="Switch to dark mode"><svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.6A8 8 0 0 1 9.4 4a8 8 0 1 0 10.6 10.6z"/></svg><svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg></button>
+  </div>
+</header>
+
+<main class="page calpage">
+  <div class="msg warn" id="health"></div>
+
+  <section class="card" id="secCal" aria-labelledby="calTitle">
+    <div class="hd"><h2 id="calTitle">Calibration</h2><span class="tag" id="calFlow"></span></div>
+    <div class="msg warn" id="calProblems"></div>
+    <div id="calEditor">
+      <div class="bar">
+        <label>Frame at <input type="number" id="calTime" min="0" step="0.5" value="0"> s</label>
+        <button id="calLoad">Load frame</button>
+        <span class="seg" role="group" aria-label="Camera"><button data-cam="left" aria-pressed="true">Left camera</button><button data-cam="right">Right camera</button></span>
+        <label>Template <input type="range" id="calOpacity" min="0.2" max="1" step="0.05" value="0.85"></label>
+        <button id="calUndo" title="Undo the last change on this camera">Undo</button>
+        <button id="calReset" title="Put this camera's template back to its starting place">Reset</button>
+      </div>
+      <div class="cal">
+        <div>
+          <canvas id="calCanvas" tabindex="0" aria-label="Camera frame with the rink template to align"></canvas>
+          <div class="muted small" id="calFrameMeta"></div>
+        </div>
+        <div>
+          <p class="howto"><b>Align the template on the ice.</b> Yellow centre: move · white handles: size ·
+            pink diamonds: perspective · round handle above the house: rotate · far diamond: hog line (fitted by the service,
+            the house stays put). Click a handle, then <kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> nudge it
+            (<kbd>Shift</kbd>: finer). Shift-drag for fine moves.</p>
+          <div class="bar">
+            <label>Valid from <input type="number" id="calStart" min="0" step="1"> to <input type="number" id="calEnd" min="0" step="1"> s</label>
+          </div>
+          <div class="bar"><button class="primary" id="calCheck">Check both cameras</button></div>
+          <div class="msg" id="calMsg"></div>
+          <div id="calReview" hidden>
+            <div class="cards2">
+              <figure><canvas id="revLeft" width="480" height="540"></canvas><figcaption id="revLeftCap"></figcaption></figure>
+              <figure><canvas id="revRight" width="480" height="540"></canvas><figcaption id="revRightCap"></figcaption></figure>
+            </div>
+            <div class="bar">
+              <label>Operator <input type="text" id="calOperator" maxlength="100" placeholder="your name"></label>
+              <select id="calKind" aria-label="Operator kind"><option value="human">person</option><option value="agent">agent</option></select>
+            </div>
+            <div class="bar">
+              <label><input type="checkbox" id="calConfirm"> I looked at the cyan lines on both cameras; they follow the rink.</label>
+              <button class="primary" id="calSave" disabled>Save calibration</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
-  <button type="button" class="iconbtn" data-theme-toggle aria-label="Switch to dark mode"><svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.6A8 8 0 0 1 9.4 4a8 8 0 1 0 10.6 10.6z"/></svg><svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg></button>
-  </div>
-</header>
-<div class="page vgrid">
-  <aside class="panel side vleft" aria-label="Sheets">
-    <div class="scroll">
-      <details class="help" id="help">
-        <summary>How to calibrate</summary>
-        <ol>
-          <li><b>Background.</b> <i>Clean</i> removes people. <i>Frame</i> shows one moment. <i>Motion trail</i> colours what
-            moved in the 10 s after the chosen time (red at the start, violet at the end).</li>
-          <li><b><span class="key" style="background:#ff453a"></span>Hog line.</b> The editor starts ready for the first sheet
-            (use <b>Add sheet</b> for each further one). Click the two ends of the hog line in front of the house the camera
-            watches, where it meets the sheet's side lines; for an outer sheet that is where the ice meets the boards. If the
-            sheet runs off the picture, or into a second camera's view, click where the hog line leaves it. An end near another
-            sheet's end snaps to it.</li>
-          <li><b><span class="key" style="background:#32d74b"></span>Direction.</b> Drag the arrow tip so the dashed guide runs
-            parallel to the sheet's side or centre lines, pointing the way a stone delivered from that house travels: away from
-            the house. Or press <b>Trace</b> and click two points on a side line. Its length does not matter. Stones that cross
-            the other way are counted as deliveries from the far end.</li>
-          <li><b><span class="key" style="background:#da8fff"></span>Stone size.</b> <i>auto</i> = hog-line length × 0.29 / 4.75,
-            right when the line spans the whole sheet. Otherwise untick it and size the purple gauge on a stone close to the hog
-            line (<i>Frame</i> at a delivery works best). Only its size is saved, not where you put it.</li>
-          <li>Repeat for each sheet, then <b>Save &amp; run</b>. The <span class="key" style="background:#ffd60a"></span>band is
-            where stones are counted.</li>
-          <li><b><span class="key" style="background:#64d2ff"></span>Houses (optional).</b> To read where stones stop, press
-            <b>Add house</b> and click the tee, then where the outer (12-ft) ring meets the centre line behind the tee
-            (<i>back</i>, away from the hog line) and in front of it (<i>front</i>), then where it meets the tee line on the
-            thrower's left and right (as seen by a thrower delivering into this house). The rings drawn from your five points
-            should sit on the painted ones; drag the points until they do.</li>
-          <li><b>Camera moved?</b> Go to a time after the move and press <b>Split here</b>: the new segment starts with a copy of
-            the sheets and houses, so only what moved needs clicking again.</li>
-        </ol>
-      </details>
-      <div class="segbar"><label>Camera segment <select id="segSel" aria-label="Camera segment"></select></label>
-        <button id="split" title="Start a new camera segment at the time shown (the camera moved): it starts with a copy of these sheets and houses">Split here</button>
-        <button id="unsplit" title="Merge this segment into the one before it" hidden>Merge</button></div>
-      <h2>Sheets</h2>
-      <div id="sheets"></div>
-      <div class="btns">
-        <button id="add">+ Add sheet</button>
-        <select id="copyFrom" aria-label="Copy the calibration of another video"><option value="">Copy from…</option></select>
-      </div>
-    </div>
-  </aside>
-  <section class="vmain" aria-label="Picture">
-    <div class="stage media">
-      <svg id="svg" viewBox="0 0 640 360" xmlns="http://www.w3.org/2000/svg" aria-label="Video frame with the gates">
-        <image id="bg" x="0" y="0" width="640" height="360" preserveAspectRatio="none"></image>
-        <g id="ov"></g>
-        <g id="ghost"></g>
-      </svg>
-      <div class="overlay-note" id="note"></div>
-      <div class="loading" id="loading">Loading frame…</div>
-      <div class="legend" id="legend">start <i></i> end (10 s)</div>
-    </div>
-    <div class="timebar" id="timebar">
-      <label for="t">Time</label>
-      <input type="range" id="t" min="0" max="60" step="1" value="0" aria-label="Time in the video">
-      <input type="text" id="tIn" value="0:00" aria-label="Time (h:mm:ss)" title="Type a time such as 1:02:30 or 45:10, then Enter">
-      <button id="tMinB" title="1 minute earlier">−1 min</button><button id="tBack" title="10 s earlier">−10 s</button>
-      <button id="tFwd" title="10 s later">+10 s</button><button id="tMinF" title="1 minute later">+1 min</button>
-      <span class="shotnav" id="shotnav" hidden><button id="shPrev" title="Previous detected shot (available after a first run)">◀ Shot</button>
-        <span id="shPos"></span><button id="shNext" title="Next detected shot">Shot ▶</button></span>
-    </div>
-    <div class="bar">
-      <div class="seg" role="group" aria-label="Background">
-        <button data-bg="median" title="Median of 15 frames across the video: people disappear">Clean</button>
-        <button data-bg="frame" title="The frame at the chosen time">Frame</button>
-        <button data-bg="trail" title="What moved in the 10 s after the chosen time (red = start, violet = end)">Motion trail</button>
-      </div>
-      <span class="spacer"></span>
-      <span class="zoom"><button id="zOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
-      <button id="zFit" title="Show the whole frame">Fit</button>
-      <button id="zIn" title="Zoom in (+)" aria-label="Zoom in">+</button></span>
-    </div>
-    <div class="under"><span id="coords">x –, y –</span><span>Scroll to zoom · shortcuts under <b>?</b></span></div>
   </section>
-  <aside class="panel side vright" aria-label="Houses and saving">
-    <div class="scroll">
-      <h2>Houses</h2>
-      <div id="houses"></div>
-      <div class="btns"><button id="addHouse">+ Add house</button></div>
-      <label class="notes">Notes (optional)<textarea id="notes" rows="2"></textarea></label>
-    </div>
-    <div class="foot">
-      <div class="msg" id="msg" role="status"></div>
-      <div class="actions">
-        <button id="save">Save</button>
-        <button id="run" class="primary">Save &amp; run detection</button>
+
+  <div class="side">
+    <section class="card" aria-labelledby="savedTitle">
+      <div class="hd"><h2 id="savedTitle">Saved calibrations</h2><button type="button" class="soft" id="calNew" style="margin-left:auto">New</button></div>
+      <ul class="saved" id="calSaved"><li class="muted">Loading…</li></ul>
+    </section>
+    <section class="card" id="secRun" aria-labelledby="runTitle">
+      <div class="hd"><h2 id="runTitle">Analysis</h2><span class="tag" id="runTag"></span></div>
+      <div class="teams">
+        <label><span><i style="background:var(--red)"></i>Red team</span><input type="text" id="teamRed" maxlength="30" placeholder="e.g. NOR"></label>
+        <label><span><i style="background:var(--yellow)"></i>Yellow team</span><input type="text" id="teamYellow" maxlength="30" placeholder="e.g. CZE"></label>
       </div>
-      <div class="job" id="job" hidden></div>
-    </div>
-  </aside>
-</div>
-<script src="facades/backend.js"></script>
+      <div class="runacts">
+        <button class="primary" id="runBtn">Analyse</button>
+        <button id="cancelBtn" hidden>Cancel</button>
+        <a class="btn soft" id="viewBtn" hidden>View throws</a>
+      </div>
+      <p id="runHint"></p>
+      <ol class="checklist" id="steps"></ol>
+      <div class="msg" id="runMsg"></div>
+      <pre class="log" id="runLog" hidden></pre>
+    </section>
+  </div>
+</main>
+<script src="facades/single.js"></script>
+<script src="facades/multi.js"></script>
+<script src="facades/modes.js"></script>
+<script src="cams.js"></script>
+<script src="single/calibration.js"></script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
-const W = 640, H = 360, SNAP_PX = 9, ARROW_LEN = 30, DRAG_PX = 4, EDGE_PX = 1.5;
-const VID = new URLSearchParams(location.search).get("v") || "";
-const svg = $("svg"), ov = $("ov"), ghost = $("ghost");
-let info = null, gates = [], sel = -1, active = null, mode = "idle", pending = null, traceFor = -1;
-let view = { x: 0, y: 0, w: W, h: H }, drag = null, dirty = false, bgMode = "median", tSec = 0;
-let jobTimer = null, frameTimer = null, hover = null, busy = false, shotTimes = [];
-let houses = [], hsel = -1, hplace = null;       // the current segment's houses; hplace: {i, step, backup} while clicking
-let segs = [], segIdx = 0;                        // camera segments: {start_s, end_s, note, gates, houses}
+const VID = new URLSearchParams(location.search).get("v");
+let health = null, cur = null;   // cur: this video, a row of Single.listVideos()
+let calInfo = null, editor = null, preview = null, templateLoaded = null;
+let job = null, jobTimer = null, hasResults = false, watching = false;
 
-// ---------------------------------------------------------------- helpers
-const playerHref = () => `player.html?v=${encodeURIComponent(VID)}`;
-// opened from the labelling page (&then=label): go back there, not to the player, when detection is done
-const THEN_LABEL = new URLSearchParams(location.search).get("then") === "label";
-const labelHref = () => `label.html?v=${encodeURIComponent(VID)}`;
-const doneHref = () => THEN_LABEL ? labelHref() : playerHref();
-const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const num = (x, d) => { const v = Number(x); return Number.isFinite(v) ? v : d; };
-const r1 = (x) => Math.round(x * 10) / 10;
-const r2 = (x) => Math.round(x * 100) / 100;
-const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
-const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
-const mul = (a, k) => [a[0] * k, a[1] * k];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
-const len = (a) => Math.hypot(a[0], a[1]);
-const unit = (a) => { const l = len(a) || 1; return [a[0] / l, a[1] / l]; };
-const mid = (g) => mul(add(g.hog[0], g.hog[1]), 0.5);
-const clampPt = (p) => [r1(clamp(p[0], 0, W)), r1(clamp(p[1], 0, H))];
-const fmtT = (t) => { const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = Math.floor(t % 60);
-  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0"); };
-const parseT = (s) => { const p = String(s).trim().split(":").map(Number);
-  return p.some(x => !Number.isFinite(x)) ? null : p.reduce((a, x) => a * 60 + x, 0); };
-const cleanLabel = (s) => String(s).replace(/[^A-Za-z0-9 _-]+/g, "_").replace(/\s+/g, " ").trim().slice(0, 16).trim();
-const idFor = (label) => label.replace(/ /g, "_");
-function msg(text, kind = "err") { const m = $("msg"); m.className = `msg ${kind}` + (text ? " on" : ""); m.textContent = text || ""; }
-function note(text) { $("note").textContent = text || ""; $("note").classList.toggle("on", !!text); }
-function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
-
-// gate geometry, as API.md (Calibration) describes it
-function autoStone(g) { return len(sub(g.hog[1], g.hog[0])) * info.stone_per_sheet_width; }
-function stoneD(g) { return g.stone_px ? +g.stone_px : autoStone(g); }
-function dirU(g) { return unit(sub(g.toward, mid(g))); }
-function bandPoly(g) {
-  const u = dirU(g), b = +g.back_px, f = +g.fwd_px, [p1, p2] = g.hog;
-  return [sub(p1, mul(u, b)), sub(p2, mul(u, b)), add(p2, mul(u, f)), add(p1, mul(u, f))];
+const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function fmt(t) {
+  if (t === null || t === undefined || !isFinite(t)) return "–";
+  const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = (t % 60).toFixed(1).padStart(4, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
-// the gauge sits just on the house side of the band, off the arrow, until it is dragged onto a stone
-function gaugeC(g) { return g.gauge || sub(mid(g), mul(dirU(g), +g.back_px + stoneD(g))); }
-// a hog-line end on the picture's edge, or on its centre line where two side-by-side camera views meet
-function atEdge(g) { return g.hog.some(p => p[0] <= EDGE_PX || p[0] >= W - EDGE_PX || p[1] <= EDGE_PX || p[1] >= H - EDGE_PX
-  || Math.abs(p[0] - W / 2) <= 2.5); }
-function inPoly(p, poly) {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, yi] = poly[i], [xj, yj] = poly[j];
-    if ((yi > p[1]) !== (yj > p[1]) && p[0] < (xj - xi) * (p[1] - yi) / (yj - yi) + xi) inside = !inside;
+function say(id, text, kind = "err") { const m = $(id); m.className = `msg ${kind}` + (text ? " on" : ""); m.textContent = text || ""; }
+function sayHTML(id, html, kind = "err") { const m = $(id); m.className = `msg ${kind}` + (html ? " on" : ""); m.innerHTML = html || ""; }
+const human = (s) => String(s || "").replace(/_/g, " ");
+const sheetsHref = () => Cams.href("sheets.html", VID, "static");
+
+// ---------------- service health ----------------
+const NO_SERVICE = `No static camera service is running. Start it from <code>services/gamestate</code>
+  (<code>python -m api.server --port 8102</code>, or its container; add <code>--fake</code> for a demo without models).`;
+async function checkHealth() {
+  try {
+    health = await Single.health();
+    $("svcTag").textContent = `${health.service} ${health.version}${health.fake ? " · fake pipeline" : ""}`;
+    if (health.problems.length) {
+      sayHTML("health", (health.ready ? "" : "<b>Analysis is not available on this service:</b>") +
+        "<ul style='margin:4px 0;padding-left:18px'>" + health.problems.map(p => `<li>${esc(p)}</li>`).join("") + "</ul>" +
+        (health.ready ? "" : "Calibration and earlier results still work."), health.ready ? "warn" : "err");
+    } else say("health", "");
+  } catch (e) {
+    health = null; $("svcTag").textContent = "";
+    sayHTML("health", e.noBackend ? NO_SERVICE : "The static camera service did not answer: " + esc(e.message), "err");
   }
-  return inside;
 }
 
-// ---------------------------------------------------------------- view / zoom
-function ppu() { return svg.getBoundingClientRect().width / view.w; }   // screen px per frame px
-function applyView() { svg.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.h}`); render(); }
-function clampView() {
-  view.w = clamp(view.w, W / 16, W); view.h = view.w * H / W;
-  view.x = clamp(view.x, -view.w * 0.25, W - view.w * 0.75);
-  view.y = clamp(view.y, -view.h * 0.25, H - view.h * 0.75);
-}
-function zoomAt(p, factor) {
-  const nw = clamp(view.w / factor, W / 16, W), k = nw / view.w;
-  view.x = p[0] - (p[0] - view.x) * k; view.y = p[1] - (p[1] - view.y) * k;
-  view.w = nw; view.h = nw * H / W;
-  if (nw >= W) { view.x = 0; view.y = 0; }
-  clampView(); applyView();
-}
-function toSvg(e) {
-  const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
-  const q = pt.matrixTransform(svg.getScreenCTM().inverse());
-  return [q.x, q.y];
-}
-
-// ---------------------------------------------------------------- background and time
-function frameURL() {
-  return Backend.frameURL(VID, bgMode, bgMode === "median" ? undefined : tSec);
-}
-function loadFrame() {
-  clearTimeout(frameTimer);
-  frameTimer = setTimeout(() => {
-    $("loading").textContent = bgMode === "median" ? "Building a clean background (a few seconds the first time)…" : "Loading frame…";
-    $("loading").classList.add("on");
-    $("bg").classList.add("stale");   // the old picture stays dimmed until the new one is there
-    $("bg").setAttribute("href", frameURL());
-  }, 200);
-}
-$("bg").addEventListener("load", () => { $("loading").classList.remove("on"); $("bg").classList.remove("stale"); });
-$("bg").addEventListener("error", () => { $("loading").textContent = "Could not load this frame."; });
-function setBg(m) {
-  bgMode = m;
-  document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.bg === m));
-  const timed = m !== "median";
-  $("timebar").classList.toggle("off", !timed);
-  $("timebar").title = timed ? "" : "Clean is one picture for the whole video; changing the time switches to Frame.";
-  $("legend").classList.toggle("on", m === "trail");
-  store("csd-cal-bg", m);
-  loadFrame();
-}
-function setT(t, user) {
-  if (user && bgMode === "median") { setBg("frame"); }   // the user wants a moment: show it
-  const max = +$("t").max;
-  tSec = clamp(Math.round(t), 0, max); $("t").value = tSec; $("tIn").value = fmtT(tSec);
-  store(`csd-cal-t-${VID}`, String(tSec));
-  if (shotTimes.length) {   // which delivery is in view (the trail starts 4 s before a crossing)
-    const k = shotTimes.findIndex(x => Math.abs(x - (tSec + 4)) <= 1.5);
-    $("shPos").textContent = `${k < 0 ? "–" : k + 1} / ${shotTimes.length}`;
+// ---------------- calibration ----------------
+async function loadCalibration() {
+  try { calInfo = await Single.getCalibration(VID); }
+  catch (e) {
+    calInfo = null;
+    $("calSaved").innerHTML = `<li class="muted">${e.noBackend ? "No static camera service is running." : esc("Cannot read the calibration: " + e.message)}</li>`;
+    return;
   }
-  if (bgMode !== "median") loadFrame();
+  const rows = calInfo.calibrations.filter(r => r.status === "confirmed");
+  $("calSaved").innerHTML = rows.length ? rows.map(r => {
+    const ok = calInfo.usable.includes(r.id), when = r.confirmed_at ? new Date(r.confirmed_at * 1000).toLocaleString() : "";
+    return `<li><span>${ok ? "✓" : "⚠"} ${fmt(r.valid_interval_s[0])}–${fmt(r.valid_interval_s[1])}</span>
+      <span class="muted">by ${esc(r.reviewer)} (${esc(r.operator_kind === "agent" ? "agent" : "person")}) ${esc(when)}${r.fake ? " · fake mode" : ""}${ok ? "" :
+      ` · ${esc(human(r.evidence_integrity))}: cannot be used here`}</span>
+      <button type="button" data-edit="${esc(r.id)}">Open in editor</button></li>`;
+  }).join("") : `<li class="muted">Not calibrated yet: align the template on the left and save it.</li>`;
+  if (calInfo.problems.length) say("calProblems", calInfo.problems.join(" "), "warn"); else say("calProblems", "");
+  renderRun();
 }
-function goShot(dir) {
-  if (!shotTimes.length) return;
-  const cur = tSec + 4;
-  let k = dir > 0 ? shotTimes.findIndex(x => x > cur + 1.5) : -1;
-  if (dir < 0) shotTimes.forEach((x, i) => { if (x < cur - 1.5) k = i; });
-  if (k < 0) return;
-  if (bgMode === "median") setBg("trail");
-  setT(shotTimes[k] - 4);
-}
+$("calSaved").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-edit]"); if (!b) return;
+  const r = calInfo.calibrations.find(x => x.id === b.dataset.edit); if (r) openEditor(r);
+});
+$("calNew").onclick = () => openEditor();
 
-// ---------------------------------------------------------------- drawing
-function render() {
-  const s = ppu(), hr = 6.5 / s, fs = 13 / s;
-  ov.innerHTML = gates.map((g, i) => {
-    const m = mid(g), poly = bandPoly(g).map(p => p.join(",")).join(" ");
-    const u = dirU(g), tip = g.toward, base = sub(tip, mul(u, 9 / s)), n = [-u[1], u[0]];
-    const head = [tip, add(base, mul(n, 4.5 / s)), sub(base, mul(n, 4.5 / s))].map(p => p.join(",")).join(" ");
-    const c = gaugeC(g), rx = stoneD(g) / 2, ry = rx * g.squash;
-    const isAct = (k) => active && active.g === i && active.k === k ? " active" : "";
-    const [p1, p2] = g.hog;
-    const lp = add(tip, mul(u, 12 / s));   // label past the arrow tip: off the gauge and the hog-line ends
-    const guide = i === sel ? `<line class="guide" x1="${m[0] - u[0] * 900}" y1="${m[1] - u[1] * 900}"
-      x2="${m[0] + u[0] * 900}" y2="${m[1] + u[1] * 900}"></line>` : "";
-    return `<g class="gate${sel >= 0 && sel !== i ? " dim" : ""}">
-      ${guide}
-      <polygon class="band" points="${poly}"></polygon>
-      <line class="hog" x1="${p1[0]}" y1="${p1[1]}" x2="${p2[0]}" y2="${p2[1]}"></line>
-      <line class="dir" x1="${m[0]}" y1="${m[1]}" x2="${base[0]}" y2="${base[1]}"></line>
-      <polygon class="dirhead" points="${head}"></polygon>
-      <ellipse class="gauge" cx="${c[0]}" cy="${c[1]}" rx="${rx}" ry="${ry}" data-g="${i}" data-k="gauge"><title>stone gauge: drag onto a stone</title></ellipse>
-      <text class="lbl" x="${lp[0]}" y="${lp[1]}" font-size="${fs}" text-anchor="middle">${esc(g.sheet)}</text>
-      <circle class="h p${isAct("p1")}" cx="${p1[0]}" cy="${p1[1]}" r="${hr}" data-g="${i}" data-k="p1"><title>hog line end</title></circle>
-      <circle class="h p${isAct("p2")}" cx="${p2[0]}" cy="${p2[1]}" r="${hr}" data-g="${i}" data-k="p2"><title>hog line end</title></circle>
-      <circle class="h tip${isAct("tip")}" cx="${tip[0]}" cy="${tip[1]}" r="${hr}" data-g="${i}" data-k="tip"><title>direction of play</title></circle>
-      <circle class="h gw${isAct("gw")}" cx="${c[0] + rx}" cy="${c[1]}" r="${hr * 0.85}" data-g="${i}" data-k="gw"><title>stone width</title></circle>
-      <circle class="h gh${isAct("gh")}" cx="${c[0]}" cy="${c[1] + ry}" r="${hr * 0.85}" data-g="${i}" data-k="gh"><title>stone height</title></circle>
-    </g>`;
-  }).join("") + houses.map((h, i) => houseSVG(h, i, s)).join("");
-  renderGhost();
+function loadTemplateScript() {
+  if (window.CalibrationTemplate) return Promise.resolve();
+  if (!templateLoaded) templateLoaded = new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = Single.templateScriptURL();
+    s.onload = () => window.CalibrationTemplate ? resolve() : reject(new Error("the rink template did not load"));
+    s.onerror = () => { templateLoaded = null; reject(new Error("the service did not send the rink template")); };
+    document.head.append(s);
+  });
+  return templateLoaded;
 }
-function renderGhost() {
-  const s = ppu(), tr = mode === "trace2" ? " trace" : "";
-  if ((mode === "place2" || mode === "trace2") && pending) {
-    const q = hover || pending;
-    ghost.innerHTML = `<line class="ghost${tr}" x1="${pending[0]}" y1="${pending[1]}" x2="${q[0]}" y2="${q[1]}"></line>
-      <circle class="ghostpt${tr}" cx="${pending[0]}" cy="${pending[1]}" r="${4 / s}"></circle>`;
-  } else ghost.innerHTML = "";
+function loadImage(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img); img.onerror = () => reject(new Error("the frame could not be displayed"));
+    img.src = url;
+  });
 }
-
-function cardHTML(g, i) {
-  const auto = !g.stone_px, warnEdge = auto && atEdge(g);
-  const xy = (k, p, label) => `<span class="lab">${label}</span><span class="xy">x <input type="number" step="0.1" data-f="${k}x"
-    value="${p[0]}" aria-label="${label} x"> y <input type="number" step="0.1" data-f="${k}y" value="${p[1]}" aria-label="${label} y"></span>`;
-  return `<div class="card${i === sel ? " sel" : ""}" data-i="${i}">
-    <div class="row1"><input type="text" value="${esc(g.sheet)}" data-f="sheet" aria-label="Sheet name" maxlength="24">
-      <span class="id">${g.id !== g.sheet ? "id " + esc(g.id) : ""}</span>
-      <button data-a="trace" title="Set the direction by clicking two points along a side line or the centre line">Trace</button>
-      <button data-a="flip" title="Point the arrow the other way">⇅</button>
-      <button data-a="del" title="Remove this sheet" aria-label="Remove sheet ${esc(g.sheet)}">✕</button></div>
-    <div class="warn"${warnEdge ? "" : " hidden"}>This hog line ends at the picture's edge or centre line. If the sheet goes on past
-      it (off the picture, or into a second camera's view), <i>auto</i> makes the stone too small: untick auto and size the gauge
-      on a stone near the hog line.</div>
-    <div class="grid">
-      <label>Stone width</label><span><input type="number" step="0.1" min="2" max="80" data-f="stone_px"
-        value="${auto ? "" : esc(g.stone_px)}" placeholder="${r1(autoStone(g))}" ${auto ? "disabled" : ""} aria-label="Stone width in px"> px
-        <label class="small"><input type="checkbox" data-f="auto" ${auto ? "checked" : ""}> auto</label>
-        <span class="hint"${auto ? " hidden" : ""}>(${r1(autoStone(g))} px)</span></span>
-      <label>Height / width</label><span><input type="number" step="0.01" min="0.1" max="1.5" data-f="squash" value="${esc(g.squash)}"
-        aria-label="Stone height divided by width"></span>
-    </div>
-    <details data-d="pts"${openPts.has(i) ? " open" : ""}><summary>Points and band (px)</summary><div class="grid">
-      ${xy("p1", g.hog[0], "Hog line end 1")}
-      ${xy("p2", g.hog[1], "Hog line end 2")}
-      ${xy("tip", g.toward, "Arrow tip")}
-      <label>Band before</label><span><input type="number" step="1" min="0" max="100" data-f="back_px" value="${esc(g.back_px)}"> px
-        <span class="hint">house side of the line</span></span>
-      <label>Band after</label><span><input type="number" step="1" min="1" max="200" data-f="fwd_px" value="${esc(g.fwd_px)}"> px
-        <span class="hint">widen if deliveries are missed</span></span>
-    </div></details>
-  </div>`;
-}
-const openPts = new Set();
-function renderCards() {
-  const a = document.activeElement, keep = a && a.dataset && a.dataset.f && a.closest(".card")
-    ? { i: a.closest(".card").dataset.i, f: a.dataset.f } : null;
-  if (!gates.length) {
-    $("sheets").innerHTML = `<div class="empty">No sheets yet. Click the two ends of a hog line on the picture${
-      info && info.others.length ? ", or copy another video's calibration" : ""}.</div>`;
+async function openEditor(record) {
+  try { await loadTemplateScript(); }
+  catch (e) { say("calMsg", "Calibration is not available: " + e.message); return; }
+  $("calReview").hidden = true; preview = null;
+  if (!editor) editor = CalibrationEditor.create({
+    canvas: $("calCanvas"), hogEdit: Single.hogEdit,
+    onChange: () => { invalidate(); calFlow(); }, onMessage: (t) => say("calMsg", t, "warn"),
+  });
+  editor.clear();
+  const d = calInfo && calInfo.duration_s || (cur && cur.duration_s) || 0;
+  $("calStart").value = 0; $("calEnd").value = d ? Math.floor(d * 10) / 10 : "";
+  $("calTime").max = d || ""; $("calOperator").value = localStorage.getItem("csd-single-operator") || "";
+  setCam("left");
+  if (record) {
+    try {
+      for (const name of editor.PANELS) {
+        const p = record.panels[name]; editor.setActive(name);
+        editor.setFrame(p.frame, await loadImage(Single.imageURL(p.frame.image_url)), true);
+        editor.setParameters(name, window.CalibrationTemplate.fromRecord(p, name));
+      }
+      $("calStart").value = record.valid_interval_s[0]; $("calEnd").value = record.valid_interval_s[1];
+      setCam("left");
+      say("calMsg", "Saved calibration opened. Saving again makes a new record; the saved one is kept.", "ok");
+    } catch (e) { say("calMsg", "Cannot open this calibration in the editor: " + e.message); }
   } else {
-    $("sheets").innerHTML = gates.map(cardHTML).join("");
+    if (!editor.frame("left")) $("calTime").value = d ? Math.round(d / 2) : 0;
+    say("calMsg", "Pick a moment where both sheets are clearly visible, then Load frame.", "ok");
   }
-  if (keep) { const el = document.querySelector(`.card[data-i="${keep.i}"] [data-f="${keep.f}"]`); if (el) el.focus(); }
+  calFlow();
 }
-function refreshCard(i) {   // show one sheet's current values in place (focus and Tab order stay put)
-  const card = document.querySelector(`.card[data-i="${i}"]`), g = gates[i];
-  if (!card || !g) return;
-  const auto = !g.stone_px;
-  card.querySelector(".warn").hidden = !(auto && atEdge(g));
-  card.querySelector('[data-f="auto"]').checked = auto;
-  card.querySelector('[data-f="stone_px"]').disabled = auto;
-  const vals = { sheet: g.sheet, p1x: g.hog[0][0], p1y: g.hog[0][1], p2x: g.hog[1][0], p2y: g.hog[1][1],
-    tipx: g.toward[0], tipy: g.toward[1], squash: g.squash, back_px: g.back_px, fwd_px: g.fwd_px, stone_px: g.stone_px ?? "" };
-  card.querySelectorAll("input[data-f]").forEach(el => {
-    const f = el.dataset.f;
-    if (f in vals && el.value !== String(vals[f])) el.value = vals[f];
-  });
-  const sp = card.querySelector('[data-f="stone_px"]'); if (sp) sp.placeholder = r1(autoStone(g));
-  const hint = card.querySelector(".grid .hint");
-  hint.hidden = auto; hint.textContent = `(${r1(autoStone(g))} px)`;
-  card.querySelector(".row1 .id").textContent = g.id !== g.sheet ? "id " + g.id : "";
+function setCam(name) {
+  if (editor) editor.setActive(name);
+  document.querySelectorAll("[data-cam]").forEach(b => b.setAttribute("aria-pressed", b.dataset.cam === name));
+  const f = editor && editor.frame(name);
+  $("calFrameMeta").textContent = f ? `${name} camera · source frame ${f.frame.frame_index} · ${fmt(f.frame.time_s)}` : `${name} camera`;
+  calFlow();
 }
-
-// ---------------------------------------------------------------- editing
-function otherEnds(gi, k) {
-  const pts = [];
-  gates.forEach((g, i) => g.hog.forEach((p, j) => { if (!(i === gi && (k === "p1" ? 0 : 1) === j)) pts.push(p); }));
-  return pts;
+document.querySelectorAll("[data-cam]").forEach(b => b.onclick = () => setCam(b.dataset.cam));
+$("calOpacity").oninput = () => editor && editor.setOpacity(Number($("calOpacity").value));
+$("calUndo").onclick = () => editor && editor.undo();
+$("calReset").onclick = () => editor && editor.reset();
+$("calLoad").onclick = async () => {
+  const t = Number($("calTime").value);   // read first: opening the editor suggests a time of its own
+  if (!editor) { await openEditor(); $("calTime").value = t; }
+  if (!editor) return;
+  $("calLoad").disabled = true; say("calMsg", "Extracting the source frame…", "ok");
+  try {
+    const frame = await Single.loadFrame(VID, t);
+    editor.setFrame(frame, await loadImage(Single.imageURL(frame.image_url)), false);
+    setCam(editor.active);
+    say("calMsg", `Frame loaded for ${editor.hasFrames() ? "both cameras" : "this camera"}. Drag the template onto the ice.`, "ok");
+  } catch (e) { say("calMsg", "Cannot load the frame: " + e.message); }
+  finally { $("calLoad").disabled = false; }
+};
+window.addEventListener("resize", () => editor && editor.draw());
+function calFlow() {
+  if (!editor) { $("calFlow").textContent = ""; return; }
+  const missing = editor.PANELS.filter(p => !editor.frame(p));
+  $("calFlow").textContent = missing.length ? "1 · Load a frame" :
+    preview && preview.status === "checks_passed" ? "4 · Confirm and save" :
+    editor.active === "left" ? "2 · Align the left camera" : "3 · Align the right camera, then check";
+  $("calUndo").disabled = !editor.canUndo();
 }
-function snap(p, gi, k, e) {
-  if (e && e.altKey) return clampPt(p);
-  const lim = SNAP_PX / ppu();
-  let best = null, bd = lim;
-  for (const q of otherEnds(gi, k)) { const d = len(sub(p, q)); if (d < bd) { bd = d; best = q; } }
-  return best ? [...best] : clampPt(p);
+function invalidate() {
+  if (!preview) return;
+  preview = null; $("calReview").hidden = true; $("calConfirm").checked = false; $("calSave").disabled = true;
+  say("calMsg", "The alignment changed: check both cameras again before saving.", "warn");
 }
-function setHandle(i, k, p, orig, e) {
-  const g = gates[i];
-  if (k === "p1" || k === "p2") {
-    const j = k === "p1" ? 0 : 1, oldMid = mid(orig);
-    g.hog[j] = snap(p, i, k, e);
-    g.toward = clampPt(add(mid(g), sub(orig.toward, oldMid)));   // the arrow keeps its direction
-  } else if (k === "tip") {
-    g.toward = clampPt(p);
-  } else if (k === "gauge") {
-    g.gauge = [r1(p[0]), r1(p[1])];
-  } else if (k === "gw") {
-    g.gauge = gaugeC(orig);
-    g.stone_px = r1(clamp(2 * Math.abs(p[0] - g.gauge[0]), 2, 80));
-  } else if (k === "gh") {
-    g.gauge = gaugeC(orig);
-    g.squash = r2(clamp(Math.abs(p[1] - g.gauge[1]) / Math.max(1, stoneD(g) / 2), 0.1, 1.5));
-  }
-}
-function handlePos(g, k) {
-  const c = gaugeC(g), rx = stoneD(g) / 2;
-  return { p1: g.hog[0], p2: g.hog[1], tip: g.toward, gauge: c, gw: [c[0] + rx, c[1]], gh: [c[0], c[1] + rx * g.squash] }[k];
-}
-function nextLabel() {
-  const used = new Set(gates.map(g => g.sheet));
-  for (let k = 1; ; k++) if (!used.has("S" + k)) return "S" + k;
-}
-function uniqueId(base, skip) {
-  const used = new Set(gates.filter((g, i) => i !== skip).map(g => g.id));
-  if (!used.has(base)) return base;
-  for (let k = 2; ; k++) if (!used.has(`${base}-${k}`)) return `${base}-${k}`;
-}
-function newGate(a, b) {
-  if (a[0] > b[0]) [a, b] = [b, a];          // left end first, like the hand calibrations
-  const d = sub(b, a); let n = unit([-d[1], d[0]]);
-  if (n[1] < 0 || (Math.abs(n[1]) < 1e-6 && n[0] < 0)) n = mul(n, -1);   // default: down the picture
-  const label = nextLabel(), D = info.defaults;
-  const g = { id: uniqueId(label, -1), autoId: true, sheet: label, end: "A", hog: [a, b], toward: [0, 0],
-    back_px: D.back_px, fwd_px: D.fwd_px, squash: D.squash, stone_px: null, gauge: null };
-  const vp = vanishingPoint();
-  if (vp) { const d2 = unit(sub(mid(g), vp)); if (dot(d2, n) > 0.3) n = d2; }
-  g.toward = clampPt(add(mid(g), mul(n, ARROW_LEN)));
-  return g;
-}
-function vanishingPoint() {   // where the existing sheets' direction lines meet, if they do
-  const pts = [];
-  for (let a = 0; a < gates.length; a++) for (let b = a + 1; b < gates.length; b++) {
-    const p = mid(gates[a]), r = dirU(gates[a]), q = mid(gates[b]), s = dirU(gates[b]);
-    const den = r[0] * s[1] - r[1] * s[0];
-    if (Math.abs(den) < 0.05) continue;   // parallel: no perspective to use
-    const t = ((q[0] - p[0]) * s[1] - (q[1] - p[1]) * s[0]) / den;
-    pts.push(add(p, mul(r, t)));
-  }
-  if (!pts.length) return null;
-  return mul(pts.reduce((x, y) => add(x, y), [0, 0]), 1 / pts.length);
-}
-function startPlacing() {
-  stopPlacing(true);
-  mode = "place1"; pending = null; active = null; svg.classList.add("placing");
-  note(`Sheet ${gates.length + 1}: click one end of the hog line (where it meets a side line). Esc cancels.`);
-  $("add").textContent = "Click the hog line…";
-  render();
-}
-function startTrace(i) {
-  stopPlacing(true);
-  traceFor = i; sel = i; mode = "trace1"; pending = null; svg.classList.add("placing");
-  note(`Direction of ${gates[i].sheet}: click a point on a side line or the centre line of the sheet. Esc cancels.`);
-  renderCards(); render();
-}
-function stopPlacing(quiet) {
-  if (mode === "house") cancelHouse();
-  mode = "idle"; pending = null; hover = null; traceFor = -1; svg.classList.remove("placing"); note("");
-  $("add").textContent = "+ Add sheet";
-  if (!quiet) renderGhost();
-}
-function select(i) { sel = i; if (i < 0 || (active && active.g !== i)) active = null; renderCards(); render(); }
-
-// ---------------------------------------------------------------- houses
-// A house is its tee and the four points where the 12-ft ring meets the centre line (back, front) and
-// the tee line (thrower's left, right); a homography from those five points maps metres on the ice to
-// pixels, and the server uses the same five points (API.md, Calibration).
-const HKEYS = ["tee", "b", "f", "l", "r"];
-const HNAME = { tee: "the tee", b: "the back of the 12-ft ring (centre line, behind the tee)",
-  f: "the front of the 12-ft ring (centre line, hog-line side)", l: "the 12-ft ring on the thrower's left (tee line)",
-  r: "the 12-ft ring on the thrower's right (tee line)" };
-const HSHORT = { tee: "tee", b: "back", f: "front", l: "left", r: "right" };
-const R12 = 1.829, HM = { tee: [0, 0], b: [0, R12], f: [0, -R12], l: [-R12, 0], r: [R12, 0] };
-const MAX_ERR_PX = 3;   // the server refuses a worse fit
-const clampLoose = (p) => [r1(clamp(p[0], -40, W + 40)), r1(clamp(p[1], -40, H + 40))];
-const rings = () => (info && info.rings_m) || [1.829, 1.219, 0.61, 0.152];
-function solve(A, b) {   // Gaussian elimination with partial pivoting; null when singular
-  const n = b.length, M = A.map((r, i) => [...r, b[i]]);
-  for (let c = 0; c < n; c++) {
-    let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
-    if (Math.abs(M[p][c]) < 1e-12) return null;
-    [M[c], M[p]] = [M[p], M[c]];
-    for (let r = 0; r < n; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k]; }
-  }
-  return M.map((r, i) => r[n] / r[i]);
-}
-function homography(src, dst) {   // least squares, h33 = 1: metres (src) -> pixels (dst)
-  const N = [...Array(8)].map(() => Array(8).fill(0)), v = Array(8).fill(0);
-  src.forEach(([X, Y], i) => {
-    const [x, y] = dst[i];
-    for (const [row, rhs] of [[[X, Y, 1, 0, 0, 0, -x * X, -x * Y], x], [[0, 0, 0, X, Y, 1, -y * X, -y * Y], y]])
-      for (let a = 0; a < 8; a++) { v[a] += row[a] * rhs; for (let c = 0; c < 8; c++) N[a][c] += row[a] * row[c]; }
-  });
-  const h = solve(N, v);
-  return h ? [...h, 1] : null;
-}
-function project(h, [X, Y]) {
-  const w = h[6] * X + h[7] * Y + 1;
-  return w > 1e-6 ? [(h[0] * X + h[1] * Y + h[2]) / w, (h[3] * X + h[4] * Y + h[5]) / w] : null;
-}
-function fitHouse(h) {
-  if (HKEYS.some(k => !h[k])) return null;
-  const H_ = homography(HKEYS.map(k => HM[k]), HKEYS.map(k => h[k]));
-  if (!H_) return null;
-  let err = 0;
-  for (const k of HKEYS) { const q = project(H_, HM[k]); if (!q) return null; err = Math.max(err, len(sub(q, h[k]))); }
-  return { H: H_, err };
-}
-function houseSVG(h, i, s) {
-  const hr = 6 / s, fit = fitHouse(h), bad = fit && fit.err > MAX_ERR_PX ? " bad" : "";
-  let out = `<g class="house${hsel >= 0 && hsel !== i ? " dim" : ""}">`;
-  if (fit) rings().forEach((r, j) => {
-    const pts = [];
-    for (let a = 0; a <= 48; a++) { const q = project(fit.H, [r * Math.cos(a / 48 * 2 * Math.PI), r * Math.sin(a / 48 * 2 * Math.PI)]); if (!q) return; pts.push(q); }
-    out += `<polyline class="ring r${j}${bad}" points="${pts.map(p => p.join(",")).join(" ")}"></polyline>`;
-  });
-  for (const k of HKEYS) if (h[k]) {
-    out += `<circle class="h ${k === "tee" ? "tee" : "hp"}" cx="${h[k][0]}" cy="${h[k][1]}" r="${k === "tee" ? hr : hr * 0.8}"
-      data-h="${i}" data-k="${k}"><title>${HSHORT[k]}</title></circle>`;
-  }
-  if (h.tee) out += `<text class="hlbl" x="${h.tee[0]}" y="${h.tee[1] - 10 / s}" font-size="${12 / s}" text-anchor="middle">${esc(h.sheet)}·${h.end}</text>`;
-  return out + "</g>";
-}
-const panelOf = (p) => p[0] < W / 2 ? "L" : "R";
-function sheetNames() {   // left to right, as the gates are
-  return [...gates].sort((a, b) => mid(a)[0] - mid(b)[0]).map(g => g.sheet).filter((x, i, a) => a.indexOf(x) === i);
-}
-function guessHouse(h) {   // after the tee: which sheet and end, from the gates
-  const pan = panelOf(h.tee);
-  const g = gates.find(g => panelOf(mid(g)) === pan && Math.min(g.hog[0][0], g.hog[1][0]) - 5 <= h.tee[0]
-    && h.tee[0] <= Math.max(g.hog[0][0], g.hog[1][0]) + 5);
-  if (h.autoEnd) h.end = g ? g.end : (gates[0] && gates[0].end === "B" ? "A" : "B");
-  if (h.autoSheet) {
-    if (g) h.sheet = g.sheet;
-    else {   // the other camera: the houses come in the same left-to-right order as the sheets
-      const names = sheetNames(), taken = new Set(houses.filter(o => o !== h && o.end === h.end).map(o => o.sheet));
-      const left = houses.filter(o => o !== h && o.tee && panelOf(o.tee) === pan && o.tee[0] < h.tee[0]).length;
-      h.sheet = names.find((n, k) => k >= left && !taken.has(n)) || names.find(n => !taken.has(n)) || names[0] || "S1";
+$("calCheck").onclick = async () => {
+  if (!editor || !editor.hasFrames()) { say("calMsg", "Load a frame first."); return; }
+  if (editor.busy()) { say("calMsg", "Finish placing the template first."); return; }
+  const hog = editor.unresolvedHog();
+  if (hog) { setCam(hog); say("calMsg", `${hog} camera: the hog-line placement is unresolved. Adjust it or Undo.`); return; }
+  const body = { valid_interval_s: [Number($("calStart").value), Number($("calEnd").value)], panels: {} };
+  for (const name of editor.PANELS) body.panels[name] = { frame_id: editor.frame(name).frame.id, template_parameters: editor.parameters(name) };
+  $("calCheck").disabled = true; say("calMsg", "Checking both camera mappings…", "ok");
+  try {
+    preview = await Single.previewCalibration(VID, body);
+    for (const name of editor.PANELS) {
+      const p = preview.panels[name], cap = $(name === "left" ? "revLeftCap" : "revRightCap");
+      editor.drawReview($(name === "left" ? "revLeft" : "revRight"), name, p.overlay_lines_normalized);
+      cap.className = p.status === "checks_passed" ? "" : "err";
+      cap.textContent = `${name} camera: ` + (p.status === "checks_passed" ? (p.check_status ? human(p.check_status) : "ready for your confirmation")
+        : (p.reasons || []).join("; "));
     }
-  }
-  if (h.autoId) h.id = houseId(h);
-}
-function houseId(h, skip) {
-  const base = `${h.tee ? panelOf(h.tee) : "R"}-${idFor(h.sheet)}-${h.end}`;
-  const used = new Set(houses.filter(o => o !== h).map(o => o.id));
-  if (!used.has(base)) return base;
-  for (let k = 2; ; k++) if (!used.has(`${base}-${k}`)) return `${base}-${k}`;
-}
-function houseCardHTML(h, i) {
-  const fit = fitHouse(h), names = sheetNames();
-  if (!names.includes(h.sheet)) names.push(h.sheet);
-  const stat = !fit ? "incomplete" : `fit ${fit.err.toFixed(1)} px`;
-  return `<div class="card${i === hsel ? " sel" : ""}" data-h="${i}">
-    <div class="row1"><select data-hf="sheet" aria-label="Sheet">${names.map(n => `<option${n === h.sheet ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>
-      <select data-hf="end" aria-label="End of the sheet" title="Which end of the sheet this house is at">${["A", "B"].map(x =>
-        `<option value="${x}"${x === h.end ? " selected" : ""}>end ${x}</option>`).join("")}</select>
-      <span class="id" data-hs>${esc(stat)}</span>
-      <button data-ha="redo" title="Click the five points again">Re-click</button>
-      <button data-ha="del" title="Remove this house" aria-label="Remove this house">✕</button></div>
-    <div class="warn" data-hw${fit && fit.err > MAX_ERR_PX ? "" : " hidden"}>These five points do not fit a flat ring
-      (the red rings): drag them onto the 12-ft ring where the centre line and the tee line cross it.</div>
-  </div>`;
-}
-function renderHouseCards() {
-  $("houses").innerHTML = houses.length ? houses.map(houseCardHTML).join("") :
-    `<div class="empty">No houses: stone positions are not read. Add one per house you can see.</div>`;
-}
-function refreshHouseCard(i) {
-  const card = document.querySelector(`.card[data-h="${i}"]`), fit = fitHouse(houses[i]);
-  if (!card) return;
-  card.querySelector("[data-hs]").textContent = !fit ? "incomplete" : `fit ${fit.err.toFixed(1)} px`;
-  card.querySelector("[data-hw]").hidden = !(fit && fit.err > MAX_ERR_PX);
-}
-function houseNote() {
-  const h = houses[hplace.i], k = HKEYS[hplace.step];
-  note(`House ${h.sheet ? h.sheet + " · " : ""}point ${hplace.step + 1} of 5: click ${HNAME[k]}. Esc cancels.`);
-}
-function startHouse(i) {
-  stopPlacing(true);
-  let backup = null;
-  if (i === undefined) {
-    houses.push({ id: "", autoId: true, autoSheet: true, autoEnd: true, sheet: sheetNames()[0] || "S1", end: "B",
-      tee: null, b: null, f: null, l: null, r: null, squash: (info.house_defaults || {}).squash || 0.55, sheet_w_m: null });
-    i = houses.length - 1;
-  } else {
-    backup = structuredClone(houses[i]);
-    for (const k of HKEYS) houses[i][k] = null;
-  }
-  hsel = i; hplace = { i, step: 0, backup }; mode = "house"; svg.classList.add("placing");
-  $("addHouse").textContent = "Click the house…";
-  houseNote(); renderHouseCards(); render();
-}
-function cancelHouse() {
-  if (!hplace) return;
-  const { i, backup } = hplace;
-  if (backup) houses[i] = backup; else houses.splice(i, 1);
-  hplace = null; hsel = -1; $("addHouse").textContent = "+ Add house";
-  renderHouseCards();
-}
-function clickHouse(p) {
-  const h = houses[hplace.i], k = HKEYS[hplace.step];
-  h[k] = clampLoose(p);
-  if (k === "tee") guessHouse(h);
-  hplace.step++; dirty = true;
-  if (hplace.step < HKEYS.length) { houseNote(); renderHouseCards(); render(); return; }
-  const i = hplace.i; hplace = null; mode = "idle"; svg.classList.remove("placing"); note("");
-  $("addHouse").textContent = "+ Add house";
-  renderHouseCards(); render();
-  const fit = fitHouse(houses[i]);
-  if (!fit) msg("These points do not define a house (some coincide or lie on one line): use Re-click.");
-  else if (fit.err > MAX_ERR_PX) msg(`House ${h.sheet} end ${h.end}: the points fit a flat ring only to ${fit.err.toFixed(1)} px. Drag them until the rings sit on the painted ones.`, "warn");
-  else msg(`House ${h.sheet} end ${h.end} added. Check that the drawn rings sit on the painted ones, and the sheet and end.`, "ok");
-}
-function fromFileHouse(h) {
-  const pt = (p) => [num(p && p[0], 0), num(p && p[1], 0)], q = h.pts || [];
-  return { id: String(h.id || ""), autoId: false, autoSheet: false, autoEnd: false, sheet: String(h.sheet || ""),
-    end: h.end === "A" ? "A" : "B", tee: pt(h.tee), b: pt(q[0]), f: pt(q[1]), l: pt(q[2]), r: pt(q[3]),
-    squash: num(h.squash, 0.55), sheet_w_m: h.sheet_w_m ?? null };
-}
-function toFileHouse(h) {
-  const o = { id: h.id || houseId(h), sheet: h.sheet, end: h.end, panel: panelOf(h.tee), tee: h.tee,
-    pts: [h.b, h.f, h.l, h.r], squash: h.squash };
-  if (h.sheet_w_m) o.sheet_w_m = h.sheet_w_m;
-  return o;
-}
-$("addHouse").onclick = () => { if (mode === "house") return; if (!gates.length) { msg("Add the sheets (hog lines) first."); return; } startHouse(); };
-$("houses").addEventListener("click", (e) => {
-  const card = e.target.closest(".card"); if (!card) return;
-  const i = +card.dataset.h, a = e.target.closest("[data-ha]");
-  if (a && a.dataset.ha === "del") { if (mode === "house") cancelHouse(); stopPlacing(true); houses.splice(i, 1); hsel = -1; dirty = true; renderHouseCards(); render(); return; }
-  if (a && a.dataset.ha === "redo") { startHouse(i); return; }
-  if (!e.target.matches("select, option") && hsel !== i) { hsel = i; renderHouseCards(); render(); }
-});
-$("houses").addEventListener("change", (e) => {
-  const f = e.target.dataset.hf; if (!f) return;
-  const h = houses[+e.target.closest(".card").dataset.h];
-  h[f] = e.target.value;
-  if (f === "sheet") h.autoSheet = false; else h.autoEnd = false;
-  if (h.autoId || !h.id) h.id = houseId(h);
-  dirty = true; render();
-});
-
-// ---------------------------------------------------------------- camera segments
-const syncSeg = () => { if (segs[segIdx]) { segs[segIdx].gates = gates; segs[segIdx].houses = houses; } };
-function renderSegs() {
-  const end = (s) => s.end_s >= 86400 || (info.duration_s && s.end_s >= info.duration_s) ? "end" : fmtT(s.end_s);
-  $("segSel").innerHTML = segs.map((s, i) => `<option value="${i}"${i === segIdx ? " selected" : ""}>${i + 1}: ${fmtT(s.start_s)} – ${end(s)}</option>`).join("");
-  $("segSel").disabled = segs.length < 2;
-  $("unsplit").hidden = segIdx === 0;
-}
-function switchSeg(k, jump) {
-  if (mode !== "idle") stopPlacing(true);
-  syncSeg();
-  segIdx = k; gates = segs[k].gates; houses = segs[k].houses; sel = -1; hsel = -1; active = null;
-  renderSegs(); renderCards(); renderHouseCards(); render();
-  if (jump && segs.length > 1) setT(segs[k].start_s + 5, true);   // "Clean" is the whole video: show this segment
-}
-$("segSel").addEventListener("change", () => switchSeg(+$("segSel").value, true));
-$("split").onclick = () => {
-  const cur = segs[segIdx], t = tSec;
-  if (!(t > cur.start_s + 5 && t < cur.end_s - 5)) {
-    msg(`Choose a time inside this segment (${fmtT(cur.start_s)} – ${fmtT(cur.end_s)}), after the camera moved, then split.`); return;
-  }
-  syncSeg();
-  const next = { start_s: t, end_s: cur.end_s, note: "camera moved (split in the calibration app)",
-    gates: structuredClone(gates).map(g => ({ ...g, gauge: null })), houses: structuredClone(houses) };
-  cur.end_s = t;
-  segs.splice(segIdx + 1, 0, next); dirty = true;
-  switchSeg(segIdx + 1);
-  msg(`New camera segment from ${fmtT(t)}, with a copy of the sheets and houses: move what the camera move shifted.`, "ok");
+    $("calReview").hidden = false; $("calConfirm").checked = false; $("calSave").disabled = true;
+    say("calMsg", preview.status === "checks_passed" ? "Both cameras passed the service's checks. These checks do not certify stone positions: look at the cyan lines."
+      : "A camera did not pass: correct it and check again.", preview.status === "checks_passed" ? "ok" : "err");
+    calFlow();
+    $("calReview").scrollIntoView({ block: "nearest" });
+  } catch (e) { preview = null; say("calMsg", "Check failed: " + e.message); }
+  finally { $("calCheck").disabled = false; }
 };
-$("unsplit").onclick = () => {
-  if (segIdx === 0 || !confirm(`Merge segment ${segIdx + 1} into segment ${segIdx}? Its own sheets and houses are dropped.`)) return;
-  syncSeg();
-  segs[segIdx - 1].end_s = segs[segIdx].end_s;
-  segs.splice(segIdx, 1); dirty = true;
-  switchSeg(segIdx - 1, true);
-};
-
-// ---------------------------------------------------------------- pointer
-svg.addEventListener("pointerdown", (e) => {
-  if (e.button !== 0 && e.button !== 1) return;
-  const p = toSvg(e), t = e.target.closest("[data-k]");
-  svg.setPointerCapture(e.pointerId);
-  if (t && t.dataset.h !== undefined && mode === "idle" && e.button === 0) {
-    const i = +t.dataset.h, k = t.dataset.k;
-    drag = { kind: "house", h: i, k, sx: e.clientX, sy: e.clientY, off: sub(houses[i][k], p), moved: false };
-    if (hsel !== i) { hsel = i; renderHouseCards(); }
-    render(); e.preventDefault(); return;
-  }
-  if (t && t.dataset.g !== undefined && mode === "idle" && e.button === 0) {
-    const i = +t.dataset.g, k = t.dataset.k;
-    drag = { kind: k, i, sx: e.clientX, sy: e.clientY, off: sub(handlePos(gates[i], k), p),
-      orig: structuredClone(gates[i]), moved: false };
-    active = { g: i, k };
-    if (sel !== i) { sel = i; renderCards(); }
-    render(); e.preventDefault(); return;
-  }
-  drag = { kind: "click", sx: e.clientX, sy: e.clientY, moved: false, button: e.button };   // the picture itself does not move
-});
-svg.addEventListener("pointermove", (e) => {
-  const p = toSvg(e);
-  $("coords").textContent = `x ${r1(p[0])}, y ${r1(p[1])}`;
-  if (mode === "place2" || mode === "trace2") { hover = mode === "place2" ? snap(p, -1, "", e) : clampPt(p); renderGhost(); }
-  if (!drag) return;
-  if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < DRAG_PX) return;   // a click, not a drag
-  drag.moved = true;
-  if (drag.kind === "click") return;
-  if (drag.kind === "house") {
-    houses[drag.h][drag.k] = clampLoose(add(p, drag.off));
-    dirty = true; render(); refreshHouseCard(drag.h);
-    return;
-  }
-  setHandle(drag.i, drag.kind, add(p, drag.off), drag.orig, e);
-  dirty = true; render();
-});
-function endDrag(e) {
-  if (!drag) return;
-  const d = drag; drag = null;
-  if (d.kind === "click") {
-    if (!d.moved && d.button === 0 && e.type === "pointerup") click(toSvg(e), e);
-    return;
-  }
-  if (d.kind === "house") return;
-  if (d.moved) refreshCard(d.i);
-}
-svg.addEventListener("pointerup", endDrag);
-svg.addEventListener("pointercancel", endDrag);
-svg.addEventListener("pointerleave", () => { $("coords").textContent = "x –, y –"; });
-function click(p, e) {
-  // a click a few screen px outside the picture lands on its edge (the edge is often where a hog line ends)
-  const slack = 12 / ppu();
-  if (p[0] < -slack || p[0] > W + slack || p[1] < -slack || p[1] > H + slack) return;
-  if (mode === "house") { clickHouse(p); return; }
-  if (mode === "place1") {
-    pending = snap(p, -1, "", e); mode = "place2"; hover = pending;
-    note("Now click the other end of the hog line. Esc cancels."); renderGhost();
-  } else if (mode === "place2") {
-    const q = snap(p, -1, "", e);
-    if (len(sub(q, pending)) < 8) { note("The two ends are too close. Click the other end of the hog line."); return; }
-    gates.push(newGate(pending, q)); sel = gates.length - 1; active = { g: sel, k: "tip" };
-    dirty = true; stopPlacing(); renderCards(); render();
-    msg(`${gates[sel].sheet} added. Point the arrow down the sheet (drag the green tip, or Trace), then check the stone size.`, "ok");
-  } else if (mode === "trace1") {
-    pending = clampPt(p); mode = "trace2"; hover = pending;
-    note("Click a second point further along the same line."); renderGhost();
-  } else if (mode === "trace2") {
-    const q = clampPt(p), g = gates[traceFor];
-    if (len(sub(q, pending)) < 10) { note("Click a point further along the line (at least 10 px away)."); return; }
-    let d = unit(sub(q, pending));
-    if (dot(d, dirU(g)) < 0) d = mul(d, -1);   // keep pointing away from the house
-    g.toward = clampPt(add(mid(g), mul(d, Math.max(ARROW_LEN, len(sub(g.toward, mid(g)))))));
-    const i = traceFor; dirty = true; stopPlacing(); refreshCard(i); render();
-    msg(`Direction of ${g.sheet} set along the traced line. Use ⇅ if it points toward the house.`, "ok");
-  } else {   // a click inside a band selects that sheet; elsewhere clears the selection
-    const hit = gates.findIndex(g => inPoly(p, bandPoly(g)));
-    if (hsel >= 0) { hsel = -1; renderHouseCards(); }
-    select(hit);
-  }
-}
-svg.addEventListener("wheel", (e) => { e.preventDefault(); zoomAt(toSvg(e), e.deltaY < 0 ? 1.25 : 0.8); }, { passive: false });
-$("zIn").onclick = () => zoomAt([view.x + view.w / 2, view.y + view.h / 2], 1.5);
-$("zOut").onclick = () => zoomAt([view.x + view.w / 2, view.y + view.h / 2], 1 / 1.5);
-$("zFit").onclick = () => { view = { x: 0, y: 0, w: W, h: H }; applyView(); };
-window.addEventListener("resize", render);
-
-document.addEventListener("keydown", (e) => {
-  if (e.target.matches("input, textarea, select")) return;
-  if (e.key === "Escape" && mode !== "idle") { stopPlacing(); render(); return; }
-  const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-  if (dirs[e.key] && mode === "idle" && active && active.g === sel && gates[sel]) {
-    e.preventDefault();
-    const g = gates[sel], step = e.shiftKey ? 2 : 0.5;
-    setHandle(sel, active.k, add(handlePos(g, active.k), mul(dirs[e.key], step)), structuredClone(g), { altKey: true });
-    dirty = true; render(); refreshCard(sel);
-  } else if (e.key === "+" || e.key === "=") $("zIn").click();
-  else if (e.key === "-") $("zOut").click();
-});
-
-// ---------------------------------------------------------------- side panel
-$("sheets").addEventListener("click", (e) => {
-  const card = e.target.closest(".card"); if (!card) return;
-  const i = +card.dataset.i, a = e.target.closest("[data-a]");
-  if (a && a.dataset.a === "del") {
-    gates.splice(i, 1); sel = -1; active = null; dirty = true; stopPlacing(true); renderCards(); render();
-    if (!gates.length) startPlacing();
-    return;
-  }
-  if (a && a.dataset.a === "flip") {
-    const g = gates[i], m = mid(g);
-    g.toward = clampPt(sub(m, sub(g.toward, m))); dirty = true; refreshCard(i); render(); return;
-  }
-  if (a && a.dataset.a === "trace") { startTrace(i); return; }
-  if (sel !== i && !e.target.matches("input, summary, label")) select(i);
-});
-$("sheets").addEventListener("focusin", (e) => { if (e.target.matches('input[type=number], input[type=text]')) e.target.select(); });
-$("sheets").addEventListener("toggle", (e) => {
-  const card = e.target.closest && e.target.closest(".card");
-  if (card && e.target.dataset.d === "pts") (e.target.open ? openPts.add(+card.dataset.i) : openPts.delete(+card.dataset.i));
-}, true);
-$("sheets").addEventListener("change", (e) => {
-  const f = e.target.dataset.f; if (!f) return;
-  const i = +e.target.closest(".card").dataset.i, g = gates[i];
-  if (f === "sheet") {
-    const clean = cleanLabel(e.target.value) || g.sheet;
-    if (clean !== e.target.value.trim()) msg(`Sheet names use letters, digits, spaces, - and _: saved as “${clean}”.`, "warn");
-    g.sheet = clean;
-    if (g.autoId) g.id = uniqueId(idFor(g.sheet), i);
-  } else if (f === "auto") {
-    g.stone_px = e.target.checked ? null : r1(autoStone(g));
-  } else if (/^(p1|p2|tip)[xy]$/.test(f)) {
-    const k = f.slice(0, -1), axis = f.endsWith("x") ? 0 : 1, v = parseFloat(e.target.value);
-    const pos = [...handlePos(g, k)];
-    if (!isFinite(v)) { refreshCard(i); return; }
-    pos[axis] = v;
-    setHandle(i, k, pos, structuredClone(g), { altKey: true });
-  } else {
-    const v = parseFloat(e.target.value);
-    if (!isFinite(v)) { e.target.value = g[f] ?? ""; return; }
-    g[f] = f === "squash" ? r2(clamp(v, 0.1, 1.5)) : f === "stone_px" ? r1(clamp(v, 2, 80)) : r1(v);
-  }
-  refreshCard(i);   // in place: focus stays where the user put it (Tab keeps working)
-  dirty = true; render();
-});
-$("add").onclick = (e) => {
-  if (e.detail !== 0) { if (mode === "idle") startPlacing(); return; }
-  stopPlacing(true);
-  // pressed from the keyboard: add a sheet in the middle of the picture and type its points
-  gates.push(newGate([W * 0.3, H * 0.6], [W * 0.7, H * 0.6])); sel = gates.length - 1; active = { g: sel, k: "p1" };
-  openPts.add(sel); dirty = true; renderCards(); render();
-  const el = document.querySelector(`.card[data-i="${sel}"] [data-f="p1x"]`); if (el) { el.focus(); el.select(); }
-  msg(`${gates[sel].sheet} added in the middle of the picture: type its hog-line ends and arrow tip under Points and band.`, "ok");
-};
-$("copyFrom").addEventListener("change", async () => {
-  const name = $("copyFrom").value; $("copyFrom").value = "";
-  if (!name) return;
-  if (gates.length && !confirm(`Replace the ${gates.length} sheet(s) here with ${name}'s calibration?`)) return;
+$("calConfirm").onchange = () => { $("calSave").disabled = !($("calConfirm").checked && preview && preview.status === "checks_passed"); };
+$("calSave").onclick = async () => {
+  const name = $("calOperator").value.trim();
+  if (!name) { say("calMsg", "Write the operator's name."); $("calOperator").focus(); return; }
+  try { localStorage.setItem("csd-single-operator", name); } catch (e) { /* not kept */ }
+  $("calSave").disabled = true;
   try {
-    const d = (await Backend.getCalibration(name)).calib;
-    if (!d) throw new Error("it has none");
-    const s0 = (d.segments && d.segments[0]) || {};
-    stopPlacing(true);
-    gates = (s0.gates || []).map(fromFile);
-    houses = (s0.houses || []).map(fromFileHouse);
-    syncSeg();
-    sel = gates.length ? 0 : -1; hsel = -1; active = null; dirty = true; renderCards(); renderHouseCards(); render();
-    msg(`Copied ${gates.length} sheet(s)${houses.length ? ` and ${houses.length} house(s)` : ""} from ${name} into this camera segment. Check them against this video before running.`, "ok");
-  } catch (e) { msg(`Could not read ${name}'s calibration (${e.message}).`); }
-});
-$("notes").addEventListener("input", () => { dirty = true; });
-function fromFile(g) {
-  const D = info.gate_defaults;   // what the detector uses when a key is left out
-  const pt = (p) => [num(p && p[0], 0), num(p && p[1], 0)];
-  return { id: String(g.id || g.sheet || ""), autoId: false, sheet: String(g.sheet || ""), end: g.end === "B" ? "B" : "A",
-    hog: [pt(g.hog && g.hog[0]), pt(g.hog && g.hog[1])], toward: pt(g.toward),
-    back_px: num(g.back_px, D.back_px), fwd_px: num(g.fwd_px, D.fwd_px), squash: num(g.squash, D.squash),
-    stone_px: num(g.stone_px, 0) || null, gauge: null };
-}
-function toFile(g) {
-  const o = { id: g.id, sheet: g.sheet, end: g.end, hog: g.hog, toward: g.toward, back_px: g.back_px, fwd_px: g.fwd_px, squash: g.squash };
-  if (g.stone_px) o.stone_px = g.stone_px;
-  return o;
-}
-
-// ---------------------------------------------------------------- save / run
-function setBusy(b) {   // editing stays possible during a run; saving does not
-  busy = b;
-  $("save").disabled = $("run").disabled = b;
-  $("run").textContent = b ? "Running…" : "Save & run detection";
-}
-async function save() {
-  if (mode !== "idle") { stopPlacing(); render(); }
-  if (!gates.length) { msg("Add at least one sheet first."); return null; }
-  syncSeg();
-  const empty = segs.findIndex(s => !s.gates.length);
-  if (empty >= 0) { msg(`Camera segment ${empty + 1} has no sheets: add them, or merge it.`); return null; }
-  const fileHouses = (hs) => hs.filter(h => fitHouse(h)).map(toFileHouse);
-  try {
-    // one segment: the short body (older backends understand it); several: all of them
-    const r = segs.length > 1
-      ? await Backend.saveCalibration(VID, null, $("notes").value, null, segs.map(s => ({ start_s: s.start_s, end_s: s.end_s,
-          note: s.note, gates: s.gates.map(toFile), houses: fileHouses(s.houses) })))
-      : await Backend.saveCalibration(VID, gates.map(toFile), $("notes").value, fileHouses(houses));
-    dirty = false;
-    msg(r.changed ? `Saved ${r.path}.` : `No changes: ${r.path} is already up to date.`, "ok");
-    return r;
-  } catch (e) { msg(e.message); return null; }
-}
-$("save").onclick = save;
-$("run").onclick = async () => {
-  if (busy) return;
-  setBusy(true);
-  let started = false;
-  try {
-    const r = await save();
-    if (!r) return;
-    const j = await Backend.startDetection(VID);
-    msg(r.changed ? "Calibration saved. Running detection…" : "Calibration unchanged. Running detection…", "ok");
-    started = true; showJob(j); pollJob();
-  } catch (e) { msg(e.message); }
-  finally { if (!started) setBusy(false); }
+    await Single.confirmCalibration(VID, { preview_id: preview.id, confirmed: true, reviewer: name, operator_kind: $("calKind").value || "human" });
+    say("calMsg", "Calibration saved. It is copied into each analysis with its frames and checks. Analyse it on the right.", "ok");
+    $("calReview").hidden = true; preview = null; calFlow();
+    await loadCalibration();
+  } catch (e) { say("calMsg", "Cannot save: " + e.message); $("calSave").disabled = false; }
 };
-function showJob(j) {
-  const box = $("job");
-  if (!j || j.state === "none") { box.hidden = true; setBusy(false); return; }
-  if (!j.full) {   // proxy only: a status line is enough
-    const s = j.steps[0];
-    setStatus(j.state === "error" ? `proxy failed: ${j.error}` :
-      s.state === "done" ? "proxy ready" : j.state === "queued" ? "proxy queued" : `making the proxy ${Math.round(s.progress * 100)}%`);
-    box.hidden = true; return;
-  }
-  const active_ = j.state === "queued" || j.state === "running";
-  setBusy(active_);
-  box.hidden = false;
-  const icon = { pending: "○", running: "◐", done: "✓", error: "✕" };
-  const head = j.state === "queued" ? `Waiting for another video to finish${j.queue_position ? ` (#${j.queue_position})` : ""}…`
-    : j.state === "running" ? (j.rerun ? "Processing… (will run again with your latest calibration)" : "Processing…")
-    : j.state === "done" ? `Done: ${j.result.shots} shots found.` : `Failed: ${j.error}`;
-  box.innerHTML = `<h2>${esc(head)}</h2>` + j.steps.map(s => `<div class="step ${s.state}"><span class="ic">${icon[s.state]}</span>
-    <span>${esc(s.label)}</span>${s.state === "running" ? `<div class="prog"><i style="width:${Math.round(s.progress * 100)}%"></i></div>` : ""}
-    ${s.note ? `<span class="note">${esc(s.note)}</span>` : ""}</div>`).join("") +
-    (j.state === "error" ? `<pre class="log">${esc(j.log.join("\n"))}</pre>` : "") +
-    (j.state === "done" ? `<p><a class="btn primary" href="${esc(doneHref())}">${THEN_LABEL ? "Back to labelling" : "View shots"}</a></p>` : "");
-  setStatus(active_ ? "processing" : "");
+
+// ---------------- analysis ----------------
+// the multi-camera service's analysis while it has one: only one analysis runs at a time (facades/modes.js)
+let otherBusy = null;
+Modes.watchOther("single", (b) => { otherBusy = b; renderRun(); });
+function renderRun() {
+  const running = job && (job.state === "queued" || job.state === "running");
+  const usable = calInfo && calInfo.usable.length > 0;
+  $("runBtn").disabled = running || !usable || !health || !health.ready || !!otherBusy;
+  $("runBtn").textContent = hasResults ? "Analyse again" : "Analyse";
+  $("cancelBtn").hidden = !running;
+  $("viewBtn").hidden = !hasResults; $("viewBtn").href = sheetsHref();
+  $("runTag").textContent = running ? (job.state === "queued" ? "queued" : "running") : hasResults ? "analysed" : "";
+  $("runHint").innerHTML = !health ? "" : !health.ready ? "The service cannot analyse (see the problems above)." :
+    otherBusy && !running ? `${esc(Modes.message(otherBusy))} <a href="${esc(otherBusy.href)}">Open it</a>.` :
+    !usable ? "Save a calibration first." : running ? "" :
+    `Analyses ${(() => { const r = calInfo.calibrations.find(x => x.id === calInfo.usable[0]); return r ? fmt(r.valid_interval_s[0]) + "–" + fmt(r.valid_interval_s[1]) : "the calibrated interval"; })()} of the recording.` +
+    " Team names are optional (both, or neither).";
+  if (!job || job.state === "none") { $("steps").innerHTML = ""; $("runLog").hidden = true; say("runMsg", ""); return; }
+  const icon = { pending: "○", running: "◐", done: "✓", error: "✗" };
+  $("steps").innerHTML = job.steps.map(s => `<li class="${esc(s.state)}"><span>${icon[s.state] || "○"}</span><span>${esc(s.label)}</span>
+    <span class="prog"><i style="width:${Math.round((s.progress || 0) * 100)}%"></i></span>${s.note ? `<span class="nt">${esc(s.note)}</span>` : ""}</li>`).join("");
+  const label = { queued: `Queued${job.queue_position ? " (#" + job.queue_position + ")" : ""}…`, running: job.message || "Running… you can leave this page; the service keeps going.",
+    done: `Done: ${job.result ? job.result.count : 0} throws.${job.fake ? " (Fake pipeline: a built-in example, not this video.)" : ""}`,
+    error: "Failed: " + (job.error || ""), cancelled: "Cancelled." }[job.state] || job.state;
+  say("runMsg", label, job.state === "error" ? "err" : job.state === "cancelled" ? "warn" : "ok");
+  $("runLog").hidden = !(job.log && job.log.length && job.state !== "done");
+  $("runLog").textContent = (job.log || []).join("\n");
 }
-// the small pill next to the video's name in the top bar
-function setStatus(text) { $("status").textContent = text; $("status").hidden = !text; }
-function pollJob() {
+function setStatus() {
+  videoTabs(VID, "static", hasResults);
+}
+async function loadJob(first) {
   clearTimeout(jobTimer);
-  jobTimer = setTimeout(async () => {
-    let j = null;
-    try { j = await Backend.getJob(VID); } catch (e) { pollJob(); return; }
-    showJob(j);
-    if (j.state === "queued" || j.state === "running") pollJob();
-    else if (j.state === "done" && !j.full) refreshLength();
-    else if (j.state === "done" && j.full) {
-      if (dirty) msg("Detection finished, but you changed the calibration since. Save & run again, or open the player below.", "warn");
-      else { msg(THEN_LABEL ? "Back to labelling…" : "Opening the shots…", "ok"); setTimeout(() => { location.href = doneHref(); }, 700); }
-    }
-  }, 1000);
+  const before = job && job.state;
+  try { job = await Single.getJob(VID); } catch (e) { if (!first) say("runMsg", "Cannot read the analysis: " + e.message); return; }
+  const running = job.state === "queued" || job.state === "running";
+  if (running) watching = true;
+  renderRun();
+  if (running) jobTimer = setTimeout(() => loadJob(false), 1000);
+  else if (!first && before !== job.state && job.state === "done") {
+    hasResults = true; setStatus(); renderRun();
+    if (watching) { say("runMsg", "Done: opening the gamesheets…", "ok"); setTimeout(() => { location.href = sheetsHref(); }, 900); }
+  }
 }
-async function refreshLength() {   // the proxy is ready: its length is known even when the original's was not
-  try {
-    const d = await Backend.getCalibration(VID);
-    if (d.duration_s) { info.duration_s = d.duration_s; $("t").max = Math.max(1, Math.floor(d.duration_s - 10)); }
-  } catch (e) { /* keep the old length */ }
-}
-window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+$("runBtn").onclick = async () => {
+  const red = $("teamRed").value.trim(), yellow = $("teamYellow").value.trim(), opts = {};
+  if (red || yellow) {
+    if (!red || !yellow || red === yellow) { say("runMsg", "Give both team names (different), or leave both empty."); return; }
+    opts.teams = [red, yellow];
+  }
+  $("runBtn").disabled = true;
+  otherBusy = await Modes.otherBusy("single");   // checked again now, not only by the last poll
+  if (otherBusy) { renderRun(); return; }
+  try { job = await Single.analyze(VID, opts); watching = true; renderRun(); jobTimer = setTimeout(() => loadJob(false), 800); }
+  catch (e) {
+    say("runMsg", e.message, e.status === 409 ? "warn" : "err");
+    if (e.status === 409) openEditor();
+    renderRun();
+  }
+};
+$("cancelBtn").onclick = async () => {
+  try { job = await Single.cancel(VID); renderRun(); jobTimer = setTimeout(() => loadJob(false), 800); }
+  catch (e) { say("runMsg", "Cannot cancel: " + e.message); }
+};
 
-// ---------------------------------------------------------------- start
-async function loadShots() {
-  try {
-    const d = await Backend.getShots(VID);
-    // t_cross: when the stone crosses the gate, i.e. is visible in the frame (time_s may be estimated)
-    shotTimes = d.shots.map(s => s.t_cross ?? s.time_s).filter(Number.isFinite).sort((a, b) => a - b);
-    if (shotTimes.length) { $("shotnav").hidden = false; setT(tSec); }
-  } catch (e) { /* no shots yet */ }
-}
-async function init() {
-  if (!VID) { videoTabs(null); msg("No video given: pick one on the home page."); return; }
-  $("vidName").textContent = VID; document.title = `Calibrate · ${VID} — Curling Shot Detector`;
-  videoTabs(VID, false);
-  try { info = await Backend.getCalibration(VID); }
-  catch (e) { msg(e.message); return; }
-  const fsegs = info.calib ? info.calib.segments || [] : [];
-  segs = fsegs.map(s => ({ start_s: num(s.start_s, 0), end_s: num(s.end_s, 86400), note: String(s.note || ""),
-    gates: (s.gates || []).map(fromFile), houses: (s.houses || []).map(fromFileHouse) }));
-  if (!segs.length) segs = [{ start_s: 0, end_s: info.duration_s ? Math.ceil(info.duration_s + 1) : 86400,
-    note: "one camera position for the whole video (set in the calibration app)", gates: [], houses: [] }];
-  segIdx = 0; gates = segs[0].gates; houses = segs[0].houses;
-  renderSegs(); renderHouseCards();
-  if (segs.length > 1) msg(`This file has ${segs.length} camera segments: pick one under “Camera segment” to see and change it.`, "warn");
-  $("notes").value = info.calib ? String(info.calib.notes || "") : "";
-  $("copyFrom").innerHTML = `<option value="">Copy from…</option>` + info.others.map(o => `<option>${esc(o)}</option>`).join("");
-  $("copyFrom").disabled = !info.others.length;
-  videoTabs(VID, info.shots !== null);
-  const d = info.duration_s || 60;
-  $("t").max = Math.max(1, Math.floor(d - 10));
-  const savedT = parseFloat(store(`csd-cal-t-${VID}`));
-  setT(Number.isFinite(savedT) ? savedT : d * 0.25);
-  const saved = store("csd-cal-bg");
-  setBg(["median", "frame", "trail"].includes(saved) ? saved : "median");
-  renderCards(); render();
-  if (!gates.length) startPlacing();
-  if (info.shots) loadShots();
-  const j = info.job;
-  if (j && (j.state === "queued" || j.state === "running")) { showJob(j); pollJob(); }
-  else if (j && (j.state === "error" || !j.full)) showJob(j);
-}
-document.querySelectorAll(".seg button").forEach(b => b.onclick = () => setBg(b.dataset.bg));
-$("t").addEventListener("input", () => setT(+$("t").value, true));
-$("tIn").addEventListener("change", () => { const t = parseT($("tIn").value); if (t === null) $("tIn").value = fmtT(tSec); else setT(t, true); });
-$("tBack").onclick = () => setT(tSec - 10, true);
-$("tFwd").onclick = () => setT(tSec + 10, true);
-$("tMinB").onclick = () => setT(tSec - 60, true);
-$("tMinF").onclick = () => setT(tSec + 60, true);
-$("shPrev").onclick = () => goShot(-1);
-$("shNext").onclick = () => goShot(1);
-init();
+// ---------------- start ----------------
+(async function start() {
+  if (!VID) { videoTabs(null); sayHTML("health", `No video given. <a href="index.html">Pick one</a>.`, "warn"); return; }
+  $("vidName").textContent = VID;
+  document.title = `Calibrate · ${VID} — Curling Shot Detector`;
+  if (Cams.fromURL() === "multi") {   // a multi-camera video has nothing to calibrate
+    location.replace(Cams.href("player.html", VID, "multi")); return;
+  }
+  videoTabs(VID, "static", false);
+  await checkHealth();
+  try { cur = (await Single.listVideos()).find(v => v.id === VID) || null; }
+  catch (e) { return; }   // the health message says why
+  if (!cur) {
+    sayHTML("health", `There is no video “${esc(VID)}” on the static camera service. <a href="index.html">Back to the videos</a>.`, "err");
+    videoTabs(null); return;
+  }
+  if (cur.name) $("vidName").title = cur.name;
+  hasResults = cur.count !== null; setStatus();
+  await loadCalibration();
+  await loadJob(true);
+  // a video that is not calibrated yet opens with the editor ready; a calibrated one waits for "New" or "Open in editor"
+  if (calInfo && !calInfo.usable.length && !(job && job.state !== "none")) openEditor();
+  else { $("calFlow").textContent = calInfo && calInfo.usable.length ? "Calibrated" : ""; say("calMsg", calInfo && calInfo.usable.length
+    ? "This video is calibrated. Open a saved calibration to adjust it, or press New to start again." : "", "ok"); }
+})();
 </script>
 </body>
 </html>

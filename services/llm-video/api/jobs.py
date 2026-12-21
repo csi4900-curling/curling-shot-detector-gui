@@ -145,6 +145,18 @@ class JobManager:
                 )
             return job.to_dict(pos)
 
+    def forget(self, vid: str) -> bool:
+        """Drop a video's latest job (its video is being deleted).
+
+        False, and nothing dropped, while that job is queued or running.
+        """
+        with self._lock:
+            job = self._latest.get(vid)
+            if job is not None and job.active:
+                return False
+            self._latest.pop(vid, None)
+            return True
+
     # -- control -----------------------------------------------------------
 
     def submit(

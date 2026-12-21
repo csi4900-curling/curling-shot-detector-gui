@@ -1,4 +1,4 @@
-// Rink-template alignment for the Single camera page.
+// Rink-template alignment for the calibration page of a static camera video (calibrate.html).
 //
 // Adapted from the workbench's calibration editor (services/gamestate/prototype/calibration_ui.js),
 // template mode only: the broadcast shows two cameras side by side, and the operator drags a

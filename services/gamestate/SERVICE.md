@@ -1,8 +1,8 @@
-# Running the game-state pipeline as the GUI's single camera service
+# Running the game-state pipeline as the GUI's static camera service
 
-`api/` puts the app-workbench behind the GUI's camera-mode API, so the GUI's **Single camera**
-page (`apps/gui/web/single.html`) can upload a broadcast, calibrate it, run the pipeline and
-show every throw. The workbench itself (`prototype/workbench.py`, its UI on port 8766) is
+`api/` puts the app-workbench behind the GUI's camera API, so the GUI can upload a **static
+camera** video, calibrate it (`apps/gui/web/calibrate.html`), run the pipeline and show every
+throw (`sheets.html`, `player.html`). The workbench itself (`prototype/workbench.py`, its UI on port 8766) is
 unchanged; the service reuses it rather than reimplementing anything.
 
 ## How the adapter maps onto the workbench
@@ -34,7 +34,7 @@ by the pipeline stages, which run as subprocesses in the profile's own Python en
 cd services/gamestate
 python3 -m api.server --port 8102                      # real pipeline (see assets below)
 python3 -m api.server --port 8102 --fake               # demo: fake stages, built-in example results
-python3 -m api.server --fake --web ../../apps/gui/web  # then open http://127.0.0.1:8102/single.html
+python3 -m api.server --fake --web ../../apps/gui/web  # then open http://127.0.0.1:8102/calibrate.html?v=<id>
 python3 -m pytest -q api/tests                         # the service's tests (numpy + pytest; ffmpeg for most)
 ```
 

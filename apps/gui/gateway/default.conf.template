@@ -1,5 +1,5 @@
 # The frontend's web server (nginx). It serves the GUI (web/), forwards /api/single/ and
-# /api/multi/ to the camera-mode services, and /api/ to the detector backend at ${CSD_BACKEND_URL}, so the browser talks to one origin: the backend needs no
+# /api/multi/ to the two camera services, and /api/ to the detector backend at ${CSD_BACKEND_URL}, so the browser talks to one origin: the backend needs no
 # CORS and does not have to be reachable from the browser's network.
 # The nginx image fills in ${...} from the environment when the container starts.
 
@@ -15,7 +15,7 @@ server {
         add_header Cache-Control "no-cache" always;   # a new release shows up without a hard reload
     }
 
-    # Single camera mode (game state): single.html and its service, at ${CSD_SINGLE_URL}. The prefix is stripped, so
+    # Static camera videos (game state service), at ${CSD_SINGLE_URL}. The prefix is stripped, so
     # api/single/videos reaches the service as /videos (MODES_API.md).
     location /api/single/ {
         resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
@@ -38,10 +38,10 @@ server {
     location @nosingle {
         default_type application/json;
         add_header Cache-Control "no-store" always;
-        return 503 '{"error": "no single camera service is running at ${CSD_SINGLE_URL}", "no_backend": true}';
+        return 503 '{"error": "no static camera service is running at ${CSD_SINGLE_URL}", "no_backend": true}';
     }
 
-    # Multi camera mode (LLM video): multi.html and its service, at ${CSD_MULTI_URL}. The prefix is stripped, so
+    # Multi-camera videos (LLM video service), at ${CSD_MULTI_URL}. The prefix is stripped, so
     # api/multi/videos reaches the service as /videos (MODES_API.md).
     location /api/multi/ {
         resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
@@ -64,7 +64,7 @@ server {
     location @nomulti {
         default_type application/json;
         add_header Cache-Control "no-store" always;
-        return 503 '{"error": "no multi camera service is running at ${CSD_MULTI_URL}", "no_backend": true}';
+        return 503 '{"error": "no multi-camera service is running at ${CSD_MULTI_URL}", "no_backend": true}';
     }
 
     location /api/ {

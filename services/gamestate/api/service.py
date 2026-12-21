@@ -88,7 +88,7 @@ class GameStateService:
             raise ApiError(400, "Give a video id as v")
         path = self.gui / (v + ".json")
         if not path.is_file():
-            raise ApiError(404, f"No video {v!r} in the single camera service")
+            raise ApiError(404, f"No video {v!r} in the static camera service")
         return json.loads(path.read_text())
 
     def wb_video(self, row):
@@ -243,6 +243,59 @@ class GameStateService:
             raise ApiError(415, f"{name} cannot be read as a video ({exc}).") from None
         row = self._add_row(str(name), wb["id"], size)
         return {"id": row["id"], "name": row["name"], "size": size, "duration_s": wb.get("duration_s")}
+
+    def delete(self, v):
+        """Moves a video out of the list, into <data>/trash/<v>-<time>/, keeping the paths it had under the
+        data directory: its GUI row, the workbench's record, the uploaded recording and its playback copy (when
+        they are in the data directory and no other video uses them) and its analyses. Nothing is erased:
+        putting the files back restores the video. Confirmed calibrations stay: they belong to the
+        recording's content, so the same recording uploaded again finds them. 409 while an analysis of it
+        is queued or running."""
+        with self.lock:
+            row = self.row(v)
+            jobs = self._jobs_for(row["wb_id"])
+            if jobs and jobs[-1].get("state") in ("queued", "running"):
+                raise ApiError(409, f"{v} is being analysed: cancel the analysis or wait for it to finish, "
+                                    "then delete it")
+            data = self.app.data.resolve()
+            try:
+                wb = self.app.video(row["wb_id"])
+            except (OSError, ValueError):
+                wb = None
+            items = [self.gui / (v + ".json")]
+            if wb:
+                items.append(self.app.data / "videos" / (row["wb_id"] + ".json"))
+                others = []
+                for p in (self.app.data / "videos").glob("*.json"):
+                    if p.stem == row["wb_id"]:
+                        continue
+                    try:
+                        others.append(json.loads(p.read_text()))
+                    except (OSError, json.JSONDecodeError):
+                        continue
+                source = Path(wb.get("path", ""))
+                if not any(Path(o.get("path", "")) == source for o in others):
+                    items.append(source)
+                sha = wb.get("source_sha256")
+                if (isinstance(sha, str) and re.fullmatch(r"[a-f0-9]{12,64}", sha)
+                        and not any(o.get("source_sha256") == sha for o in others)):
+                    items.append(self.app.data / "playback" / (sha + "-faststart.mp4"))
+            items += [self.app.data / "jobs" / j["id"] for j in jobs]
+            trash = self.app.data / "trash" / f"{v}-{time.strftime('%Y%m%d-%H%M%S')}"
+            moved = []
+            for p in items:
+                try:
+                    rel = p.resolve().relative_to(data)
+                except ValueError:
+                    continue  # registered from outside the data directory: left where it is
+                if not p.exists():
+                    continue
+                dst = trash / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(p), str(dst))
+                moved.append(str(rel))
+            self._count_cache.pop(v, None)
+            return {"id": v, "trash": str(trash.relative_to(self.app.data)), "moved": moved}
 
     def video_file(self, v):
         wb = self.wb_video(self.row(v))

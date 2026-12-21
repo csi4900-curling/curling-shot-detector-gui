@@ -1,4 +1,10 @@
-# Backend API used by the GUI
+# Fixed-camera detector API
+
+> **No page uses this API any more.** Static camera videos now go to the game state service and
+> multi-camera videos to the LLM video service, both through [MODES_API.md](MODES_API.md). This
+> contract and `web/facades/backend.js` stay for the detector in `services/detector`, which the
+> gateway still serves at `/api/`. The pages it names below (editor, player, labelling) were the
+> fixed-camera pages, since replaced.
 
 This is the contract between the frontend and a detection backend. The pages never call the
 backend directly: they call `web/facades/backend.js`, and the facade calls these endpoints.

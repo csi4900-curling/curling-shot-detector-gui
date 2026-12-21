@@ -1,4 +1,4 @@
-"""Web service for the GUI's Multi camera mode (see ../SERVICE.md).
+"""Web service for the GUI's multi-camera videos (see ../SERVICE.md).
 
 The HTTP layer runs on the standard library alone; the pipeline's heavy
 modules (OpenCV, YOLO, scenedetect, requests, pydantic) are only loaded by

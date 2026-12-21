@@ -1,10 +1,10 @@
-# Multi camera service API (`services/llm-video`)
+# Multi-camera service API (`services/llm-video`)
 
 This service implements the core endpoints of
 [apps/gui/MODES_API.md](../../apps/gui/MODES_API.md) for mode `multi`, plus the extras below.
 The gateway forwards the browser's `api/multi/<path>` to the service as `/<path>` (the service
-also accepts the unstripped `/api/multi/<path>`). The page reaches it only through
-`apps/gui/web/facades/multi.js`.
+also accepts the unstripped `/api/multi/<path>`). The pages reach it only through
+`apps/gui/web/facades/multi.js` (home page and player).
 
 Transport as in MODES_API.md: JSON unless noted, errors are `{"error": "..."}` with a 4xx/5xx
 status, every POST needs `X-CSD: 1` (403 otherwise; a `Sec-Fetch-Site` other than
@@ -20,6 +20,7 @@ status, every POST needs `X-CSD: 1` (403 otherwise; a `Sec-Fetch-Site` other tha
 | `POST analyze?v=<id>` | JSON options (below); answers Job; 409 when it cannot run now (the reason says what is missing) or the video is already queued/running; 400 bad options |
 | `GET job?v=<id>` | Job, or `{"state": "none"}` |
 | `POST cancel?v=<id>` | Job (`cancel_requested: true` until the pipeline has stopped, then `state: "cancelled"`) |
+| `POST delete?v=<id>` | `{"id", "trash", "moved"}`: moves the video, its metadata and its runs into `media/.trash/<id>-<time>/` (`media/` and `runs/` inside, as they were; nothing is erased); 409 while it is queued or being analysed |
 | `GET results?v=<id>` | Results; 404 when none |
 | `GET video?v=<id>` and `HEAD` | the uploaded file, single `Range` requests (206, 416) |
 

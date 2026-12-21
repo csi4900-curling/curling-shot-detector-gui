@@ -1,8 +1,8 @@
-# Single camera service: API
+# Static camera service: API
 
-The service in `api/` answers the GUI's camera-mode API for mode `single`
+The service in `api/` answers the GUI's camera-mode API for mode `single` (the GUI's *static camera* videos)
 ([apps/gui/MODES_API.md](../../apps/gui/MODES_API.md)): `health`, `videos`, `upload`,
-`analyze`, `job`, `cancel`, `results`, `video`. The gateway forwards `/api/single/<path>` here
+`analyze`, `job`, `cancel`, `delete`, `results`, `video`. The gateway forwards `/api/single/<path>` here
 as `/<path>`; a request that still carries `/api/single` is accepted too. Every POST needs
 `X-CSD: 1` (403 otherwise). Errors are `{"error": "..."}` with 400 (bad request), 403, 404
 (unknown video or nothing yet), 409 (not calibrated), 411/413 (upload without length or too
@@ -34,6 +34,11 @@ This page lists what this service adds or specifies. How it maps onto the workbe
   Progress inside a stage is known for `observations` only (from the detector's progress
   files). Job `state` adds `cancelled`. Extra fields: `message`, `job_id` (the workbench's
   job), `created_at`, `interval_s`, `fake`. `log`: the last 30 lines of the current stage's log.
+* **`delete?v=`**: moves the GUI's row, the workbench's video record, the uploaded recording and
+  its playback copy (when they are in the data directory and no other video uses them) and the
+  video's analyses into `<data>/trash/<v>-<time>/`, under the paths they had. Confirmed
+  calibrations stay: they belong to the recording's content, so the same recording uploaded
+  again is calibrated already. 409 while an analysis of it is queued or running.
 * **Results**: one event per detected throw (`kind: "throw"`), in time order. `time_s` is
   2 s before the stone's hog-line crossing or arrival, so the player shows the delivery;
   `end_s` the end of the settled-board window. `confidence` is always null: the pipeline

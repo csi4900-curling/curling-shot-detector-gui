@@ -43,16 +43,22 @@
   dark.addEventListener("change", label);
 })();
 
-// The tabs in the top bar of a video's pages (#tabCal, #tabShots, #tabLabel): point them at `id`.
-// hasShots false: the Shots tab is off (the video never went through detection). id null: all off.
-function videoTabs(id, hasShots) {
-  const v = id ? "?v=" + encodeURIComponent(id) : "";
-  [["tabCal", "calibrate.html"], ["tabShots", "player.html"], ["tabLabel", "label.html"]].forEach(([tid, page]) => {
+// The tabs in the top bar of a video's pages (#tabCal, #tabShots): point them at video `id` of camera `cam`
+// ("static" or "multi", see cams.js). The Shots tab opens a static video's gamesheets (sheets.html), from
+// which a sheet opens the player at that throw, and a multi-camera video's player. A multi-camera video
+// is not calibrated: its Calibrate tab is off. hasShots false: a static video's Shots tab is off (it has
+// not been analysed yet). id null: all off.
+function videoTabs(id, cam, hasShots) {
+  const multi = cam === "multi";
+  const q = id ? `?v=${encodeURIComponent(id)}&cam=${multi ? "multi" : "static"}` : "";
+  [["tabCal", "calibrate.html"], ["tabShots", multi ? "player.html" : "sheets.html"]].forEach(([tid, page]) => {
     const a = document.getElementById(tid);
     if (!a) return;
-    const off = !id || (tid === "tabShots" && !hasShots);
+    const off = !id || (tid === "tabShots" && !hasShots && !multi) || (tid === "tabCal" && multi);
     if (off) { a.removeAttribute("href"); a.setAttribute("aria-disabled", "true"); }
-    else { a.href = page + v; a.removeAttribute("aria-disabled"); }
-    if (tid === "tabShots") a.title = off ? "No shots yet: calibrate the video and run detection" : "The detected shots";
+    else { a.href = page + q; a.removeAttribute("aria-disabled"); }
+    if (tid === "tabShots") a.title = multi ? "The throws the vision model found"
+      : off ? "No throws yet: calibrate the video and analyse it" : "The gamesheets of the analysed throws";
+    if (tid === "tabCal") a.title = multi ? "Multi-camera videos are not calibrated" : "Calibrate the rink and analyse";
   });
 }

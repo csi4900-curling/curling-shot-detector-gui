@@ -1,6 +1,6 @@
-# The web service (GUI Multi camera mode)
+# The web service (the GUI's multi-camera videos)
 
-`api/` serves the pipeline to the GUI's **Multi camera** page (`apps/gui/web/multi.html`)
+`api/` serves the pipeline to the GUI's **multi-camera** videos (the home page and `apps/gui/web/player.html`)
 under the contract in [apps/gui/MODES_API.md](../../apps/gui/MODES_API.md); the endpoints are
 in [API.md](API.md). The CLI scripts and the PySide6 desktop GUI are unchanged and keep
 working on the same folders.

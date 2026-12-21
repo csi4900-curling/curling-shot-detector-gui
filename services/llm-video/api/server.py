@@ -18,6 +18,7 @@ import shutil
 import signal
 import sys
 import threading
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
@@ -27,7 +28,7 @@ from . import VERSION
 from .config import VIDEO_EXTENSIONS, Settings, env, secret
 from .health import Checks
 from .jobs import JobManager
-from .store import Store, now_iso, probe_has_video
+from .store import META_DIRNAME, Store, now_iso, probe_has_video
 
 
 if TYPE_CHECKING:
@@ -214,6 +215,39 @@ class App:
             raise HttpError(404, f"{vid} has no results yet: analyse it first")
         return res
 
+    def delete(self, q: dict) -> dict:
+        """POST delete: move a video, its metadata and its runs to the trash.
+
+        The trash is media/.trash/<id>-<time>/ (media/ and runs/ inside, as
+        they were); nothing is erased, so putting the files back restores
+        the video. 409 while it is queued or being analysed.
+        """
+        vid, path = self.need_video(q)
+        if not self.jobs.forget(vid):
+            raise HttpError(
+                409,
+                f"{vid} is being analysed: cancel the analysis or wait for "
+                "it to finish, then delete it",
+            )
+        stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+        trash = self.settings.media_dir / ".trash" / f"{vid}-{stamp}"
+        items = [
+            ("media", path),
+            ("media", self.store.meta_path(path)),
+            *(("runs", d) for d in self.store.runs_of(vid)),
+        ]
+        moved = []
+        for where, p in items:
+            if not p.exists():
+                continue
+            meta = p.parent.name == META_DIRNAME
+            rel = f"{META_DIRNAME}/{p.name}" if meta else p.name
+            dst = trash / where / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(p), str(dst))
+            moved.append(f"{where}/{rel}")
+        return {"id": vid, "trash": f".trash/{trash.name}", "moved": moved}
+
     def label(self, q: dict, body: dict) -> dict:
         """POST label: override (or restore) the verdict of one clip."""
         vid, _path = self.need_video(q)
@@ -396,6 +430,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, app.jobs.job_dict(vid) or {"state": "none"})
         elif path == "label":
             self._json(200, app.label(q, self._read_json()))
+        elif path == "delete":
+            self._json(200, app.delete(q))
         else:
             self.close_connection = True
             raise HttpError(404, f"no such endpoint: {path or '/'}")
