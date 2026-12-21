@@ -1,0 +1,17 @@
+# Local data, environments and evidence stay out of the image (mount them instead).
+workbench-data/
+.venv/
+.venv-*/
+**/__pycache__/
+**/*.pyc
+.pytest_cache/
+.ruff_cache/
+validation/
+models/
+research/shared-stone-detector-*/
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.pdf
+demo-freeze-*.tar

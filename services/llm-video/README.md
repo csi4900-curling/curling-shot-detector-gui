@@ -64,6 +64,12 @@ Analyze & Label classifies clips in resumable batches (pause/resume across
 sessions, per-batch overrides, precision/recall against your own labels).
 Watch Throws plays the source video with the model's throws on a timeline.
 
+## Web service
+
+`api/` serves the same pipeline to the web GUI's Multi camera page
+(`python -m api.server`, port 8103); see [SERVICE.md](SERVICE.md) and
+[API.md](API.md).
+
 ## CLI pipeline
 
 Source videos live in `media/`; every run gets its own

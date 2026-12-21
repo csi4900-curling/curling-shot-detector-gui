@@ -1,0 +1,725 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Single camera · game state</title>
+<link rel="stylesheet" href="app.css">
+<style>
+:root { --red: #d1342f; --yellow: #e0b100; --house1: rgba(36, 88, 198, .20); --house3: rgba(180, 35, 24, .22); }
+.main { max-width: 1400px; margin: 0 auto; padding: 14px 16px 32px; display: grid; gap: 14px; }
+.top .home { font-size: 13px; }
+.drop { border: 2px dashed var(--line); border-radius: 10px; padding: 22px 16px; text-align: center; cursor: pointer;
+  background: var(--panel); transition: border-color .15s, background .15s; }
+.drop.over { border-color: var(--accent); background: var(--sel); }
+.drop .big { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+.drop .prog { max-width: 420px; margin: 12px auto 4px; }
+.choice { display: none; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
+.choice.on { display: flex; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 6px 8px; border-top: 1px solid var(--line); vertical-align: middle; }
+th { font-weight: 600; font-size: 12px; color: var(--muted); border-top: 0; }
+td.act { white-space: nowrap; text-align: right; }
+tr.cur td { background: var(--sel); }
+.state.err { color: var(--err); } .state.ok { color: var(--ok); }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 6px 0; }
+.bar label { color: var(--muted); font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+.bar .spacer { flex: 1; }
+input[type=number] { width: 90px; }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; position: relative; }
+.stepnav { display: flex; gap: 6px; flex-wrap: wrap; font-size: 13px; }
+.stepnav span { padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); }
+.stepnav span.done { color: var(--ok); border-color: var(--ok); }
+.stepnav span.now { color: var(--accent); border-color: var(--accent); font-weight: 600; }
+.cal { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 900px) { .cal { grid-template-columns: 1fr; } }
+#calCanvas { width: 100%; max-width: 560px; aspect-ratio: 960 / 1080; display: block; border-radius: 6px; cursor: grab;
+  touch-action: none; background: #20262b; }
+#calCanvas:focus-visible { outline: 2px solid var(--accent); }
+.saved { margin: 0; padding-left: 18px; font-size: 13px; }
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cards figure { margin: 0; }
+.cards canvas { width: 100%; aspect-ratio: 960 / 1080; border-radius: 6px; display: block; }
+.cards figcaption { font-size: 12px; margin-top: 4px; }
+.cards figcaption.err { color: var(--err); }
+ol.checklist { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 4px; font-size: 13px; }
+ol.checklist li { display: grid; grid-template-columns: 18px minmax(0, 220px) 120px 1fr; gap: 8px; align-items: center; }
+ol.checklist li .prog { height: 6px; }
+ol.checklist .pending { color: var(--muted); } ol.checklist .error { color: var(--err); } ol.checklist .done { color: var(--ok); }
+.res { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; }
+@media (max-width: 1000px) { .res { grid-template-columns: 1fr; } }
+video { width: 100%; background: #000; border-radius: 6px; display: block; aspect-ratio: 16 / 9; }
+.now { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; margin: 8px 0; min-height: 22px; }
+.now .big { font-size: 16px; font-weight: 600; }
+.timeline { position: relative; height: 26px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px;
+  cursor: pointer; margin-top: 6px; }
+.timeline .tick { position: absolute; top: 3px; bottom: 3px; width: 3px; border-radius: 1px; background: var(--muted); }
+.timeline .tick.red { background: var(--red); } .timeline .tick.yellow { background: var(--yellow); }
+.timeline .tick.cur { top: 0; bottom: 0; width: 5px; outline: 2px solid var(--ink); }
+.timeline .head { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink); pointer-events: none; }
+.ctrl { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+.ctrl .hint { font-size: 12px; color: var(--muted); }
+.list { max-height: 520px; overflow: auto; margin: 0 -14px; }
+.row { display: grid; grid-template-columns: 30px 62px 1fr; gap: 6px; padding: 5px 14px; cursor: pointer;
+  border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; align-items: center; font-size: 13px; }
+.row:hover, .row.sel { background: var(--sel); }
+.row.sel { font-weight: 600; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: var(--muted); vertical-align: 0; }
+.dot.red { background: var(--red); } .dot.yellow { background: var(--yellow); }
+.detail { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; grid-column: 1 / -1; }
+@media (max-width: 760px) { .detail { grid-template-columns: 1fr; } }
+.detail svg { width: 100%; max-width: 300px; display: block; }
+dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 0; font-size: 13px; }
+dl.facts dt { color: var(--muted); }
+dl.facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.legend { font-size: 12px; color: var(--muted); margin-top: 6px; }
+.score { grid-column: 1 / -1; }
+.links a { margin-left: 10px; font-size: 13px; }
+ul.lims { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="home" href="index.html">← Home</a>
+  <h1>Single camera · game state</h1>
+  <span class="tag">split-screen broadcast → calibrate the rink → analyse → review every throw</span>
+  <span class="spacer"></span>
+  <span class="tag" id="svcTag"></span>
+</header>
+<main class="main">
+  <div class="msg warn" id="health"></div>
+
+  <section id="secList">
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a video to upload">
+      <div class="big" id="dropTitle">Drop a broadcast recording here, or click to choose one</div>
+      <div class="muted small" id="dropSub">A left/right split-screen curling broadcast (MP4, MOV, MKV, WebM…).
+        The service keeps the original; analysis runs on it after you calibrate both cameras.</div>
+      <div class="prog" id="upProg" hidden><i></i></div>
+      <div class="choice" id="choice"></div>
+      <input type="file" id="file" accept="video/*,.mkv,.avi,.m4v,.ts,.mts" hidden>
+    </div>
+    <div class="msg err" id="msg"></div>
+    <div class="panel" style="margin-top:14px">
+      <h2>Videos</h2>
+      <table>
+        <thead><tr><th>Video</th><th>Length</th><th>Status</th><th>Throws</th><th></th></tr></thead>
+        <tbody id="rows"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="secWork" hidden>
+    <div class="panel">
+      <div class="bar">
+        <h2 id="vTitle" style="margin:0"></h2>
+        <span class="muted small" id="vMeta"></span>
+        <span class="spacer"></span>
+        <div class="stepnav" id="stepNav"><span data-s="cal">1 · Calibrate</span><span data-s="run">2 · Analyse</span><span data-s="res">3 · Review throws</span></div>
+        <a class="btn" href="single.html">All videos</a>
+      </div>
+    </div>
+
+    <section class="panel" id="secCal" style="margin-top:14px">
+      <div class="bar"><h2 style="margin:0">1 · Calibration</h2><span class="spacer"></span>
+        <button id="calNew">Calibrate…</button></div>
+      <p class="muted small" style="margin:4px 0">The broadcast shows two cameras side by side. On a clear frame, drag the
+        rink template onto the ice of each half (left camera, then right), check both, look at the projected lines and save.
+        The pipeline maps every stone position through this calibration.</p>
+      <ul class="saved" id="calSaved"></ul>
+      <div class="msg warn" id="calProblems"></div>
+      <div id="calEditor" hidden>
+        <div class="bar">
+          <label>Frame at <input type="number" id="calTime" min="0" step="0.5" value="0"> s</label>
+          <button id="calLoad">Load frame</button>
+          <span class="seg" role="group" aria-label="Camera"><button data-cam="left" aria-pressed="true">Left camera</button><button data-cam="right">Right camera</button></span>
+          <label>Template <input type="range" id="calOpacity" min="0.2" max="1" step="0.05" value="0.85"></label>
+          <button id="calUndo" title="Undo the last change on this camera">Undo</button>
+          <button id="calReset" title="Put this camera's template back to its starting place">Reset</button>
+        </div>
+        <div class="cal">
+          <div>
+            <canvas id="calCanvas" tabindex="0" aria-label="Camera frame with the rink template to align"></canvas>
+            <div class="muted small" id="calFrameMeta"></div>
+          </div>
+          <div>
+            <p class="small" style="margin-top:0"><b>Align the template on the ice.</b> Yellow centre: move · white handles: size ·
+              pink diamonds: perspective · round handle above the house: rotate · far diamond: hog line (fitted by the service,
+              the house stays put). Click a handle, then <kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> nudge it
+              (<kbd>Shift</kbd>: finer). Shift-drag for fine moves.</p>
+            <div class="bar">
+              <label>Valid from <input type="number" id="calStart" min="0" step="1"> to <input type="number" id="calEnd" min="0" step="1"> s</label>
+            </div>
+            <div class="bar"><button class="primary" id="calCheck">Check both cameras</button><span class="muted small" id="calFlow"></span></div>
+            <div class="msg" id="calMsg"></div>
+            <div id="calReview" hidden>
+              <div class="cards">
+                <figure><canvas id="revLeft" width="480" height="540"></canvas><figcaption id="revLeftCap"></figcaption></figure>
+                <figure><canvas id="revRight" width="480" height="540"></canvas><figcaption id="revRightCap"></figcaption></figure>
+              </div>
+              <div class="bar">
+                <label>Operator <input type="text" id="calOperator" maxlength="100" placeholder="your name"></label>
+                <select id="calKind" aria-label="Operator kind"><option value="human">person</option><option value="agent">agent</option></select>
+              </div>
+              <div class="bar">
+                <label><input type="checkbox" id="calConfirm"> I looked at the cyan lines on both cameras; they follow the rink.</label>
+                <button class="primary" id="calSave" disabled>Save calibration</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="secRun" style="margin-top:14px">
+      <h2>2 · Analysis</h2>
+      <div class="bar">
+        <label>Red team <input type="text" id="teamRed" maxlength="30" placeholder="e.g. NOR" size="8"></label>
+        <label>Yellow team <input type="text" id="teamYellow" maxlength="30" placeholder="e.g. CZE" size="8"></label>
+        <button class="primary" id="runBtn">Analyse</button>
+        <button id="cancelBtn" hidden>Cancel</button>
+        <span class="muted small" id="runHint"></span>
+      </div>
+      <ol class="checklist" id="steps"></ol>
+      <div class="msg" id="runMsg"></div>
+      <pre class="log" id="runLog" hidden></pre>
+    </section>
+
+    <section class="res" id="secRes" hidden style="margin-top:14px">
+      <div class="panel">
+        <div class="bar"><h2 style="margin:0">3 · Throws</h2><span class="muted small" id="resMeta"></span>
+          <span class="spacer"></span><span class="links" id="resLinks"></span></div>
+        <div class="msg warn" id="resWarn"></div>
+        <video id="vid" controls preload="metadata" playsinline></video>
+        <div class="now" id="now"></div>
+        <div class="timeline" id="timeline" title="Click to jump to the nearest throw"></div>
+        <div class="ctrl">
+          <button id="btnPrev">◀ Prev throw</button>
+          <button id="btnReplay">↺ Replay</button>
+          <button id="btnNext" class="primary">Next throw ▶</button>
+          <span class="hint"><kbd>←</kbd>/<kbd>→</kbd> previous/next throw, <kbd>Space</kbd> play/pause, <kbd>r</kbd> replay.</span>
+        </div>
+      </div>
+      <aside class="panel">
+        <div class="bar" style="margin-top:0"><b>Throws</b><span class="spacer"></span><span class="muted small" id="listCount"></span></div>
+        <div class="list" id="list"></div>
+      </aside>
+      <div class="panel detail" id="detail"></div>
+      <div class="panel score" id="score"></div>
+    </section>
+  </section>
+</main>
+<script src="facades/single.js"></script>
+<script src="single/calibration.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const EXTS = [".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".ts", ".mts", ".m2ts", ".mpeg", ".mpg", ".ogv", ".flv", ".wmv", ".3gp"];
+let health = null, noBackend = false, videos = null, listTimer = null, busy = false;
+let cur = null;            // the open video: a row of Single.listVideos()
+let calInfo = null, editor = null, preview = null, templateLoaded = null;
+let job = null, jobTimer = null, results = null, events = [], sel = -1;
+
+const esc = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function fmt(t) {
+  if (t === null || t === undefined || !isFinite(t)) return "–";
+  const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = (t % 60).toFixed(1).padStart(4, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+function dur(s) {
+  if (!s) return "–";
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+  return h ? `${h} h ${String(m).padStart(2, "0")} min` : `${m} min ${String(Math.round(s % 60)).padStart(2, "0")} s`;
+}
+function mb(n) { return n >= 1e9 ? (n / 1e9).toFixed(2) + " GB" : (n / 1e6).toFixed(1) + " MB"; }
+function say(id, text, kind = "err") { const m = $(id); m.className = `msg ${kind}` + (text ? " on" : ""); m.textContent = text || ""; }
+function sayHTML(id, html, kind = "err") { const m = $(id); m.className = `msg ${kind}` + (html ? " on" : ""); m.innerHTML = html || ""; }
+const human = (s) => String(s || "").replace(/_/g, " ");
+
+// ---------------- service health ----------------
+const NO_SERVICE = `No single camera service is running. Start it from <code>services/gamestate</code>
+  (<code>python -m api.server --port 8102</code>, or its container; add <code>--fake</code> for a demo without models).`;
+async function checkHealth() {
+  try {
+    health = await Single.health(); noBackend = false;
+    $("svcTag").textContent = `${health.service} ${health.version}${health.fake ? " · fake pipeline" : ""}`;
+    if (health.problems.length) {
+      sayHTML("health", (health.ready ? "" : "<b>Analysis is not available on this service:</b>") +
+        "<ul style='margin:4px 0;padding-left:18px'>" + health.problems.map(p => `<li>${esc(p)}</li>`).join("") + "</ul>" +
+        (health.ready ? "" : "Listing, upload and earlier results still work."), health.ready ? "warn" : "err");
+    } else say("health", "");
+  } catch (e) {
+    health = null; noBackend = !!e.noBackend; $("svcTag").textContent = "";
+    sayHTML("health", noBackend ? NO_SERVICE : "The single camera service did not answer: " + esc(e.message), "err");
+  }
+  dropText();
+}
+
+// ---------------- video list and upload ----------------
+function statusCell(v) {
+  const j = v.job;
+  if (j && (j.state === "queued" || j.state === "running")) {
+    const st = j.steps.find(s => s.state === "running");
+    return `<span class="state">${esc(j.state === "queued" ? "queued" : (st ? st.label.toLowerCase() : "analysing"))}</span>`;
+  }
+  if (v.status === "failed") return `<span class="state err" title="${esc(j && j.error)}">failed</span>`;
+  if (v.status === "analysed") return `<span class="state ok">analysed</span>`;
+  return `<span class="state">${esc(v.status)}</span>`;
+}
+function renderList() {
+  if (!videos.length) { $("rows").innerHTML = `<tr><td colspan="5" class="muted">No videos yet. Drop one above.</td></tr>`; return; }
+  $("rows").innerHTML = videos.map(v => `<tr class="${cur && cur.id === v.id ? "cur" : ""}">
+    <td><b>${esc(v.id)}</b><div class="muted small">${esc(v.name)}${v.size ? " · " + mb(v.size) : ""}</div></td>
+    <td>${dur(v.duration_s)}</td><td>${statusCell(v)}</td><td>${v.count === null ? `<span class="muted">–</span>` : esc(v.count)}</td>
+    <td class="act"><a class="btn${cur && cur.id === v.id ? "" : " primary"}" href="?v=${encodeURIComponent(v.id)}" data-open="${esc(v.id)}">Open</a></td></tr>`).join("");
+}
+$("rows").addEventListener("click", (e) => {
+  const a = e.target.closest("[data-open]"); if (!a) return;
+  e.preventDefault(); openVideo(a.dataset.open, true);
+});
+async function refreshList() {
+  clearTimeout(listTimer);
+  try { videos = await Single.listVideos(); noBackend = false; say("msg", ""); renderList(); }
+  catch (e) {
+    noBackend = !!e.noBackend;
+    $("rows").innerHTML = `<tr><td colspan="5" class="muted">${noBackend ? "No single camera service is running." : esc("Cannot list the videos: " + e.message)}</td></tr>`;
+  }
+  dropText();
+  if (cur && videos) { const v = videos.find(x => x.id === cur.id); if (v) { cur = v; renderHead(); } }
+  const active = (videos || []).some(v => v.job && (v.job.state === "queued" || v.job.state === "running"));
+  listTimer = setTimeout(refreshList, active ? 3000 : 10000);
+}
+function dropText() {
+  if (busy || $("choice").classList.contains("on")) return;
+  $("dropTitle").textContent = noBackend ? "Upload needs the single camera service" : "Drop a broadcast recording here, or click to choose one";
+}
+function upload(f) {
+  busy = true; $("choice").classList.remove("on"); $("upProg").hidden = false;
+  $("dropTitle").textContent = `Uploading ${f.name}…`;
+  const bar = $("upProg").firstElementChild, t0 = performance.now();
+  Single.uploadVideo(f, (loaded, total) => {
+    bar.style.width = (loaded / total * 100).toFixed(1) + "%";
+    const rate = loaded / Math.max(0.001, (performance.now() - t0) / 1000);
+    $("dropSub").textContent = `${mb(loaded)} of ${mb(total)} · ${mb(rate)}/s${loaded === total ? " · reading the video…" : ""}`;
+  }).then(async (d) => { resetDrop(); await refreshList(); openVideo(d.id, true); })
+    .catch((e) => { resetDrop(); say("msg", "Upload failed: " + e.message); });
+}
+function resetDrop() {
+  busy = false; $("upProg").hidden = true; $("upProg").firstElementChild.style.width = "0";
+  $("choice").classList.remove("on");
+  $("dropSub").textContent = "A left/right split-screen curling broadcast (MP4, MOV, MKV, WebM…). The service keeps the original; analysis runs on it after you calibrate both cameras.";
+  dropText();
+}
+function handleFile(f) {
+  if (!f || busy) return;
+  say("msg", "");
+  if (noBackend) { say("msg", "No single camera service is running, so nothing can be uploaded.", "warn"); return; }
+  const ext = (f.name.match(/\.[^.]+$/) || [""])[0].toLowerCase();
+  if (!EXTS.includes(ext)) { say("msg", `${f.name} is not a video type the service reads (${EXTS.join(", ")}).`); return; }
+  const same = (videos || []).find(v => v.size === f.size && v.name === f.name);
+  if (!same) { upload(f); return; }
+  $("dropTitle").textContent = `${f.name} is already here as “${same.id}”.`;
+  $("dropSub").textContent = "Open it, or upload it again as a separate copy.";
+  $("choice").innerHTML = `<button class="primary" id="chOpen">Open ${esc(same.id)}</button><button id="chAgain">Upload a copy</button><button id="chCancel">Cancel</button>`;
+  $("choice").classList.add("on");
+  $("chOpen").onclick = (e) => { e.stopPropagation(); resetDrop(); openVideo(same.id, true); };
+  $("chAgain").onclick = (e) => { e.stopPropagation(); upload(f); };
+  $("chCancel").onclick = (e) => { e.stopPropagation(); resetDrop(); };
+}
+const drop = $("drop");
+drop.addEventListener("click", (e) => { if (!e.target.closest(".choice, a") && !busy) $("file").click(); });
+drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (!busy) $("file").click(); } });
+$("file").addEventListener("change", () => { handleFile($("file").files[0]); $("file").value = ""; });
+["dragenter", "dragover"].forEach(t => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(t => drop.addEventListener(t, () => drop.classList.remove("over")));
+drop.addEventListener("drop", (e) => { e.preventDefault(); handleFile(e.dataTransfer.files[0]); });
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => { e.preventDefault(); if (!e.target.closest("#drop")) handleFile(e.dataTransfer.files[0]); });
+
+// ---------------- one video ----------------
+function renderHead() {
+  $("vTitle").textContent = cur.id;
+  $("vMeta").textContent = [cur.name, dur(cur.duration_s), cur.size_px && cur.size_px[0] ? cur.size_px.join("×") : null, cur.status]
+    .filter(Boolean).join(" · ");
+  const usable = calInfo && calInfo.usable.length > 0, ran = !!results, running = job && (job.state === "queued" || job.state === "running");
+  const marks = { cal: usable ? "done" : "now", run: ran ? "done" : (usable || running ? "now" : ""), res: ran ? "now" : "" };
+  document.querySelectorAll("#stepNav span").forEach(s => s.className = marks[s.dataset.s] || "");
+}
+async function openVideo(id, push) {
+  if (push) history.pushState(null, "", "?v=" + encodeURIComponent(id));
+  clearTimeout(jobTimer); job = null; results = null; events = []; sel = -1; preview = null;
+  cur = (videos || []).find(v => v.id === id) || { id, name: "", status: "", duration_s: null };
+  $("secWork").hidden = false; $("secRes").hidden = true; $("vid").removeAttribute("src");
+  say("runMsg", ""); say("calMsg", ""); $("calEditor").hidden = true; $("calReview").hidden = true;
+  if (editor) editor.clear();
+  renderList(); renderHead();
+  $("secWork").scrollIntoView({ block: "start" });
+  await loadCalibration();
+  if (cur.id !== id) return;
+  await loadJob(true);
+  await loadResults();
+}
+
+// ---------------- calibration ----------------
+async function loadCalibration() {
+  const id = cur.id;
+  try { calInfo = await Single.getCalibration(id); }
+  catch (e) {
+    calInfo = null;
+    if (e.status === 404) { $("calSaved").innerHTML = `<li class="muted">${esc(e.message)}</li>`; return; }
+    $("calSaved").innerHTML = `<li class="muted">${noBackend || e.noBackend ? "No single camera service is running." : esc("Cannot read the calibration: " + e.message)}</li>`;
+    return;
+  }
+  if (cur.id !== id) return;
+  if (!cur.duration_s) cur.duration_s = calInfo.duration_s;
+  const rows = calInfo.calibrations.filter(r => r.status === "confirmed");
+  $("calSaved").innerHTML = rows.length ? rows.map(r => {
+    const ok = calInfo.usable.includes(r.id), when = r.confirmed_at ? new Date(r.confirmed_at * 1000).toLocaleString() : "";
+    return `<li>${ok ? "✓" : "⚠"} ${fmt(r.valid_interval_s[0])}–${fmt(r.valid_interval_s[1])}, saved by ${esc(r.reviewer)}
+      (${esc(r.operator_kind === "agent" ? "agent" : "person")}) ${esc(when)}${r.fake ? " · fake mode" : ""}${ok ? "" :
+      ` · <span class="muted">${esc(human(r.evidence_integrity))}: cannot be used here</span>`}
+      <button data-edit="${esc(r.id)}" class="small">Open in editor</button></li>`;
+  }).join("") : `<li class="muted">Not calibrated yet.</li>`;
+  $("calNew").textContent = rows.length ? "Calibrate again…" : "Calibrate…";
+  if (calInfo.problems.length) say("calProblems", calInfo.problems.join(" "), "warn"); else say("calProblems", "");
+  renderHead(); renderRun();
+  if (!calInfo.usable.length && !(job && job.state !== "none")) openEditor();
+}
+$("calSaved").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-edit]"); if (!b) return;
+  const r = calInfo.calibrations.find(x => x.id === b.dataset.edit); if (r) openEditor(r);
+});
+$("calNew").onclick = () => openEditor();
+
+function loadTemplateScript() {
+  if (window.CalibrationTemplate) return Promise.resolve();
+  if (!templateLoaded) templateLoaded = new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = Single.templateScriptURL();
+    s.onload = () => window.CalibrationTemplate ? resolve() : reject(new Error("the rink template did not load"));
+    s.onerror = () => { templateLoaded = null; reject(new Error("the service did not send the rink template")); };
+    document.head.append(s);
+  });
+  return templateLoaded;
+}
+function loadImage(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img); img.onerror = () => reject(new Error("the frame could not be displayed"));
+    img.src = url;
+  });
+}
+async function openEditor(record) {
+  try { await loadTemplateScript(); }
+  catch (e) { say("calMsg", "Calibration is not available: " + e.message); $("calEditor").hidden = false; return; }
+  $("calEditor").hidden = false; $("calReview").hidden = true; preview = null;
+  if (!editor) editor = CalibrationEditor.create({
+    canvas: $("calCanvas"), hogEdit: Single.hogEdit,
+    onChange: () => { invalidate(); calFlow(); }, onMessage: (t) => say("calMsg", t, "warn"),
+  });
+  editor.clear();
+  const d = calInfo && calInfo.duration_s || cur.duration_s || 0;
+  $("calStart").value = 0; $("calEnd").value = d ? Math.floor(d * 10) / 10 : "";
+  $("calTime").max = d || ""; $("calOperator").value = localStorage.getItem("csd-single-operator") || "";
+  setCam("left");
+  if (record) {
+    try {
+      for (const name of editor.PANELS) {
+        const p = record.panels[name]; editor.setActive(name);
+        editor.setFrame(p.frame, await loadImage(Single.imageURL(p.frame.image_url)), true);
+        editor.setParameters(name, window.CalibrationTemplate.fromRecord(p, name));
+      }
+      $("calStart").value = record.valid_interval_s[0]; $("calEnd").value = record.valid_interval_s[1];
+      setCam("left");
+      say("calMsg", "Saved calibration opened. Saving again makes a new record; the saved one is kept.", "ok");
+    } catch (e) { say("calMsg", "Cannot open this calibration in the editor: " + e.message); }
+  } else {
+    if (!editor.frame("left")) $("calTime").value = d ? Math.round(d / 2) : 0;
+    say("calMsg", "Pick a moment where both sheets are clearly visible, then Load frame.", "ok");
+  }
+  calFlow();
+  $("secCal").scrollIntoView({ block: "start" });
+}
+function setCam(name) {
+  if (editor) editor.setActive(name);
+  document.querySelectorAll("[data-cam]").forEach(b => b.setAttribute("aria-pressed", b.dataset.cam === name));
+  const f = editor && editor.frame(name);
+  $("calFrameMeta").textContent = f ? `${name} camera · source frame ${f.frame.frame_index} · ${fmt(f.frame.time_s)}` : `${name} camera`;
+  calFlow();
+}
+document.querySelectorAll("[data-cam]").forEach(b => b.onclick = () => setCam(b.dataset.cam));
+$("calOpacity").oninput = () => editor && editor.setOpacity(Number($("calOpacity").value));
+$("calUndo").onclick = () => editor && editor.undo();
+$("calReset").onclick = () => editor && editor.reset();
+$("calLoad").onclick = async () => {
+  const t = Number($("calTime").value);
+  $("calLoad").disabled = true; say("calMsg", "Extracting the source frame…", "ok");
+  try {
+    const frame = await Single.loadFrame(cur.id, t);
+    editor.setFrame(frame, await loadImage(Single.imageURL(frame.image_url)), false);
+    setCam(editor.active);
+    say("calMsg", `Frame loaded for ${editor.hasFrames() ? "both cameras" : "this camera"}. Drag the template onto the ice.`, "ok");
+  } catch (e) { say("calMsg", "Cannot load the frame: " + e.message); }
+  finally { $("calLoad").disabled = false; }
+};
+window.addEventListener("resize", () => editor && editor.draw());
+function calFlow() {
+  if (!editor) return;
+  const missing = editor.PANELS.filter(p => !editor.frame(p));
+  $("calFlow").textContent = missing.length ? "Load a frame first." :
+    preview && preview.status === "checks_passed" ? "Look at both cameras below, confirm and save." :
+    editor.active === "left" ? "Align the left camera, then switch to the right camera." : "Align the right camera, then check both.";
+  $("calUndo").disabled = !editor.canUndo();
+}
+function invalidate() {
+  if (!preview) return;
+  preview = null; $("calReview").hidden = true; $("calConfirm").checked = false; $("calSave").disabled = true;
+  say("calMsg", "The alignment changed: check both cameras again before saving.", "warn");
+}
+$("calCheck").onclick = async () => {
+  if (!editor || !editor.hasFrames()) { say("calMsg", "Load a frame first."); return; }
+  if (editor.busy()) { say("calMsg", "Finish placing the template first."); return; }
+  const hog = editor.unresolvedHog();
+  if (hog) { setCam(hog); say("calMsg", `${hog} camera: the hog-line placement is unresolved. Adjust it or Undo.`); return; }
+  const body = { valid_interval_s: [Number($("calStart").value), Number($("calEnd").value)], panels: {} };
+  for (const name of editor.PANELS) body.panels[name] = { frame_id: editor.frame(name).frame.id, template_parameters: editor.parameters(name) };
+  $("calCheck").disabled = true; say("calMsg", "Checking both camera mappings…", "ok");
+  try {
+    preview = await Single.previewCalibration(cur.id, body);
+    for (const name of editor.PANELS) {
+      const p = preview.panels[name], cap = $(name === "left" ? "revLeftCap" : "revRightCap");
+      editor.drawReview($(name === "left" ? "revLeft" : "revRight"), name, p.overlay_lines_normalized);
+      cap.className = p.status === "checks_passed" ? "" : "err";
+      cap.textContent = `${name} camera: ` + (p.status === "checks_passed" ? (p.check_status ? human(p.check_status) : "ready for your confirmation")
+        : (p.reasons || []).join("; "));
+    }
+    $("calReview").hidden = false; $("calConfirm").checked = false; $("calSave").disabled = true;
+    say("calMsg", preview.status === "checks_passed" ? "Both cameras passed the service's checks. These checks do not certify stone positions: look at the cyan lines."
+      : "A camera did not pass: correct it and check again.", preview.status === "checks_passed" ? "ok" : "err");
+    calFlow();
+    $("calReview").scrollIntoView({ block: "nearest" });
+  } catch (e) { preview = null; say("calMsg", "Check failed: " + e.message); }
+  finally { $("calCheck").disabled = false; }
+};
+$("calConfirm").onchange = () => { $("calSave").disabled = !($("calConfirm").checked && preview && preview.status === "checks_passed"); };
+$("calSave").onclick = async () => {
+  const name = $("calOperator").value.trim();
+  if (!name) { say("calMsg", "Write the operator's name."); $("calOperator").focus(); return; }
+  try { localStorage.setItem("csd-single-operator", name); } catch (e) { /* not kept */ }
+  $("calSave").disabled = true;
+  try {
+    await Single.confirmCalibration(cur.id, { preview_id: preview.id, confirmed: true, reviewer: name, operator_kind: $("calKind").value || "human" });
+    say("calMsg", "Calibration saved. It is copied into each analysis with its frames and checks.", "ok");
+    $("calEditor").hidden = true; preview = null;
+    await loadCalibration(); refreshList();
+    $("secRun").scrollIntoView({ block: "start" });
+  } catch (e) { say("calMsg", "Cannot save: " + e.message); $("calSave").disabled = false; }
+};
+
+// ---------------- analysis ----------------
+function renderRun() {
+  const running = job && (job.state === "queued" || job.state === "running");
+  const usable = calInfo && calInfo.usable.length > 0;
+  $("runBtn").disabled = running || !usable || !health || !health.ready;
+  $("runBtn").textContent = results ? "Analyse again" : "Analyse";
+  $("cancelBtn").hidden = !running;
+  $("runHint").textContent = !health ? "" : !health.ready ? "The service cannot analyse (see the problems above)." :
+    !usable ? "Save a calibration first." : running ? "" :
+    `Analyses ${(() => { const r = calInfo.calibrations.find(x => x.id === calInfo.usable[0]); return r ? fmt(r.valid_interval_s[0]) + "–" + fmt(r.valid_interval_s[1]) : "the calibrated interval"; })()} of the recording.`;
+  if (!job || job.state === "none") { $("steps").innerHTML = ""; $("runLog").hidden = true; return; }
+  const icon = { pending: "○", running: "◐", done: "✓", error: "✗" };
+  $("steps").innerHTML = job.steps.map(s => `<li class="${esc(s.state)}"><span>${icon[s.state] || "○"}</span><span>${esc(s.label)}</span>
+    <span class="prog"><i style="width:${Math.round((s.progress || 0) * 100)}%"></i></span><span class="muted small">${esc(s.note || "")}</span></li>`).join("");
+  const label = { queued: `Queued${job.queue_position ? " (#" + job.queue_position + ")" : ""}…`, running: job.message || "Running…",
+    done: `Done: ${job.result ? job.result.count : 0} throws.${job.fake ? " (Fake pipeline: a built-in example, not this video.)" : ""}`,
+    error: "Failed: " + (job.error || ""), cancelled: "Cancelled." }[job.state] || job.state;
+  say("runMsg", label, job.state === "error" ? "err" : job.state === "cancelled" ? "warn" : "ok");
+  $("runLog").hidden = !(job.log && job.log.length && job.state !== "done");
+  $("runLog").textContent = (job.log || []).join("\n");
+}
+async function loadJob(first) {
+  clearTimeout(jobTimer);
+  const id = cur.id, before = job && job.state;
+  try { job = await Single.getJob(id); } catch (e) { if (!first) say("runMsg", "Cannot read the analysis: " + e.message); return; }
+  if (cur.id !== id) return;
+  renderRun(); renderHead();
+  if (job.state === "queued" || job.state === "running") jobTimer = setTimeout(() => loadJob(false), 1000);
+  else if (!first && before !== job.state) { if (job.state === "done") await loadResults(); refreshList(); }
+}
+$("runBtn").onclick = async () => {
+  const red = $("teamRed").value.trim(), yellow = $("teamYellow").value.trim(), opts = {};
+  if (red || yellow) {
+    if (!red || !yellow || red === yellow) { say("runMsg", "Give both team names (different), or leave both empty."); return; }
+    opts.teams = [red, yellow];
+  }
+  $("runBtn").disabled = true;
+  try { job = await Single.analyze(cur.id, opts); renderRun(); jobTimer = setTimeout(() => loadJob(false), 800); refreshList(); }
+  catch (e) {
+    say("runMsg", e.message, e.status === 409 ? "warn" : "err");
+    if (e.status === 409) openEditor();
+    renderRun();
+  }
+};
+$("cancelBtn").onclick = async () => {
+  try { job = await Single.cancel(cur.id); renderRun(); jobTimer = setTimeout(() => loadJob(false), 800); }
+  catch (e) { say("runMsg", "Cannot cancel: " + e.message); }
+};
+
+// ---------------- results ----------------
+const vid = $("vid");
+async function loadResults() {
+  const id = cur.id;
+  try { results = await Single.getResults(id); }
+  catch (e) { results = null; $("secRes").hidden = true; renderRun(); renderHead(); return; }
+  if (cur.id !== id) return;
+  events = results.events; sel = -1;
+  $("secRes").hidden = false;
+  if (!vid.getAttribute("src")) vid.src = Single.videoURL(id);
+  const sm = results.summary || {};
+  $("resMeta").textContent = `${events.length} throws · analysed ${fmt((sm.interval_s || [])[0])}–${fmt((sm.interval_s || [])[1])}`;
+  $("resLinks").innerHTML = (results.links || []).map(l => `<a href="${esc(Single.linkURL(l.href))}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join("");
+  sayHTML("resWarn", sm.fake ? "<b>Fake pipeline:</b> these throws are a built-in example, not results computed from this video." : "", "warn");
+  $("listCount").textContent = `${events.length} detected`;
+  $("list").innerHTML = events.map((ev, i) => `<div class="row" id="r${i}" data-i="${i}"><span>#${i + 1}</span><span>${fmt(ev.detail.crossing_time_s ?? ev.time_s)}</span>
+    <span><span class="dot ${esc(colourOf(ev))}"></span>${esc(ev.label.replace(/^Throw \d+ · /, ""))}</span></div>`).join("") ||
+    `<div class="row muted">No throw was detected in the analysed interval.</div>`;
+  renderTimeline(); renderScore(); showNow(); renderRun(); renderHead();
+}
+const colourOf = (ev) => (ev.detail && ev.detail.delivered && ev.detail.delivered.colour) || "";
+const duration = () => (results && results.duration_s) || vid.duration || Math.max(30, ...events.map(e => (e.end_s || e.time_s) + 10));
+function renderTimeline() {
+  const d = duration();
+  $("timeline").innerHTML = events.map((ev, i) => `<div class="tick ${esc(colourOf(ev))}" id="k${i}" style="left:${((ev.detail.crossing_time_s ?? ev.time_s) / d * 100).toFixed(3)}%" title="${esc(ev.label)}"></div>`).join("") +
+    '<div class="head" id="head"></div>';
+}
+function go(i, at) {
+  if (!events.length) return;
+  sel = Math.max(0, Math.min(i, events.length - 1));
+  const t = at !== undefined ? at : events[sel].time_s;
+  const play = () => { vid.currentTime = Math.max(0, t); if (at === undefined) vid.play().catch(() => {}); };
+  if (vid.readyState >= 1) play(); else vid.addEventListener("loadedmetadata", play, { once: true });
+  showNow();
+}
+const crossing = (e) => e.detail.crossing_time_s ?? e.time_s;
+function nextIdx(dir) {   // from the selected throw, else from the playhead
+  if (sel >= 0) return sel + dir;
+  const t = vid.currentTime || 0;
+  if (dir > 0) { const i = events.findIndex(e => crossing(e) > t + 0.5); return i < 0 ? events.length - 1 : i; }
+  let i = -1; events.forEach((e, j) => { if (crossing(e) < t) i = j; }); return Math.max(0, i);
+}
+function showNow() {
+  const ev = events[sel];
+  document.querySelectorAll(".row.sel, .tick.cur").forEach(e => e.classList.remove("sel", "cur"));
+  if (!ev) {
+    $("now").innerHTML = `<span class="muted">Pick a throw in the list, or press → for the first one.</span>`;
+    $("detail").innerHTML = `<div class="muted">The selected throw's board and path show here.</div><div></div>`;
+    return;
+  }
+  $("r" + sel).classList.add("sel"); $("k" + sel).classList.add("cur"); $("r" + sel).scrollIntoView({ block: "nearest" });
+  const d = ev.detail || {};
+  $("now").innerHTML = `<span class="big">${esc(ev.label)}</span><span>hog-line crossing ${fmt(d.crossing_time_s)}</span>` +
+    (d.end_index ? `<span class="muted">end ${d.end_index}${d.throw_in_end ? ", throw " + d.throw_in_end : ""}</span>` : "");
+  renderDetail(ev);
+}
+$("btnPrev").onclick = () => go(nextIdx(-1));
+$("btnNext").onclick = () => go(nextIdx(1));
+$("btnReplay").onclick = () => go(sel < 0 ? 0 : sel);
+$("list").addEventListener("click", (e) => { const r = e.target.closest(".row[data-i]"); if (r) go(+r.dataset.i); });
+$("timeline").addEventListener("click", (e) => {
+  if (!events.length) return;
+  const r = $("timeline").getBoundingClientRect(), t = (e.clientX - r.left) / r.width * duration();
+  let best = 0; events.forEach((ev, i) => { if (Math.abs(crossing(ev) - t) < Math.abs(crossing(events[best]) - t)) best = i; });
+  go(best);
+});
+vid.addEventListener("timeupdate", () => { const h = $("head"); if (h) h.style.left = (vid.currentTime / duration() * 100).toFixed(3) + "%"; });
+vid.addEventListener("loadedmetadata", () => { if (results && !results.duration_s) renderTimeline(); });
+vid.addEventListener("error", () => sayHTML("resWarn", "This browser cannot play the recording (codec or format). The throw list, boards and scores still work.", "warn"));
+document.addEventListener("keydown", (e) => {
+  if ($("secRes").hidden || e.target.matches("input, select, textarea, canvas")) return;
+  if (e.key === " " && e.target.matches("button, a")) return;
+  if (e.key === "ArrowRight") { go(nextIdx(1)); e.preventDefault(); }
+  else if (e.key === "ArrowLeft") { go(nextIdx(-1)); e.preventDefault(); }
+  else if (e.key === " ") { vid.paused ? vid.play().catch(() => {}) : vid.pause(); e.preventDefault(); }
+  else if (e.key === "r") go(sel < 0 ? 0 : sel);
+});
+$("detail").addEventListener("click", (e) => { const b = e.target.closest("[data-seek]"); if (b) go(sel, Number(b.dataset.seek)); });
+
+// top view of the sheet around the receiving house: the delivery comes from the top (hog line)
+function topView(d) {
+  const dims = d.dimensions || {}, R = dims.house_radius_m || 1.829, r = dims.stone_radius_m || 0.139, half = dims.sheet_half_width_m || 2.375;
+  const sign = (d.hog_y_m || 6.401) < 0 ? -1 : 1, hog = Math.abs(d.hog_y_m || 6.401);
+  const k = 30, top = hog + 0.9, bottom = -(R + 0.8), W = (2 * half + 0.4) * k, H = (top - bottom) * k;
+  const X = (x) => ((sign * x) + half + 0.2) * k, Y = (y) => (top - sign * y) * k, A = (along) => (top - along) * k;
+  const fill = (c) => c === "red" ? "var(--red)" : c === "yellow" ? "var(--yellow)" : "var(--muted)";
+  let svg = `<svg viewBox="0 0 ${W.toFixed(1)} ${H.toFixed(1)}" role="img" aria-label="Top view of the house before and after the throw">
+    <rect x="${(0.2 * k).toFixed(1)}" y="0" width="${(2 * half * k).toFixed(1)}" height="${H.toFixed(1)}" fill="var(--panel)" stroke="var(--line)"/>
+    <circle cx="${X(0)}" cy="${A(0)}" r="${R * k}" fill="var(--house1)"/><circle cx="${X(0)}" cy="${A(0)}" r="${1.219 * k}" fill="var(--panel)"/>
+    <circle cx="${X(0)}" cy="${A(0)}" r="${0.61 * k}" fill="var(--house3)"/><circle cx="${X(0)}" cy="${A(0)}" r="${0.152 * k}" fill="var(--panel)"/>
+    <line x1="${0.2 * k}" x2="${W - 0.2 * k}" y1="${A(0)}" y2="${A(0)}" stroke="var(--line)"/>
+    <line x1="${0.2 * k}" x2="${W - 0.2 * k}" y1="${A(-R)}" y2="${A(-R)}" stroke="var(--line)"/>
+    <line x1="${X(0)}" x2="${X(0)}" y1="0" y2="${H}" stroke="var(--line)"/>
+    <line x1="${0.2 * k}" x2="${W - 0.2 * k}" y1="${A(hog)}" y2="${A(hog)}" stroke="var(--ink)" stroke-width="3"/>
+    <text x="${W - 0.25 * k}" y="${A(hog) - 5}" text-anchor="end" font-size="11" fill="var(--muted)">hog line</text>`;
+  for (const p of d.paths || []) {
+    if (p.points.length < 2) continue;
+    svg += `<polyline fill="none" stroke="${p.delivered ? "var(--accent)" : "var(--muted)"}" stroke-width="${p.delivered ? 2.5 : 1.5}"
+      ${p.delivered ? "" : 'stroke-dasharray="4 3"'} points="${p.points.map(q => X(q[1]).toFixed(1) + "," + Y(q[2]).toFixed(1)).join(" ")}"/>`;
+  }
+  for (const s of d.before || []) svg += `<circle cx="${X(s.x).toFixed(1)}" cy="${Y(s.y).toFixed(1)}" r="${r * k}" fill="none" stroke="${fill(s.colour)}" stroke-width="2" stroke-dasharray="3 2" opacity=".8"><title>before: ${esc(s.colour || "?")} #${esc(s.id)}</title></circle>`;
+  for (const s of d.after || []) {
+    const delivered = s.change === "delivered";
+    svg += `<circle cx="${X(s.x).toFixed(1)}" cy="${Y(s.y).toFixed(1)}" r="${r * k}" fill="${fill(s.colour)}" stroke="${delivered ? "var(--accent)" : "var(--ink)"}" stroke-width="${delivered ? 2.5 : 1}"><title>after: ${esc(s.colour || "?")} #${esc(s.id)} · ${esc(human(s.change))}</title></circle>`;
+  }
+  return svg + "</svg>";
+}
+function renderDetail(ev) {
+  const d = ev.detail || {};
+  const pts = d.points_lying ? Object.entries(d.points_lying).map(([t, n]) => `${esc(t)} ${esc(n)}`).join(" · ") : "–";
+  const kin = d.kinematics || {}, ch = d.changes || {};
+  const facts = [
+    ["Status", d.status === "review_proposal" ? "board proposal (to review)" : esc(human(d.status) + (d.reason ? `: ${human(d.reason)}` : ""))],
+    ["Team / colour", [d.delivered && d.delivered.team, d.delivered && d.delivered.colour].filter(Boolean).map(esc).join(" · ") || "–"],
+    ["End", d.end_index ? `${esc(d.end_index)}${d.throw_in_end ? `, throw ${esc(d.throw_in_end)}` : ""}${d.rock_pair ? ` (rocks ${esc(d.rock_pair)})` : ""}` : "–"],
+    ["Hog-line crossing", `<a href="#" data-seek="${esc(d.crossing_time_s)}">${fmt(d.crossing_time_s)}</a>`],
+    ["Stone arrives", d.arrival_time_s != null ? `<a href="#" data-seek="${esc(d.arrival_time_s)}">${fmt(d.arrival_time_s)}</a>` : "–"],
+    ["Board settled", d.settle_interval_s ? `<a href="#" data-seek="${esc(d.settle_interval_s[0])}">${fmt(d.settle_interval_s[0])}–${fmt(d.settle_interval_s[1])}</a>` : "–"],
+    ["Speed (receiving end)", kin.receiving_mean_speed_m_s != null ? `${esc(kin.receiving_mean_speed_m_s)} m/s` : "–"],
+    ["Curl", kin.lateral_curl_m != null ? `${esc(kin.lateral_curl_m)} m` : "–"],
+    ["Stones in play", d.after && d.before ? `${d.before.length} before → ${d.after.length} after` : "–"],
+    ["Changes", esc(Object.entries(ch).filter(([, n]) => n).map(([k, n]) => `${n} ${human(k)}`).join(", ")) || "–"],
+    ["Points lying after", pts + (d.points_lying ? ` <span class="muted small">(${esc(human(d.points_status))})</span>` : "")],
+  ];
+  $("detail").innerHTML = `<div>${d.paths && (d.paths.length || (d.after || []).length) ? topView(d) : `<div class="muted small">No board for this throw.</div>`}
+      <div class="legend">dashed rings: before · filled: after (blue ring: the delivered stone) · line: observed path</div></div>
+    <div><h2>${esc(ev.label)}</h2><dl class="facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>
+      ${(d.limitations || []).length ? `<ul class="lims">${d.limitations.map(l => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}</div>`;
+  $("detail").querySelectorAll("a[data-seek]").forEach(a => a.addEventListener("click", (e) => e.preventDefault()));
+}
+function renderScore() {
+  const sm = (results && results.summary) || {};
+  const ends = sm.ends || [];
+  const teams = sm.teams || Object.keys(sm.final_total || {});
+  const score = (o) => o ? teams.map(t => `${esc(t)} ${o[t] ?? 0}`).join(" – ") : "–";
+  $("score").innerHTML = `<h2>Ends and score</h2>` + (ends.length ? `<table><thead><tr><th>End</th><th>Throws</th><th>End score (board)</th><th>Running total</th><th>Status</th></tr></thead><tbody>` +
+    ends.map(e => `<tr><td>${esc(e.end_index)}</td><td>${esc(e.throws ?? "–")}</td><td>${score(e.end_score)}</td><td>${score(e.running_total)}</td><td class="muted small">${esc(human(e.score_status))}</td></tr>`).join("") +
+    `</tbody></table><p class="small">Total from the boards: <b>${score(sm.final_total)}</b></p>` : `<p class="muted small">No end or score context in these results.</p>`) +
+    `<p class="muted small">${esc(sm.scope || "")} ${sm.trajectory_status ? "Trajectories: " + esc(human(sm.trajectory_status)) + "." : ""}
+     ${sm.calibration_status ? "Calibration: " + esc(human(sm.calibration_status)) + "." : ""}</p>`;
+}
+
+// ---------------- start ----------------
+window.addEventListener("popstate", () => {
+  const v = new URLSearchParams(location.search).get("v");
+  if (v) openVideo(v, false); else { cur = null; $("secWork").hidden = true; clearTimeout(jobTimer); renderList(); }
+});
+(async function start() {
+  await Promise.all([checkHealth(), refreshList()]);
+  const v = new URLSearchParams(location.search).get("v");
+  if (v && !noBackend) openVideo(v, false);
+})();
+</script>
+</body>
+</html>

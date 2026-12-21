@@ -1,0 +1,14 @@
+# Only pyproject.toml, uv.lock, src/ and api/ go into the image.
+.env
+.venv/
+media/
+runs/
+notes/
+experiments/
+tests/
+api/tests/
+gpu_lb_logs/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+src/yolo/

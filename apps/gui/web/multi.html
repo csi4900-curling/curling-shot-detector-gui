@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi camera · LLM video</title>
+<link rel="stylesheet" href="app.css">
+<style>
+.main { max-width: 1500px; margin: 0 auto; padding: 14px 16px 32px; display: grid; gap: 14px; }
+.drop { border: 2px dashed var(--line); border-radius: 10px; padding: 24px 16px; text-align: center; cursor: pointer;
+  background: var(--panel); transition: border-color .15s, background .15s; }
+.drop.over { border-color: var(--accent); background: var(--sel); }
+.drop .big { font-size: 17px; font-weight: 600; margin-bottom: 4px; }
+.drop .prog { max-width: 420px; margin: 12px auto 4px; }
+.choice { display: none; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
+.choice.on { display: flex; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 8px; border-top: 1px solid var(--line); vertical-align: middle; }
+th { font-weight: 600; font-size: 12px; color: var(--muted); border-top: 0; }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: var(--sel); }
+td.act { text-align: right; white-space: nowrap; }
+.state { font-size: 13px; }
+.state.err { color: var(--err); }
+.state.ok { color: var(--ok); }
+.state .prog { width: 110px; display: inline-block; vertical-align: middle; margin-left: 6px; }
+.health ul { margin: 4px 0 0; padding-left: 18px; }
+.vhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+.vhead h2 { margin: 0; font-size: 17px; }
+.vhead .spacer { flex: 1; }
+.opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px 14px; margin: 10px 0; }
+.opts label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
+.opts label.check { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); }
+.opts input[type=text], .opts input[type=password], .opts input[type=number], .opts select { width: 100%; }
+.opts input[type=password] { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; padding: 4px 9px; }
+.opts .row2 { display: flex; gap: 6px; }
+.opts .row2 input { flex: 1; min-width: 0; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.steps { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.steps li { display: grid; grid-template-columns: 20px minmax(150px, 230px) 1fr; gap: 8px; align-items: center; }
+.steps .ic { text-align: center; color: var(--muted); }
+.steps li.done .ic { color: var(--ok); }
+.steps li.error .ic { color: var(--err); }
+.steps li.running { font-weight: 600; }
+.steps li.running .ic { color: var(--accent); }
+.steps .nt { color: var(--muted); font-weight: 400; display: flex; gap: 8px; align-items: center; }
+.steps .nt .prog { width: 140px; flex: none; }
+.work { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; align-items: start; }
+@media (max-width: 960px) { .work { grid-template-columns: 1fr; } }
+video { width: 100%; background: #000; border-radius: 6px; display: block; aspect-ratio: 16 / 9; }
+.now { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; margin: 8px 0; min-height: 22px; }
+.now .big { font-size: 16px; font-weight: 600; }
+.timeline { position: relative; height: 26px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px;
+  cursor: pointer; margin-top: 6px; }
+.timeline .tick { position: absolute; top: 4px; bottom: 4px; min-width: 2px; border-radius: 2px; background: var(--accent); opacity: .85; }
+.timeline .tick.clip { background: var(--muted); opacity: .45; top: 9px; bottom: 9px; }
+.timeline .tick.cur { top: 0; bottom: 0; opacity: 1; outline: 2px solid var(--ink); }
+.timeline .head { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink); pointer-events: none; }
+.legend { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin: 0 4px 0 8px; }
+.ctrl { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+.ctrl .hint { font-size: 12px; color: var(--muted); }
+.listhead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.listhead label { font-size: 13px; display: inline-flex; gap: 5px; align-items: center; }
+.list { max-height: calc(100vh - 140px); overflow: auto; margin: 0 -14px; }
+@media (max-width: 960px) { .list { max-height: 45vh; } }
+.ev { display: grid; grid-template-columns: 70px 1fr 40px; gap: 6px; padding: 5px 14px; cursor: pointer;
+  border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; align-items: center; }
+.ev:hover { background: var(--sel); }
+.ev.sel { background: var(--sel); font-weight: 600; }
+.ev.clip { color: var(--muted); }
+.ev .c { font-size: 12px; color: var(--muted); text-align: right; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--accent); }
+.dot.clip { background: var(--line); }
+.dot.err { background: var(--err); }
+.detail { margin-top: 12px; }
+.detail img { width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); display: block; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; font-size: 13px; margin: 10px 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; }
+.verdict { font-weight: 600; }
+.verdict.yes { color: var(--ok); }
+.verdict.err { color: var(--err); }
+.summary { font-size: 13px; color: var(--muted); }
+details summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Multi camera · LLM video</h1>
+  <span class="tag">broadcast footage → clips at the camera cuts → a vision model picks the throws</span>
+  <span class="spacer"></span>
+  <a href="index.html">← Home</a>
+</header>
+<main class="main">
+  <div class="msg warn health" id="health"></div>
+  <div class="msg err" id="msg"></div>
+
+  <!-- list view: no ?v= -->
+  <section id="listView">
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a video to upload">
+      <div class="big" id="dropTitle">Drop a broadcast video here, or click to choose one</div>
+      <div class="muted small" id="dropSub">MP4, MOV, M4V, MKV, AVI or WebM of a multi-camera broadcast. Very large files can
+        also be copied into the service's <code>media/</code> folder; they show up in the list below.</div>
+      <div class="prog" id="upProg" hidden><i></i></div>
+      <div class="choice" id="choice"></div>
+      <input type="file" id="file" accept="video/*,.mkv,.avi,.m4v" hidden>
+    </div>
+  </section>
+  <section class="panel" id="listPanel">
+    <h2>Videos</h2>
+    <table>
+      <thead><tr><th>Video</th><th>Length</th><th>Throws</th><th>Status</th><th></th></tr></thead>
+      <tbody id="rows"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
+    </table>
+  </section>
+
+  <!-- video view: ?v=<id> -->
+  <section class="panel" id="anaPanel" hidden>
+    <div class="vhead"><h2 id="vTitle"></h2><span class="muted small" id="vSub"></span><span class="spacer"></span>
+      <a href="multi.html" id="backLink">All videos</a></div>
+    <div class="opts">
+      <label>Model backend
+        <select id="optBackend"><option value="openai">Local server (OpenAI-compatible)</option><option value="gemini">Google Gemini</option></select></label>
+      <label>Endpoint
+        <span class="row2"><input type="text" id="optEndpoint" spellcheck="false" autocomplete="off">
+          <button type="button" id="btnCheck" title="Ask this endpoint which models it serves">Check</button></span></label>
+      <label>Model
+        <input type="text" id="optModel" list="modelList" spellcheck="false" autocomplete="off"><datalist id="modelList"></datalist></label>
+      <label>What the model sees
+        <select id="optMode"><option value="sheet">One contact sheet per clip</option><option value="frames">The clip's frames</option></select></label>
+      <label id="fpsBox">Frames per second
+        <input type="number" id="optFps" min="0.1" max="30" step="0.5"></label>
+      <label>Requests at once
+        <input type="number" id="optConc" min="1" max="32" step="1"></label>
+      <label>Thinking
+        <select id="optThinking"><option value="on">on</option><option value="off">off</option></select></label>
+      <label>API key (this run only, never saved)
+        <input type="password" id="optKey" autocomplete="off" spellcheck="false" placeholder="from the service's .env"></label>
+      <label class="check"><input type="checkbox" id="optReuse" checked> Reuse the clips already cut from this video</label>
+    </div>
+    <div class="actions">
+      <button class="primary" id="btnAnalyse">Analyse</button>
+      <button id="btnCancel" hidden>Cancel</button>
+      <span class="small muted" id="jobLine"></span>
+    </div>
+    <ul class="steps" id="steps" hidden></ul>
+    <details id="logBox" hidden><summary>Log</summary><pre class="log" id="log"></pre></details>
+  </section>
+
+  <section class="work" id="resView" hidden>
+    <div class="panel">
+      <video id="vid" controls preload="metadata" playsinline></video>
+      <div class="msg warn" id="vidWarn"></div>
+      <div class="now" id="now"></div>
+      <div class="timeline" id="timeline" title="Click to seek"></div>
+      <div class="legend"><i style="background:var(--accent)"></i>throw (model, or your correction)
+        <span id="legendClip" hidden><i style="background:var(--muted);opacity:.45"></i>clip judged not a throw</span></div>
+      <div class="ctrl">
+        <button id="btnPrev">◀ Previous</button>
+        <button id="btnNext" class="primary">Next ▶</button>
+        <span class="hint"><kbd>←</kbd>/<kbd>→</kbd> previous/next, <kbd>Space</kbd> play/pause. Clicking the timeline seeks there.</span>
+      </div>
+      <div class="detail" id="detail"></div>
+    </div>
+    <aside class="panel">
+      <div class="listhead"><b id="listTitle">Throws</b>
+        <label title="Also list the clips the model judged not to be a throw"><input type="checkbox" id="showClips"> non-throw clips</label></div>
+      <div class="summary" id="summary"></div>
+      <div class="list" id="evList"></div>
+    </aside>
+  </section>
+</main>
+<script src="facades/multi.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const EXTS = [".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"];
+const OPTS_KEY = "csd-multi-options";
+const vid = $("vid");
+let health = null, noBackend = false;
+let videos = null, listTimer = null, busy = false;
+let current = null;              // video id of the video view, null in the list view
+let job = null, jobTimer = null;
+let results = null, shown = [], cur = -1;
+
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function dur(s) {
+  if (!s) return "–";
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+  return h ? `${h} h ${String(m).padStart(2, "0")} min` : `${m} min ${String(Math.round(s % 60)).padStart(2, "0")} s`;
+}
+function fmt(t) {
+  const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = (t % 60).toFixed(1).padStart(4, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+function mb(n) { return n >= 1e9 ? (n / 1e9).toFixed(2) + " GB" : (n / 1e6).toFixed(0) + " MB"; }
+function showMsg(text, kind = "err") { const m = $("msg"); m.className = `msg ${kind}` + (text ? " on" : ""); m.textContent = text || ""; }
+const active = (j) => !!j && (j.state === "queued" || j.state === "running");
+
+// ---- health -------------------------------------------------------------------------------
+function renderHealth() {
+  const box = $("health");
+  if (noBackend) {
+    box.innerHTML = `<b>No multi camera service is running.</b> Start <code>services/llm-video</code>
+      (<code>python -m api.server</code>, see its SERVICE.md) or its container; this page needs it for everything.`;
+    box.className = "msg err health on"; return;
+  }
+  if (!health || !health.problems.length) { box.className = "msg warn health"; box.innerHTML = ""; return; }
+  box.innerHTML = (health.ready ? "<b>Note</b>" : "<b>Analysis cannot run yet.</b> Uploading and earlier results still work.") +
+    `<ul>${health.problems.map(p => `<li>${esc(p)}</li>`).join("")}</ul>`;
+  box.className = `msg ${health.ready ? "warn" : "err"} health on`;
+}
+async function loadHealth() {
+  try { health = await Multi.health(); noBackend = false; }
+  catch (e) { noBackend = !!e.noBackend; if (!noBackend) showMsg("The service's health check failed: " + e.message); }
+  renderHealth(); fillDefaults();
+}
+
+// ---- list view ----------------------------------------------------------------------------
+function statusCell(v) {
+  const j = v.job;
+  if (active(j)) {
+    const st = j.steps.find(s => s.state === "running") || j.steps.find(s => s.state === "pending");
+    const label = j.state === "queued" ? `queued${j.queue_position ? " (#" + j.queue_position + ")" : ""}` : (st ? st.label.toLowerCase() : "working");
+    const pct = st ? Math.round(st.progress * 100) : 0;
+    return `<span class="state">${esc(label)}<span class="prog"><i style="width:${pct}%"></i></span></span>`;
+  }
+  if (j && j.state === "error") return `<span class="state err" title="${esc(j.error || "")}">failed: ${esc(j.error || "")}</span>`;
+  return `<span class="state${v.status === "analysed" ? " ok" : ""}">${esc(v.status)}</span>`;
+}
+function renderList() {
+  if (!videos.length) { $("rows").innerHTML = `<tr><td colspan="5" class="muted">No videos yet. Drop one above.</td></tr>`; return; }
+  $("rows").innerHTML = videos.map(v => `<tr data-id="${esc(v.id)}">
+    <td><b>${esc(v.name)}</b><div class="muted small">${esc(v.id)}${v.size ? " · " + mb(v.size) : ""}</div></td>
+    <td>${dur(v.duration_s)}</td><td>${v.count === null ? `<span class="muted">–</span>` : v.count}</td>
+    <td>${statusCell(v)}</td>
+    <td class="act"><a class="btn${v.count === null ? "" : " primary"}" href="?v=${encodeURIComponent(v.id)}">${v.count === null ? "Open" : "Watch throws"}</a></td></tr>`).join("");
+}
+async function refreshList() {
+  clearTimeout(listTimer);
+  try { videos = await Multi.listVideos(); noBackend = false; renderList(); }
+  catch (e) {
+    noBackend = !!e.noBackend;
+    $("rows").innerHTML = `<tr><td colspan="5" class="muted">${noBackend ? "No multi camera service is running." : esc("Cannot list the videos: " + e.message)}</td></tr>`;
+  }
+  renderHealth();
+  if (current === null) listTimer = setTimeout(refreshList, (videos || []).some(v => active(v.job)) ? 2000 : 8000);
+}
+$("rows").addEventListener("click", (e) => {
+  const tr = e.target.closest("tr[data-id]");
+  if (tr && !e.target.closest("a")) openVideo(tr.dataset.id, true);
+});
+
+// ---- upload -------------------------------------------------------------------------------
+function dropText() {
+  if (busy || $("choice").classList.contains("on")) return;
+  $("dropTitle").textContent = "Drop a broadcast video here, or click to choose one";
+}
+function upload(f) {
+  busy = true; showMsg("");
+  $("choice").classList.remove("on"); $("upProg").hidden = false;
+  $("dropTitle").textContent = `Uploading ${f.name}…`;
+  const bar = $("upProg").firstElementChild, t0 = performance.now();
+  Multi.uploadVideo(f, (loaded, total) => {
+    bar.style.width = (loaded / total * 100).toFixed(1) + "%";
+    const rate = loaded / Math.max(0.001, (performance.now() - t0) / 1000);
+    $("dropSub").textContent = `${mb(loaded)} of ${mb(total)} · ${mb(rate)}/s`;
+  }).then((d) => { resetDrop(); openVideo(d.id, true); })
+    .catch((e) => { resetDrop(); showMsg("Upload failed: " + e.message + "."); });
+}
+function resetDrop() {
+  busy = false;
+  $("upProg").hidden = true; $("upProg").firstElementChild.style.width = "0";
+  $("choice").classList.remove("on");
+  $("dropSub").innerHTML = `MP4, MOV, M4V, MKV, AVI or WebM of a multi-camera broadcast. Very large files can
+    also be copied into the service's <code>media/</code> folder; they show up in the list below.`;
+  dropText();
+}
+async function handleFile(f) {
+  if (!f || busy) return;
+  showMsg("");
+  if (noBackend) { showMsg("No multi camera service is running, so nothing can be uploaded."); return; }
+  const ext = (f.name.match(/\.[^.]+$/) || [""])[0].toLowerCase();
+  if (!EXTS.includes(ext)) { showMsg(`${f.name} is not a video type this service takes (${EXTS.join(", ")}).`); return; }
+  try { videos = await Multi.listVideos(); } catch (e) { /* the upload reports it */ }
+  const same = (videos || []).find(v => v.size === f.size && v.name === f.name);
+  if (!same) { upload(f); return; }
+  $("dropTitle").textContent = `${f.name} is already here as “${same.id}”.`;
+  $("dropSub").textContent = "Open it, or upload it again as a separate copy.";
+  $("choice").innerHTML = `<a class="btn primary" href="?v=${encodeURIComponent(same.id)}">Open ${esc(same.id)}</a>
+    <button id="again">Upload a copy</button><button id="dropCancel">Cancel</button>`;
+  $("choice").classList.add("on");
+  $("again").onclick = (e) => { e.stopPropagation(); upload(f); };
+  $("dropCancel").onclick = (e) => { e.stopPropagation(); resetDrop(); };
+}
+const drop = $("drop");
+function choose() { if (!busy) $("file").click(); }
+drop.addEventListener("click", (e) => { if (!e.target.closest(".choice, a")) choose(); });
+drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(); } });
+$("file").addEventListener("change", () => { handleFile($("file").files[0]); $("file").value = ""; });
+["dragenter", "dragover"].forEach(t => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(t => drop.addEventListener(t, () => drop.classList.remove("over")));
+drop.addEventListener("drop", (e) => { e.preventDefault(); handleFile(e.dataTransfer.files[0]); });
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => { e.preventDefault(); if (current === null && !e.target.closest("#drop")) handleFile(e.dataTransfer.files[0]); });
+
+// ---- analysis options ---------------------------------------------------------------------
+function savedOpts() { try { return JSON.parse(localStorage.getItem(OPTS_KEY) || "{}") || {}; } catch (e) { return {}; } }
+function saveOpts() {
+  const o = readOpts(); delete o.api_key; delete o.reuse;
+  try { localStorage.setItem(OPTS_KEY, JSON.stringify(o)); } catch (e) { /* not kept */ }
+}
+function defaults() { return (health && health.defaults) || { backend: "openai", mode: "sheet", fps: 1, concurrency: 1, thinking: "on" }; }
+function fillDefaults() {
+  const d = defaults(), s = savedOpts();
+  if (!$("optBackend").dataset.filled) {
+    $("optBackend").value = s.backend || d.backend || "openai";
+    $("optEndpoint").value = s.endpoint || "";
+    $("optModel").value = s.model || "";
+    $("optMode").value = s.mode || d.mode || "sheet";
+    $("optFps").value = s.fps || d.fps || 1;
+    $("optConc").value = s.concurrency || d.concurrency || 1;
+    $("optThinking").value = s.thinking || d.thinking || "on";
+    $("optBackend").dataset.filled = "1";
+  }
+  backendChanged();
+}
+function backendChanged() {
+  const d = defaults(), g = $("optBackend").value === "gemini", b = health && health.backends;
+  $("optEndpoint").placeholder = (g ? d.gemini_endpoint : d.endpoint) || "";
+  $("optModel").placeholder = g ? (d.gemini_model || "gemini default") : (d.model || "auto: the model the server has loaded");
+  $("btnCheck").hidden = g;
+  const models = g ? [] : ((b && b.openai.models) || []);
+  $("modelList").innerHTML = models.map(m => `<option value="${esc(m)}">`).join("");
+  $("optKey").placeholder = b ? ((g ? b.gemini.key : b.openai.key) ? "set in the service (leave empty)" : (g ? "needed: none set in the service" : "none set (local servers rarely need one)"))
+    : "from the service's .env";
+  $("fpsBox").hidden = $("optMode").value !== "frames";
+}
+function readOpts() {
+  const o = {
+    backend: $("optBackend").value, mode: $("optMode").value, thinking: $("optThinking").value,
+    fps: parseFloat($("optFps").value) || 1, concurrency: parseInt($("optConc").value, 10) || 1,
+    reuse: $("optReuse").checked,
+  };
+  const ep = $("optEndpoint").value.trim(), model = $("optModel").value.trim(), key = $("optKey").value.trim();
+  if (ep) o.endpoint = ep;
+  if (model) o.model = model;
+  if (key) o.api_key = key;
+  return o;
+}
+$("optBackend").addEventListener("change", () => { $("optEndpoint").value = ""; $("optModel").value = ""; backendChanged(); saveOpts(); });
+$("optMode").addEventListener("change", () => { backendChanged(); saveOpts(); });
+["optEndpoint", "optModel", "optFps", "optConc", "optThinking"].forEach(id => $(id).addEventListener("change", saveOpts));
+$("btnCheck").addEventListener("click", async () => {
+  const ep = $("optEndpoint").value.trim() || defaults().endpoint;
+  $("jobLine").textContent = `checking ${ep}…`;
+  try {
+    const h = await Multi.health(ep), o = h.backends.openai;
+    $("modelList").innerHTML = o.models.map(m => `<option value="${esc(m)}">`).join("");
+    $("jobLine").textContent = o.reachable ? `${ep} answers` + (o.models.length ? `: ${o.models.join(", ")}` : "")
+      : `${ep} does not answer (${o.error || "no reply"})`;
+  } catch (e) { $("jobLine").textContent = "check failed: " + e.message; }
+});
+
+// ---- job ----------------------------------------------------------------------------------
+const ICON = { pending: "○", running: "◐", done: "✓", error: "✗" };
+function renderJob() {
+  const j = job, running = active(j);
+  $("btnAnalyse").disabled = running || noBackend;
+  $("btnAnalyse").textContent = results ? "Analyse again" : "Analyse";
+  $("btnCancel").hidden = !running;
+  $("btnCancel").disabled = !!(j && j.cancel_requested);
+  if (!j || j.state === "none") { $("steps").hidden = true; $("logBox").hidden = true; $("jobLine").textContent = ""; return; }
+  $("steps").hidden = false; $("logBox").hidden = false;
+  $("steps").innerHTML = j.steps.map(s => `<li class="${esc(s.state)}"><span class="ic">${ICON[s.state] || "○"}</span>
+    <span>${esc(s.label)}</span><span class="nt">${s.state === "running" ? `<span class="prog"><i style="width:${Math.round(s.progress * 100)}%"></i></span>` : ""}
+    ${esc([s.detail, s.note].filter(Boolean).join(" · "))}</span></li>`).join("");
+  const line = {
+    queued: `Queued${j.queue_position ? " (#" + j.queue_position + " in line)" : ""}: another video is being analysed.`,
+    running: j.cancel_requested ? "Cancelling…" : "Analysing… you can leave this page; the service keeps going.",
+    done: j.result ? `Done: ${j.result.count} throws in ${j.result.clips} clips` + (j.result.pending ? `, ${j.result.pending} clips errored (analyse again to retry them)` : "") + "." : "Done.",
+    error: "Failed: " + (j.error || "unknown error"),
+    cancelled: "Cancelled. Clips already classified are kept; analysing again resumes.",
+  }[j.state] || j.state;
+  $("jobLine").textContent = line;
+  $("jobLine").className = "small " + (j.state === "error" ? "state err" : "muted");
+  const log = $("log"), atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
+  log.textContent = (j.log || []).join("\n");
+  if (atEnd) log.scrollTop = log.scrollHeight;
+}
+async function pollJob() {
+  clearTimeout(jobTimer);
+  if (current === null) return;
+  const id = current, was = active(job);
+  try { job = await Multi.getJob(id); }
+  catch (e) { if (e.noBackend) { noBackend = true; renderHealth(); } job = job || null; }
+  if (id !== current) return;
+  renderJob();
+  if (active(job)) jobTimer = setTimeout(pollJob, 1000);
+  else if (was) { await loadResults(true); refreshVideo(); }
+}
+$("btnAnalyse").addEventListener("click", async () => {
+  showMsg(""); saveOpts();
+  $("btnAnalyse").disabled = true;
+  try {
+    job = await Multi.analyze(current, readOpts());
+    $("optKey").value = "";
+    renderJob(); pollJob();
+  } catch (e) {
+    $("btnAnalyse").disabled = false;
+    showMsg((e.status === 409 ? "Cannot analyse now: " : "Analysis refused: ") + e.message);
+  }
+});
+$("btnCancel").addEventListener("click", async () => {
+  try { job = await Multi.cancel(current); renderJob(); } catch (e) { showMsg("Cancel failed: " + e.message); }
+});
+
+// ---- results ------------------------------------------------------------------------------
+function durationOf() {
+  return (results && results.duration_s) || vid.duration ||
+    Math.max(30, ...((results && results.events) || []).map(e => e.end_s || e.time_s));
+}
+async function loadResults(keepSel) {
+  const id = current;
+  let r = null;
+  try { r = await Multi.getResults(id); } catch (e) { showMsg("Cannot read the results: " + e.message); }
+  if (id !== current) return;
+  const selClip = keepSel && shown[cur] ? shown[cur].detail.clip : null;
+  results = r;
+  $("resView").hidden = false;
+  if (!vid.getAttribute("src")) vid.src = Multi.videoURL(id);
+  applyFilter(selClip);
+  renderJob();
+}
+function applyFilter(selClip) {
+  const all = (results && results.events) || [];
+  const withClips = $("showClips").checked;
+  shown = all.filter(e => withClips || e.kind === "throw");
+  cur = selClip ? shown.findIndex(e => e.detail.clip === selClip) : -1;
+  $("legendClip").hidden = !withClips;
+  renderEvents(); renderTimeline(); showNow(); renderDetail();
+}
+function evClass(e) { return e.kind === "throw" ? "" : (e.detail.error && e.detail.model_verdict === null && !e.detail.overridden ? "err" : "clip"); }
+function renderEvents() {
+  const s = results && results.summary;
+  const nT = s ? s.n_throws : 0;
+  $("listTitle").textContent = results ? `${nT} throw${nT === 1 ? "" : "s"}` : "Throws";
+  $("summary").innerHTML = !results ? `No results yet: choose the options above and press <b>Analyse</b>.`
+    : esc(`${s.n_clips} clips · ${s.backend}${s.model ? " · " + s.model : ""}${s.fake ? " · FAKE" : ""}` +
+      (s.n_errors ? ` · ${s.n_errors} errored` : "") + (s.n_pending ? ` · ${s.n_pending} not classified` : "") +
+      (s.n_overridden ? ` · ${s.n_overridden} corrected by hand` : "")) +
+      (results.links || []).map(l => ` · <a href="${esc(Multi.url(l.href))}">${esc(l.label)}</a>`).join("");
+  $("evList").innerHTML = shown.length ? shown.map((e, i) => `<div class="ev ${e.kind === "throw" ? "" : "clip"}" id="e${i}" data-i="${i}">
+    <span>${fmt(e.time_s)}</span><span><span class="dot ${evClass(e)}"></span>${esc(e.label)}${e.detail.overridden ? " ✎" : ""}</span>
+    <span class="c">${e.confidence === null || e.confidence === undefined ? "" : e.confidence.toFixed(2)}</span></div>`).join("")
+    : (results ? `<div class="ev clip">${results.events.length ? "No throws. Tick “non-throw clips” to see every clip." : "The clip set is empty: no camera cut showed a stone."}</div>` : "");
+}
+function renderTimeline() {
+  const d = durationOf();
+  $("timeline").innerHTML = shown.map((e, i) => {
+    const w = Math.max(0, ((e.end_s || e.time_s) - e.time_s) / d * 100);
+    return `<div class="tick ${e.kind === "throw" ? "" : "clip"}" id="k${i}" title="${esc(fmt(e.time_s) + " · " + e.label)}"
+      style="left:${(e.time_s / d * 100).toFixed(3)}%;width:${w.toFixed(3)}%"></div>`;
+  }).join("") + '<div class="head" id="head"></div>';
+}
+function showNow() {
+  const e = shown[cur];
+  $("now").innerHTML = e ? `<span class="big">${esc(e.label)}</span><span>${fmt(e.time_s)} – ${fmt(e.end_s || e.time_s)}</span>` +
+      (e.confidence !== null && e.confidence !== undefined ? `<span class="muted">confidence ${e.confidence.toFixed(2)}</span>` : "")
+    : `<span class="muted small">${shown.length ? "Pick an item in the list or press → to jump to the first one." : ""}</span>`;
+  document.querySelectorAll(".ev.sel, .tick.cur").forEach(x => x.classList.remove("sel", "cur"));
+  if (e) { $("e" + cur).classList.add("sel"); $("k" + cur).classList.add("cur"); $("e" + cur).scrollIntoView({ block: "nearest" }); }
+}
+function verdictText(v) { return v === true ? "throw" : v === false ? "no throw" : "no answer"; }
+function renderDetail() {
+  const e = shown[cur];
+  if (!e) { $("detail").innerHTML = ""; return; }
+  const d = e.detail, c = d.cut || {};
+  const eff = d.overridden ? d.override : d.model_verdict;
+  const facts = [
+    ["Verdict", `<span class="verdict ${eff === true ? "yes" : eff === null ? "err" : ""}">${verdictText(eff)}</span>` +
+      (d.overridden ? ` <span class="muted">(your correction; the model said ${verdictText(d.model_verdict)})</span>` : "")],
+    ["Confidence", d.confidence === null || d.confidence === undefined ? "–" : Number(d.confidence).toFixed(2)],
+    ["Reason", d.reason ? esc(d.reason) : "–"],
+    ["Description", d.description ? esc(d.description) : "–"],
+    d.error ? ["Error", `<span class="state err">${esc(d.error)}</span>`] : null,
+    ["Clip", esc(d.clip) + (c.n_frames ? ` · ${c.n_frames} frames` : "") + (d.input_mode_used ? ` · sent as ${esc(d.input_mode_used)}` : "")],
+    ["Camera cut", c.cut_time_s !== null && c.cut_time_s !== undefined ? `at ${fmt(c.cut_time_s)}` + (c.source ? ` (${esc(c.source)})` : "") : "–"],
+    d.latency_s !== null && d.latency_s !== undefined ? ["Answered in", `${d.latency_s} s`] : null,
+  ].filter(Boolean);
+  $("detail").innerHTML = `<a href="${esc(Multi.url(d.sheet))}" target="_blank" rel="noopener" title="Open the contact sheet">
+      <img src="${esc(Multi.url(d.sheet))}" alt="Contact sheet of ${esc(d.clip)}: the frames the model judged" loading="lazy"></a>
+    <dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+    <div class="actions">
+      <button data-verdict="true" ${eff === true ? "disabled" : ""}>It is a throw</button>
+      <button data-verdict="false" ${eff === false ? "disabled" : ""}>Not a throw</button>
+      ${d.overridden ? `<button data-verdict="null">Back to the model's verdict</button>` : ""}
+      <span class="small muted">Corrections are saved with this run (the desktop app's Watch tab reads them too).</span>
+    </div>
+    ${d.thinking ? `<details><summary>The model's reasoning</summary><pre class="log">${esc(d.thinking)}</pre></details>` : ""}`;
+}
+$("detail").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button[data-verdict]");
+  const e = shown[cur];
+  if (!b || !e) return;
+  const verdict = JSON.parse(b.dataset.verdict);
+  b.disabled = true;
+  try { results = await Multi.setVerdict(current, e.detail.clip, verdict); applyFilter(e.detail.clip); refreshVideo(); }
+  catch (err) { b.disabled = false; showMsg("Could not save the correction: " + err.message); }
+});
+$("showClips").addEventListener("change", () => {
+  try { localStorage.setItem("csd-multi-clips", $("showClips").checked ? "1" : ""); } catch (e) { /* not kept */ }
+  applyFilter(shown[cur] ? shown[cur].detail.clip : null);
+});
+
+function go(i) {
+  if (!shown.length) return;
+  cur = Math.max(0, Math.min(i, shown.length - 1));
+  const t = shown[cur].time_s;
+  const play = () => { vid.currentTime = t; vid.play().catch(() => {}); };
+  if (vid.readyState >= 1) play(); else vid.addEventListener("loadedmetadata", play, { once: true });
+  showNow(); renderDetail();
+}
+function nextIdx(dir) {
+  if (cur >= 0) return cur + dir;
+  const t = vid.currentTime || 0;
+  if (dir > 0) { const i = shown.findIndex(e => e.time_s > t + 0.5); return i < 0 ? shown.length - 1 : i; }
+  let i = -1; shown.forEach((e, j) => { if (e.time_s < t) i = j; }); return Math.max(0, i);
+}
+$("btnPrev").onclick = () => go(nextIdx(-1));
+$("btnNext").onclick = () => go(nextIdx(1));
+$("evList").addEventListener("click", (e) => { const r = e.target.closest(".ev[data-i]"); if (r) go(+r.dataset.i); });
+$("timeline").addEventListener("click", (e) => {
+  const rect = $("timeline").getBoundingClientRect();
+  const t = Math.max(0, (e.clientX - rect.left) / rect.width * durationOf());
+  vid.currentTime = t;
+  const inside = shown.findIndex(x => x.time_s <= t && t <= (x.end_s || x.time_s));
+  cur = inside; showNow(); renderDetail();
+});
+vid.addEventListener("timeupdate", () => { const h = $("head"); if (h) h.style.left = (vid.currentTime / durationOf() * 100).toFixed(3) + "%"; });
+vid.addEventListener("loadedmetadata", () => { if (results && !results.duration_s) renderTimeline(); });
+vid.addEventListener("error", () => {
+  if (!vid.getAttribute("src")) return;
+  const w = $("vidWarn");
+  w.textContent = "This browser cannot play this video (MKV, AVI and AV1 often do not play in browsers). The throw list, contact sheets and corrections still work; play the file in a desktop player at the times shown.";
+  w.classList.add("on");
+});
+document.addEventListener("keydown", (e) => {
+  if (current === null || $("resView").hidden || e.target.matches("input, select, textarea, button")) return;
+  if (e.key === "ArrowRight") { go(nextIdx(1)); e.preventDefault(); }
+  else if (e.key === "ArrowLeft") { go(nextIdx(-1)); e.preventDefault(); }
+  else if (e.key === " ") { vid.paused ? vid.play().catch(() => {}) : vid.pause(); e.preventDefault(); }
+});
+
+// ---- views --------------------------------------------------------------------------------
+async function refreshVideo() {
+  try { videos = await Multi.listVideos(); } catch (e) { return; }
+  const v = videos.find(x => x.id === current);
+  if (!v) return;
+  $("vTitle").textContent = v.name;
+  $("vSub").textContent = [v.id, dur(v.duration_s), v.status].filter(Boolean).join(" · ");
+}
+async function openVideo(id, push) {
+  current = id;
+  if (push) history.pushState(null, "", "?v=" + encodeURIComponent(id));
+  clearTimeout(listTimer);
+  $("listView").hidden = true; $("listPanel").hidden = true; $("anaPanel").hidden = false;
+  $("vTitle").textContent = id; $("vSub").textContent = "";
+  showMsg(""); $("vidWarn").classList.remove("on");
+  job = null; results = null; shown = []; cur = -1;
+  vid.removeAttribute("src"); vid.load();
+  await refreshVideo();
+  if (videos && !videos.some(x => x.id === id)) {
+    showMsg(noBackend ? "" : `The service has no video “${id}”.`);
+    $("anaPanel").hidden = true; $("resView").hidden = true; return;
+  }
+  await loadResults(false);
+  pollJob();
+}
+function openList(push) {
+  current = null; clearTimeout(jobTimer);
+  if (push) history.pushState(null, "", location.pathname);
+  vid.pause();
+  $("listView").hidden = false; $("listPanel").hidden = false; $("anaPanel").hidden = true; $("resView").hidden = true;
+  showMsg(""); refreshList();
+}
+$("backLink").addEventListener("click", (e) => { e.preventDefault(); openList(true); });
+document.addEventListener("click", (e) => {   // in-page links to ?v=<id>
+  const a = e.target.closest("a[href^='?v=']");
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault(); openVideo(new URLSearchParams(a.getAttribute("href")).get("v"), true);
+});
+window.addEventListener("popstate", () => { const id = new URLSearchParams(location.search).get("v"); id ? openVideo(id, false) : openList(false); });
+
+try { $("showClips").checked = localStorage.getItem("csd-multi-clips") === "1"; } catch (e) { /* default off */ }
+(async () => {
+  await loadHealth();
+  const id = new URLSearchParams(location.search).get("v");
+  if (id) openVideo(id, false); else openList(false);
+})();
+</script>
+</body>
+</html>

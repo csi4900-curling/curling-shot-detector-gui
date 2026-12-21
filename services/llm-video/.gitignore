@@ -29,3 +29,6 @@ gpu_lb_logs/
 
 # agent session config
 .qwen/
+
+# test caches
+.pytest_cache/

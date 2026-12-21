@@ -30,6 +30,12 @@ td.act .btn { margin-left: 4px; }
 .seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
 .seg button:last-child { border-radius: 0 6px 6px 0; }
 .seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; position: relative; }
+.cams { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.cam { display: block; text-decoration: none; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 8px; padding: 10px 12px; }
+.cam:hover { border-color: var(--accent); }
+.cam b { color: var(--accent); }
+.cam .state { display: block; margin-top: 2px; }
 @media (max-width: 700px) { .hide-sm { display: none; } td.act { white-space: normal; } }
 </style>
 </head>
@@ -39,7 +45,16 @@ td.act .btn { margin-left: 4px; }
   <span class="tag" id="tagline">drop a video → calibrate it → watch every delivery</span>
 </header>
 <main class="main">
+  <nav class="cams" aria-label="Camera modes">
+    <a class="cam" href="single.html" title="One broadcast feed: calibrate the rink, then follow every throw's trajectory and the board after it">
+      <b>Single camera</b> · game state<br><span class="muted small">Throws, stone trajectories, boards and score from one feed.</span>
+      <span class="state small" id="camSingle"></span></a>
+    <a class="cam" href="multi.html" title="Broadcast footage with camera cuts: cut it into clips and let a vision model judge each one">
+      <b>Multi camera</b> · LLM video<br><span class="muted small">Throws found across camera cuts by a vision model.</span>
+      <span class="state small" id="camMulti"></span></a>
+  </nav>
   <section>
+    <h2>Fixed camera · hog-line detector</h2>
     <div class="modes">
       <div class="seg" role="group" aria-label="Mode">
         <button data-mode="detect" title="Upload, calibrate and run the detector, then watch the deliveries it found">Detection</button>
@@ -238,6 +253,21 @@ drop.addEventListener("drop", (e) => { e.preventDefault(); handleFile(e.dataTran
 window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("drop", (e) => { e.preventDefault(); if (!e.target.closest("#drop")) handleFile(e.dataTransfer.files[0]); });
 document.querySelectorAll(".seg button").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+
+// whether each camera-mode service answers, under its card (MODES_API.md: GET health)
+async function camHealth(prefix, el) {
+  let t = "", cls = "state";
+  try {
+    const r = await fetch(`api/${prefix}/health`, { cache: "no-store" });
+    const d = await r.json();
+    if (d.no_backend) { t = "Service not running"; cls += " err"; }
+    else if (!r.ok) { t = d.error || `${r.status}`; cls += " err"; }
+    else if (d.ready) { t = "Ready"; cls += " ok"; }
+    else { t = `Running, ${d.problems.length} thing${d.problems.length === 1 ? "" : "s"} missing for analysis`; }
+  } catch (e) { t = "Service not running"; cls += " err"; }
+  el.className = cls; el.textContent = t;
+}
+camHealth("single", $("camSingle")); camHealth("multi", $("camMulti"));
 // index.html?mode=label opens in Labelling mode; otherwise the last mode used
 let savedMode = null; try { savedMode = localStorage.getItem("csd-home-mode"); } catch (e) { /* none */ }
 setMode(new URLSearchParams(location.search).get("mode") || savedMode);

@@ -1,24 +1,68 @@
-# Curling shot detector, frontend: the GUI and the gateway that forwards /api/ to the backend.
+# Curling shot detector mono-repo: the GUI and its gateway, plus the two camera-mode services.
 # Settings come from the environment or a .env file next to this one (see .env.example).
 #
-#   docker compose up -d --build        then open http://localhost:${CSD_PORT:-8000}/
-#   docker compose logs -f web          gateway log (each request, and errors reaching the backend)
+#   docker compose up -d --build              GUI + single camera + multi camera services
+#   docker compose up -d --build web          the GUI alone (labelling; detection needs the backend)
+#   docker compose logs -f web                gateway log
 #   docker compose down
 #
-# The GUI starts with or without a backend. Without one, only Labelling works, on videos chosen on
-# this computer; detection needs the backend (its own repository, `docker compose up -d` there,
-# before or after this one). The backend joins the Docker network "csd" as csd-backend, where this
-# gateway sends /api/ by default. Whichever starts first creates the network; the second prints a
-# warning that it already exists, which is expected. A backend elsewhere: set CSD_BACKEND_URL.
+# Then open http://localhost:${CSD_PORT:-8000}/. The gateway forwards
+#   /api/single/  to csd-single (services/gamestate, game state of one broadcast feed)
+#   /api/multi/   to csd-multi  (services/llm-video, LLM throw detection across camera cuts)
+#   /api/         to the hog-line detector backend (its own repository,
+#                 csi4900-curling/curling-motion-trail-detector-api, joining the network "csd"
+#                 as csd-backend; start it there before or after this one).
+# Every service may start, stop or restart on its own; the pages say when one is missing.
+# See docs/ONBOARDING.md.
 services:
   web:
-    build: .
+    build: apps/gui
     image: csd-frontend
     environment:
       CSD_BACKEND_URL: ${CSD_BACKEND_URL:-http://csd-backend:8001}
+      CSD_SINGLE_URL: ${CSD_SINGLE_URL:-http://csd-single:8102}
+      CSD_MULTI_URL: ${CSD_MULTI_URL:-http://csd-multi:8103}
     ports:
       - "${CSD_HOST:-127.0.0.1}:${CSD_PORT:-8000}:8000"
     networks: [csd]
+
+  single:
+    build: services/gamestate
+    image: csd-single
+    container_name: csd-single
+    environment:
+      CSD_FAKE_PIPELINE: ${CSD_SINGLE_FAKE:-0}
+      # a profile of your own (models, inference venv), mounted below: /app/profile/workbench.json
+      CSD_GAMESTATE_PROFILE: ${CSD_GAMESTATE_PROFILE:-}
+    volumes:
+      - csd-single-data:/data
+      # pipeline assets that are not in git; see services/gamestate/SERVICE.md
+      # - ./services/gamestate/research/shared-stone-detector-2026-10-22:/app/research/shared-stone-detector-2026-10-22:ro
+      # - ./services/gamestate/.venv-detector:/app/.venv-detector:ro
+    networks: [csd]
+
+  multi:
+    build: services/llm-video
+    image: csd-multi
+    container_name: csd-multi
+    environment:
+      CSD_FAKE_PIPELINE: ${CSD_MULTI_FAKE:-0}
+      CSD_LLM_BACKEND: ${CSD_LLM_BACKEND:-openai}
+      CSD_LLM_ENDPOINT: ${CSD_LLM_ENDPOINT:-http://host.docker.internal:8888/v1}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_PAID: ${GEMINI_PAID:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # a local OpenAI-compatible model server
+    volumes:
+      - csd-multi-data:/data                  # media/, runs/, weights/stones_v4.pt
+    networks: [csd]
+    # GPU for YOLO (NVIDIA Container Toolkit):
+    # deploy: {resources: {reservations: {devices: [{driver: nvidia, count: all, capabilities: [gpu]}]}}}
+
+volumes:
+  csd-single-data:
+  csd-multi-data:
 
 networks:
   csd:

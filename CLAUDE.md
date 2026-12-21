@@ -1,10 +1,16 @@
-# Wheelchair curling shot detector: frontend (GUI)
-Static pages in web/ (no build step, no libraries) served by nginx (gateway/), which forwards /api/
-to the backend (CSD_BACKEND_URL; default csd-backend:8001 on the Docker network "csd").
-Pages call the backend only through web/facades/backend.js; API.md is the contract with the backend.
-web/label.html (labelling) keeps its labels in the browser (localStorage) and exports CSV; the backend
-never sees them. It suggests detected shots only when /api/videos gives the video a shot count.
-Without a backend (gateway answers /api/ with 503 {"no_backend": true}) the pages say so and labelling
-plays a video from this computer (label.html?local); detection needs the backend.
-Run: `docker compose up -d --build` (the backend before or after, or not at all), then http://localhost:8000/.
-Tests: tests/e2e.cjs (Playwright) against a running frontend and backend.
+# Curling shot detector (mono-repo)
+apps/gui/: static pages (web/, no build step, no libraries) served by nginx (gateway/). The gateway
+forwards /api/single/ to services/gamestate (CSD_SINGLE_URL, :8102), /api/multi/ to services/llm-video
+(CSD_MULTI_URL, :8103), both with the prefix stripped, and /api/ to the hog-line detector backend
+(CSD_BACKEND_URL, csd-backend:8001, its own repository). Any engine missing: 503 {"no_backend": true}.
+Pages call engines only through web/facades/ (backend.js, single.js, multi.js).
+Contracts: apps/gui/API.md (detector), apps/gui/MODES_API.md (camera modes), services/*/API.md (extras).
+Change a contract, its service and its facade together.
+Fixed camera pages: index, calibrate, player, label (apps/gui/README.md; labels stay in localStorage).
+Single camera: web/single.html + services/gamestate/api (adapter over prototype/workbench.py; keep
+services/gamestate/AGENTS.md's evidence rules when touching the pipeline).
+Multi camera: web/multi.html + services/llm-video/api (runs src/ pipeline as a subprocess; ruff/basedpyright gates).
+Service HTTP layers are stdlib only; heavy imports only inside pipeline stages.
+Run: scripts/dev.sh [--fake] (no Docker) or `docker compose up -d --build`; http://localhost:8000/.
+Tests: `python3 -m pytest -q api/tests` in each service; apps/gui/tests/e2e.cjs (Playwright, detector pages).
+Onboarding: docs/ONBOARDING.md.

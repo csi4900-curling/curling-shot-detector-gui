@@ -88,6 +88,7 @@ dummy-variable-rgx = "^_"
 [tool.ruff.lint.per-file-ignores]
 "src/app/*" = ["N802", "N815"]
 "tests/*" = ["S101", "SLF001"]
+"api/tests/*" = ["S101", "SLF001", "D", "ANN", "PLR2004"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
