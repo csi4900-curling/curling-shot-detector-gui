@@ -132,7 +132,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:  # noqa: BLE001 - a person reads it in the GUI
             import traceback
             traceback.print_exc()
-            self.send_error_json(500, f"The single camera service failed: {type(exc).__name__}: {exc}")
+            self.send_error_json(500, f"The static camera service failed: {type(exc).__name__}: {exc}")
 
     def do_HEAD(self):
         self.handle_errors(lambda: self.get(head=True))
@@ -227,6 +227,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(202, s.analyze(q.get("v"), body))
         if path == "cancel":
             return self.send_json(200, s.cancel(q.get("v")))
+        if path == "delete":
+            return self.send_json(200, s.delete(q.get("v")))
         if path == "calib/frame":
             return self.send_json(201, s.calib_frame(q.get("v"), body))
         if path == "calib/preview":
@@ -277,7 +279,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Single camera (game state) service for the curling GUI.")
+    parser = argparse.ArgumentParser(description="Static camera (game state) service for the curling GUI.")
     parser.add_argument("--host", default=os.environ.get("CSD_HOST_BIND", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("CSD_PORT_SINGLE", "8102")))
     parser.add_argument("--data", type=Path, default=os.environ.get("CSD_DATA_DIR") or None,
@@ -301,7 +303,7 @@ def main(argv=None):
                 server.RequestHandlerClass = partial(Handler, service=service, web=args.web)
                 server.daemon_threads = True
                 mode = " (FAKE pipeline)" if args.fake else ""
-                print(f"Single camera service{mode}: http://{args.host}:{server.server_port}/health · data {data}",
+                print(f"Static camera service{mode}: http://{args.host}:{server.server_port}/health · data {data}",
                       flush=True)
 
                 def stop(signum, frame):

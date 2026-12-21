@@ -237,6 +237,33 @@ def test_cancel(fake_server, video):
 
 
 @needs_ffmpeg
+def test_delete(fake_server, video):
+    client, service = fake_server
+    service.app.fake_stage_s = 3.0
+    upload(client, video)
+    calibrate(client, "Game_1")
+    assert client.post("/analyze?v=Game_1", {})[0] == 202
+    wait_job(client, "Game_1", until=("running",))
+    status, err = client.post("/delete?v=Game_1")
+    assert status == 409 and "being analysed" in err["error"]
+    client.post("/cancel?v=Game_1")
+    wait_job(client, "Game_1", until=("cancelled",))
+    assert client.post("/delete?v=Game_1", csd=False)[0] == 403
+    status, out = client.post("/delete?v=Game_1")
+    assert status == 200, out
+    assert out["id"] == "Game_1" and out["trash"].startswith("trash/Game_1-")
+    assert any(m.startswith("uploads/") for m in out["moved"]) and any(m.startswith("jobs/") for m in out["moved"])
+    trash = service.app.data / out["trash"]
+    assert all((trash / m).exists() for m in out["moved"])
+    assert client.get("/videos")[1]["videos"] == []
+    assert client.get("/job?v=Game_1")[0] == 404
+    assert client.post("/delete?v=Game_1")[0] == 404
+    # the same recording uploaded again gets the id back and finds its calibration
+    upload(client, video)
+    assert client.get("/videos")[1]["videos"][0]["calibrated"] is True
+
+
+@needs_ffmpeg
 def test_analyze_interval_outside_calibration(fake_server, video):
     client, _ = fake_server
     upload(client, video)

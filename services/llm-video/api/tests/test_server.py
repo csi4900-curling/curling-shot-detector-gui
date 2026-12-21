@@ -443,6 +443,32 @@ def test_cancel(slow_client: Client, video_file: Path) -> None:
     assert job["state"] == "cancelled"
 
 
+def test_delete(slow_client: Client, video_file: Path) -> None:
+    c = slow_client
+    _s, doc = upload(c, video_file, "game.mp4")
+    vid = doc["id"]
+    status, _job = c.json("POST", f"analyze?v={vid}", {})
+    assert status == 200
+    status, err = c.json("POST", f"delete?v={vid}")
+    assert status == 409
+    assert "being analysed" in err["error"]
+    time.sleep(0.6)
+    c.json("POST", f"cancel?v={vid}")
+    assert c.wait_job(vid, timeout=20)["state"] == "cancelled"
+    status, out = c.json("POST", f"delete?v={vid}")
+    assert status == 200, out
+    assert out["id"] == vid
+    assert out["trash"].startswith(f".trash/{vid}-")
+    assert f"media/{vid}.mp4" in out["moved"]
+    assert any(m.startswith("runs/") for m in out["moved"])
+    _s, listing = c.json("GET", "videos")
+    assert listing["videos"] == []
+    status, _err = c.json("GET", f"job?v={vid}")
+    assert status == 404
+    status, _err = c.json("POST", f"delete?v={vid}")
+    assert status == 404
+
+
 def test_bad_options(client: Client, video_file: Path) -> None:
     _s, doc = upload(client, video_file, "game.mp4")
     vid = doc["id"]

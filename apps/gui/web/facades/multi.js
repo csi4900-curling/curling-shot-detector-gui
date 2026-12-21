@@ -1,7 +1,7 @@
-// Multi camera facade: the only code in the GUI that knows how to reach the LLM video service.
+// Multi-camera facade: the only code in the GUI that knows how to reach the LLM video service.
 //
-// multi.html calls these functions and never builds a service URL itself. Behind them is the
-// API in ../../MODES_API.md (mode "multi") plus the extras in services/llm-video/API.md, reached
+// The pages (index.html, player.html) call these functions and never build a service URL themselves.
+// Behind them is the API in ../../MODES_API.md (mode "multi") plus the extras in services/llm-video/API.md, reached
 // on this page's own origin: the gateway forwards api/multi/ to the service with the prefix
 // stripped. Same shape as backend.js.
 "use strict";
@@ -41,9 +41,16 @@ const Multi = (() => {
     listVideos: async () => (await call("GET", "videos")).videos,
 
     // Sends the file as the raw request body. onProgress(sentBytes, totalBytes). Resolves to {id, name, size}.
-    uploadVideo(file, onProgress) {
+    // signal (an AbortSignal, optional) stops the upload: the promise then rejects with error.aborted set,
+    // and the service drops the incomplete file.
+    uploadVideo(file, onProgress, signal) {
       return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();   // fetch() cannot report upload progress
+        if (signal) {
+          if (signal.aborted) { reject(Object.assign(new Error("upload cancelled"), { aborted: true })); return; }
+          signal.addEventListener("abort", () => xhr.abort(), { once: true });
+        }
+        xhr.onabort = () => reject(Object.assign(new Error("upload cancelled"), { aborted: true }));
         xhr.open("POST", BASE + "upload?name=" + encodeURIComponent(file.name));
         xhr.setRequestHeader("X-CSD", "1");
         xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded, e.total); };
@@ -68,6 +75,10 @@ const Multi = (() => {
     getJob: (id) => call("GET", `job?${v(id)}`),
 
     cancel: (id) => call("POST", `cancel?${v(id)}`),
+
+    // moves the video and its runs into the service's trash folder; resolves to {id, trash, moved}.
+    // Rejects with status 409 while it is queued or being analysed.
+    deleteVideo: (id) => call("POST", `delete?${v(id)}`),
 
     // Results ({id, mode, duration_s, events, summary, links}), or null when the video has none yet.
     async getResults(id) {

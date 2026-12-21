@@ -1,5 +1,5 @@
-// Single camera facade: the only code in the GUI that knows how to reach the single camera
-// (game state) service.
+// Static camera facade: the only code in the GUI that knows how to reach the static camera
+// (game state) service, services/gamestate.
 //
 // The pages call these functions and never build a service URL themselves. Behind them is the
 // camera-mode API in ../MODES_API.md (core endpoints) and services/gamestate/API.md (the
@@ -38,9 +38,16 @@ const Single = (() => {
 
     // Sends the file as the raw request body. onProgress(sentBytes, totalBytes).
     // Resolves to {id, name, size, duration_s}.
-    uploadVideo(file, onProgress) {
+    // signal (an AbortSignal, optional) stops the upload: the promise then rejects with error.aborted set,
+    // and the service drops the incomplete file.
+    uploadVideo(file, onProgress, signal) {
       return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();   // fetch() cannot report upload progress
+        if (signal) {
+          if (signal.aborted) { reject(Object.assign(new Error("upload cancelled"), { aborted: true })); return; }
+          signal.addEventListener("abort", () => xhr.abort(), { once: true });
+        }
+        xhr.onabort = () => reject(Object.assign(new Error("upload cancelled"), { aborted: true }));
         xhr.open("POST", BASE + "upload?name=" + encodeURIComponent(file.name));
         xhr.setRequestHeader("X-CSD", "1");
         xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded, e.total); };
@@ -50,7 +57,7 @@ const Single = (() => {
           else reject(Object.assign(new Error((d && d.error) || `${xhr.status} ${xhr.statusText}`),
             { noBackend: !!(d && d.no_backend), status: xhr.status }));
         };
-        xhr.onerror = () => reject(new Error("the connection to the single camera service was lost"));
+        xhr.onerror = () => reject(Object.assign(new Error("the connection to the static camera service was lost"), { status: 0 }));
         xhr.send(file);
       });
     },
@@ -63,6 +70,11 @@ const Single = (() => {
     //  queue_position, result: {count}, error, log, message, job_id, interval_s, fake}
     getJob: (id) => call("GET", `job?${v(id)}`),
     cancel: (id) => call("POST", `cancel?${v(id)}`, {}),
+
+    // moves the video, its recording and its analyses into the service's trash folder (its confirmed
+    // calibrations stay, for the same recording uploaded again); resolves to {id, trash, moved}.
+    // Rejects with status 409 while an analysis of it is queued or running.
+    deleteVideo: (id) => call("POST", `delete?${v(id)}`, {}),
 
     // {id, mode, duration_s, events: [{idx, time_s, end_s, label, confidence, kind, detail}], summary, links}
     getResults: (id) => call("GET", `results?${v(id)}`),

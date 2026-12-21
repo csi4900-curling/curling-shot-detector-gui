@@ -157,12 +157,13 @@ class Store:
 
     # -- videos -------------------------------------------------------------
 
-    def _meta_path(self, path: Path) -> Path:
+    def meta_path(self, path: Path) -> Path:
+        """Where a video's sidecar metadata is kept."""
         return self.media_dir / META_DIRNAME / (path.name + ".json")
 
     def meta(self, path: Path) -> dict:
         """The sidecar metadata of a video (duration probed once)."""
-        mp = self._meta_path(path)
+        mp = self.meta_path(path)
         doc = read_json(mp)
         meta = doc if isinstance(doc, dict) else {}
         try:
@@ -218,7 +219,7 @@ class Store:
 
     def save_meta(self, path: Path, meta: dict) -> None:
         """Write a video's sidecar metadata."""
-        atomic_write(self._meta_path(path), json.dumps(meta, indent=2))
+        atomic_write(self.meta_path(path), json.dumps(meta, indent=2))
 
     # -- runs -----------------------------------------------------------------
 
