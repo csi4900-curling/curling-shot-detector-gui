@@ -1,0 +1,31 @@
+# secrets / local config
+.env
+
+# python
+__pycache__/
+*.pyc
+.venv/
+
+# tooling caches
+.ruff_cache/
+
+# media and pipeline output (keep the directories, ignore their contents)
+media/*
+runs/*
+!media/.gitkeep
+!runs/.gitkeep
+
+# personal notes/tracking (the presentation is part of the project)
+TODO.md
+notes/*
+!notes/presentation/
+
+# YOLO model and datasets
+yolo
+yolov8n.pt
+
+# load-balancer replica logs
+gpu_lb_logs/
+
+# agent session config
+.qwen/

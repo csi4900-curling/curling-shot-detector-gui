@@ -1,0 +1,31 @@
+.venv/
+.venv-tracking/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.tmp
+*.part
+*.log
+.env
+.env.*
+!.env.example
+# Source recordings are large and are not included in the code handoff.
+*.mp4
+*.webm
+*.mkv
+*.mov
+prototype/uploads/
+dist/
+
+# Active runtime assets (KEEP ON DISK: required by prototype/config/workbench.json and match config).
+.venv-detector/
+models/camera-foreground/
+research/shared-stone-detector-2026-10-22/
+workbench-data/
+
+# Local validation runs and experiment evidence archives (PRESERVED ON DISK; tracked files under validation/ remain tracked).
+validation/*
+
+# Local archive only: exceeds the GitHub file-size limit. Its manifest and checksum stay tracked.
+demo-freeze-*.tar

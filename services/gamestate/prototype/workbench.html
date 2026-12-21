@@ -1,0 +1,413 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Curling · Match workbench</title>
+<style>
+:root{font:15px/1.5 system-ui,sans-serif;color:#213c43;background:#f4f7f7;--ink:#153b42;--teal:#096d70;--line:#dce6e7}
+*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}button,a.button{cursor:pointer;border:1px solid var(--line);border-radius:7px;background:white;padding:9px 14px;color:var(--ink);text-decoration:none}button:hover,a.button:hover{background:#eaf3f3}button.primary{background:var(--teal);border-color:var(--teal);color:white}button:disabled{opacity:.5;cursor:not-allowed}button:active:not(:disabled),a.button:active{transform:translateY(1px)}button[aria-busy=true],body.busy,body.busy button{cursor:progress}button[aria-busy=true]{opacity:.7}summary,select,label:has(input[type=checkbox]){cursor:pointer}button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--teal);outline-offset:2px}.viewer-stack::before{content:'Loading view…';grid-area:1/1;align-self:center;justify-self:center;color:#627b80}
+header{height:72px;background:white;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 28px}header strong{font-size:21px;letter-spacing:-.5px}header small{color:#638087;margin-left:15px}.shell{display:grid;grid-template-columns:265px minmax(0,1fr);min-height:calc(100vh - 72px)}aside{background:#edf3f3;border-right:1px solid var(--line);padding:22px 15px;position:sticky;top:0;max-height:calc(100vh - 72px);overflow-y:auto}aside>button{width:100%}.run{display:block;width:100%;text-align:left;margin-top:10px;padding:13px;background:transparent}.run.active{background:white;border-color:#6aa7a8}.run small{display:block;color:#617c82}.content{padding:25px 30px;max-width:1660px;width:100%;margin:0 auto}h1{font-size:27px;margin:0 0 5px;letter-spacing:-.6px}h2{font-size:18px;margin-top:0}.muted{color:#627b80}.tag{display:inline-block;padding:3px 9px;border-radius:20px;background:#e3f0ee;color:#216860;font-size:12px}.tag.failed{background:#fbe7e1;color:#9a3a25}.tag.running{background:#e2effb;color:#275e83}.tag.imported{background:#ecedf2;color:#5c6173}.toolbar{display:flex;justify-content:space-between;gap:15px;align-items:center;margin-bottom:20px}.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:20px 0}.card,.panel{background:white;border:1px solid var(--line);border-radius:9px;padding:18px}.card strong{display:block;font-size:25px}.card span{color:#657d82;font-size:13px}.notice{background:#fff7e7;border:1px solid #eedfc1;border-radius:7px;padding:11px 15px;color:#70572d;margin:15px 0}.review-grid{display:grid;grid-template-columns:230px minmax(0,1fr);gap:15px}.events{max-height:650px;overflow:auto}.event{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px}.event.active{background:#e2f1f0}.event small{display:block;color:#6e8085}.review-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}.tabs{display:flex;gap:8px;align-items:center;margin-bottom:10px}.tabs button.active{background:var(--teal);color:white}iframe{width:100%;height:850px;border:1px solid var(--line);border-radius:6px;background:white}.viewer-stack{display:grid;position:relative}.viewer-stack>iframe{grid-area:1/1;width:100%;height:850px;border:1px solid var(--line);border-radius:6px;background:white}.viewer-stack>iframe.inactive{visibility:hidden!important;pointer-events:none;z-index:-1}input,select{border:1px solid #cbdadb;border-radius:6px;padding:8px;background:white;max-width:100%}input[type=number]{width:125px}label{display:block;font-size:13px;color:#526f76;margin:9px 0 4px}.fields{display:flex;gap:18px;flex-wrap:wrap}.fields>div{flex:1;min-width:150px}.source{position:relative;max-width:960px;margin:18px 0}.source video{width:100%;display:block}.source canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.source.draw canvas{pointer-events:auto;cursor:crosshair}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;max-height:350px;overflow:auto}#message{position:fixed;bottom:20px;right:20px;background:#183e45;color:white;max-width:550px;padding:15px 20px;border-radius:9px;display:none;z-index:10}[hidden]{display:none!important}a{color:var(--teal)}progress{width:100%;accent-color:var(--teal)}.step{display:inline-block;padding:6px 10px;border:1px solid var(--line);margin:5px 5px 5px 0;border-radius:5px}.step.done{background:#e6f3ee}.step.running{background:#e4eff9}@media(max-width:1100px){.shell{grid-template-columns:210px 1fr}.content{padding:20px}.cards{grid-template-columns:repeat(2,1fr)}.review-grid{grid-template-columns:1fr}.events{max-height:200px}}@media(max-width:700px){.shell{display:block}aside{border-right:0}.toolbar{flex-wrap:wrap}header small{display:none}}
+
+.calibration-frame-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.calibration-frame-bar label{margin:0}.calibration-frame-bar select,.calibration-frame-bar input{display:block}.calibration-workspace{display:block;max-width:800px;margin:0 auto}#calibrationAction{margin:0 0 8px}#calibrationViewport{overflow:auto;background:#172c34;border-radius:8px;max-height:760px;min-height:200px;display:flex;justify-content:center;align-items:start}#calibrationCanvas{max-width:none}.calibration-adjustments{padding:16px;background:#f0f5f5;border-radius:8px}.calibration-adjustments input[type=range]{width:100%;padding:0}.calibration-adjustments button{margin-top:5px}.calibration-adjustments{margin-top:12px}.calibration-adjustments p{margin:0 0 8px}.calibration-adjustments label{margin-top:20px}.calibration-adjustments output{float:right;font-variant-numeric:tabular-nums}.calibration-details{margin-top:20px;border-top:1px solid var(--line);padding-top:12px}#calibrationResult{white-space:pre-wrap;font-size:14px}#calibrationPointCount{font-size:12px}#savedCalibrations label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#savedCalibrations button{padding:5px 10px}@media(max-width:800px){.calibration-workspace{grid-template-columns:1fr}.calibration-adjustments{order:-1}#calibrationTemplateControls{display:flex;gap:12px}#calibrationTemplateControls>div{flex:1;min-width:0}}
+.calibration-preview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.calibration-preview-card{background:#edf3f3;border-radius:8px;padding:14px}.calibration-preview-card canvas{display:block;width:100%;height:auto;background:#183139;border-radius:6px}.calibration-preview-card p{overflow-wrap:anywhere}.calibration-preview-card[data-status="rejected"]{border:2px solid #ba513b}@media(max-width:800px){.calibration-preview-grid{grid-template-columns:1fr}}
+</style>
+<header><div><strong>◉ Curling</strong><small>Left / right match workbench</small></div><span class="tag">Development pipeline</span></header>
+<div class="shell"><aside><button class="primary" id="new" disabled>＋ New analysis</button><p class="muted">MATCHES</p><div id="runs"></div><details style="margin-top:25px"><summary>Import existing results</summary><label>Board result folder</label><input id="importViewer" placeholder="validation/…/public-state-attempt-0005"><label>Source video path</label><input id="importVideo" placeholder="/path/to/match.mp4"><label>Trajectory viewer (optional)</label><input id="importTrajectory" placeholder="/path/to/viewer/index.html"><button id="import" style="margin-top:10px">Import</button></details></aside>
+<main class="content">
+<section id="empty"><h1>Your match workspace</h1><p class="muted">Load a left/right split-screen recording or import an existing run to review events, trajectories and board observations.</p><button class="primary" id="emptyNew" disabled>Start an analysis</button></section>
+<section id="setup" hidden><h1>New match analysis</h1><p class="muted">Supported format: simultaneous left/right rink cameras. Camera calibration (which defines both hog lines) and physical dimensions are saved with this run.</p>
+<div class="panel"><h2>1 · Recording</h2><div class="fields"><div><label for="knownVideos">Saved local recordings</label><select id="knownVideos" style="width:100%"><option value="">Choose a saved local recording…</option></select><label for="path">Or paste local video path (avoids copying)</label><input id="path" list="knownVideoPaths" style="width:100%" placeholder="/path/to/match.mp4"><datalist id="knownVideoPaths"></datalist><button id="loadPath" style="margin-top:6px">Load video</button></div><div><label>Or select a video to upload</label><input type="file" id="upload" accept="video/*"></div></div><p id="videoMeta" class="muted"></p>
+<div class="source" id="source"><video id="preview" controls preload="metadata"></video></div>
+<div class="fields"><div><label>Start time (seconds)</label><input id="start" type="number" min="0" step=".1" value="0"></div><div><label>End time (seconds)</label><input id="end" type="number" min="0" step=".1"></div><div><label>Run name</label><input id="name" placeholder="Match review"></div></div></div>
+<p><label for="detectionCacheJob">Detector scan</label><select id="detectionCacheJob"><option value="">Run fresh detection</option></select><span class="muted"> Saved scans reuse detections only; tracking and calibration run again. Source, model and frame coverage are checked.</span></p>
+<div class="panel" id="calibrationSetup" style="margin-top:15px"><h2>2 · Camera calibration</h2>
+<p>Calibrate the rink from this recording. No independently validated rink-position model is available. Your saved calibration is reused for the selected camera pose; unsupported camera changes remain gaps.</p>
+<div id="savedCalibrations"></div><p id="calibrationReady" class="muted">Load a recording to see saved camera calibrations.</p>
+<details id="calibrationEditor"><summary>Align rink template</summary>
+<p>Drag the rink and its handles directly over the visible markings. All rings and lines stay connected.</p>
+<p id="calibrationStep" role="status" class="notice">Step 1 of 3 · Align the left camera.</p>
+<div id="calibrationDraftNotice" class="notice" hidden>An unfinished calibration is saved in this browser. <button id="restoreCalibrationDraft">Restore draft and continue</button></div>
+<div class="calibration-frame-bar"><label>Camera <select id="calibrationPanel"><option value="left">Left camera</option><option value="right">Right camera</option></select></label><label>Frame time (s) <input id="calibrationTime" type="number" min="0" step=".001"></label><button id="calibrationUsePaused">Use paused video</button><button id="loadCalibrationFrame" class="primary">Load frame</button></div>
+<p id="calibrationFrameMeta" class="muted"></p>
+<div class="calibration-workspace"><div><p id="calibrationAction">Drag the rink to move it.</p><div id="calibrationViewport"><canvas tabindex="0" aria-label="Rink template editor. Drag labelled handles, or select one and use arrow keys." id="calibrationCanvas" width="960" height="1080" style="display:block;cursor:grab"></canvas></div></div>
+<div id="calibrationTemplate" class="calibration-adjustments"><p id="calibrationTemplateHelp"><strong>Edit directly on the image:</strong> yellow centre = move · white ring handles = resize · pink diamonds = perspective · round handle above the house = rotate.</p><p class="muted">Select a handle and use arrow keys for small adjustments. Hold Shift for finer movement. Place the hog line in orange; its camera fit updates on release.</p><p id="calibrationHandleHint" role="status"></p><button id="calibrationTemplateUndo" disabled>Undo</button> <button id="calibrationTemplateReset">Reset position</button> <button id="calibrationToggleDirect">Use 4-point ring + hog</button><p id="calibrationPointCount" hidden></p></div></div>
+<p><button id="previewCalibration" class="primary">Next · Align right camera</button></p><p id="calibrationResult" role="status"></p>
+<section id="calibrationBothPreview" hidden aria-label="Both camera calibration review"><h3>Review both camera alignments</h3><p>Inspect each source frame and its cyan rink overlay. Use Edit to correct either camera; your other alignment is retained.</p><div id="calibrationPreviewCards" class="calibration-preview-grid"></div></section>
+<div id="calibrationConfirmation" hidden><p><label><input id="confirmCalibration" type="checkbox"> The overlay aligns with the visible rink in both cameras.</label></p><button class="primary" id="saveCalibration" disabled>Save calibration</button></div>
+<details class="calibration-details"><summary>Saved evidence and advanced tools</summary>
+<p>Alignment is an operator judgment. The camera model accounts for perspective and assumes no lens distortion; absolute position accuracy remains unverified.</p>
+<div class="fields"><div><label for="calibrationStart">Valid from (s)</label><input id="calibrationStart" type="number" min="0" step=".1"></div><div><label for="calibrationEnd">Valid until (s)</label><input id="calibrationEnd" type="number" min="0" step=".1"></div><div><button id="calibrationUseInterval">Use analysis interval</button></div></div>
+<label for="calibrationContrast">Image contrast</label><input id="calibrationContrast" type="range" min="1" max="4" step=".25" value="1"><label for="calibrationZoom">Image zoom</label><input id="calibrationZoom" type="range" min=".4" max="2" step=".1" value="1">
+<div class="fields"><div><label for="calibrationOperator">Calibration operator</label><input id="calibrationOperator" value="user"></div><div><label for="calibrationOperatorKind">Operator type</label><select id="calibrationOperatorKind"><option value="human">Person</option><option value="agent">Agent (assisted review)</option></select></div></div>
+<details><summary>Numeric camera controls</summary><div id="calibrationTemplateControls"></div><div id="calibrationTemplateDepth"></div><label for="calibrationTemplateOpacity">Overlay opacity</label><input id="calibrationTemplateOpacity" type="range" min=".1" max="1" step=".05" value=".95"></details><details><summary>Legacy point editor</summary><label for="calibrationMode">Calibration method</label><select id="calibrationMode"><option value="template">Connected rink template</option><option value="direct">Direct 4-point ring + hog (any angle)</option><option value="points">Individual source points</option></select>
+<div id="calibrationAdvancedPoints" class="fields" hidden><div><label for="calibrationLandmark">Rink landmark</label><select id="calibrationLandmark"></select></div><div><label for="calibrationUse">Use</label><select id="calibrationUse"><option value="fit">Fit mapping</option><option value="check">Check only</option></select></div></div>
+<details id="calibrationPointTable"><summary>Source measurements</summary><table><thead><tr><th>Landmark</th><th>Use</th><th>Source x</th><th>Source y</th><th>Residual px</th><th>Residual m</th><th></th></tr></thead><tbody id="calibrationPoints"></tbody></table></details>
+<div id="calibrationAdvancedGuides" hidden><button id="calibrationLine1">Mark lengthwise line 1</button><button id="calibrationLine2">Mark lengthwise line 2</button><button id="clearCalibrationLines">Clear lines</button></div><label id="calibrationPriorPredictionsLabel"><input id="calibrationPriorPredictions" type="checkbox"> Predictions were visible before point annotation.</label></details></details>
+</details></div>
+<div class="panel" style="margin-top:15px"><h2>3 · Teams and dimensions</h2><div class="fields"><div><label>Team with red handles</label><input id="red"></div><div><label>Team with yellow handles</label><input id="yellow"></div><div><label>House radius (m)</label><input id="houseRadius" type="number" step=".001"></div><div><label>Stone radius (m)</label><input id="stoneRadius" type="number" step=".001"></div></div>
+<details><summary>Projection heights and recorded configuration</summary><div class="fields"><div><label>Cap feature height (m)</label><input id="capHeight" type="number" step=".001"></div><div><label>Body-box feature height (m)</label><input id="bodyHeight" type="number" step=".001"></div></div><p class="muted">Physical-model inputs. A box centre is an image feature; its projection height remains an assumption. Detector, tracker and association settings use the versioned shared profile.</p><pre id="defaults"></pre></details></div>
+<p class="notice">Projected positions depend on your calibration. Tracking gaps and ambiguous camera associations remain visible.</p><button class="primary" id="startRun" disabled>Start analysis</button></section>
+<section id="job" hidden><div class="toolbar"><div><h1 id="jobName"></h1><span id="jobStatus" class="tag"></span> <span id="jobMessage" class="muted"></span></div><div><button id="retry" hidden>Retry remaining stages</button> <button id="rebuild" hidden>Rebuild outputs</button> <button id="download">Download review report</button> <button id="cancel" hidden>Cancel run</button></div></div>
+<div id="progressPanel" class="panel" hidden><div id="steps"></div><p id="processing"></p><progress id="progress"></progress><details><summary>Processing logs</summary><pre id="logs"></pre></details></div>
+<div class="cards"><div class="card"><strong id="candidateCount">—</strong><span>Detected crossing candidates</span></div><div class="card"><strong id="reviewCount">0</strong><span>Reviewed candidates</span></div></div>
+<p><a id="calibrationReport" target="_blank" rel="noopener" hidden>Inspect saved camera calibration ↗</a></p><p class="notice" id="boundary">Projected positions depend on calibration; tracking gaps remain visible.</p>
+<details class="panel" id="unresolvedCameraObservations" hidden style="margin-bottom:15px"><summary id="unresolvedCameraHeading"></summary><p>These stone crossings have no unique event association. They may include a delivery whose departure was hidden, competing associations, clearing or other motion. They are not confirmed additional throws.</p><div id="unresolvedCameraRows" class="review-controls"></div><p><a id="unresolvedCameraTrajectories" target="_blank" rel="noopener" hidden>Open camera trajectory fragments ↗</a></p><video id="unresolvedCameraVideo" controls preload="metadata" hidden style="width:100%;max-width:960px;margin-top:12px"></video></details>
+<details class="panel" id="scoreRocksPanel" hidden style="margin-bottom:15px"><summary id="scoreRocksHeading">Match score &amp; rock-pair comparison (development)</summary><p class="muted" id="scoreRocksNote">End boundaries are inferred from throw direction reversals. Board scores are provisional estimates from each end's final throw; OCR scoreboard totals are shown separately. Rock pairs (1–2 Lead, 3–4 Second, 5–6 Third, 7–8 Skip) follow delivery-order rules (engraved handle numbers are not readable at 1080p).</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px"><div><h3 style="margin:8px 0">End-by-end score</h3><table style="width:100%;border-collapse:collapse;font-size:13px" id="endsScoreTable"></table></div><div><h3 style="margin:8px 0">Cross-end rock-pair comparison</h3><table style="width:100%;border-collapse:collapse;font-size:13px" id="rockPairTable"></table></div></div></details>
+<div class="review-grid" id="reviewArea"><div class="panel" style="padding:0"><div style="padding:12px"><strong>Event review</strong><select id="filter" aria-label="Review filter"><option value="all">All candidates</option><option value="unreviewed">Unreviewed</option></select></div><div id="events" class="events"></div></div>
+<div><div class="tabs"><button id="throwTab">Throw result</button><button id="boardTab" class="active">Stone observations</button><button id="trajectoryTab">Top-view trajectory</button><button id="throwCrossing" hidden>Go to throw crossing</button><a id="openViewer" target="_blank" rel="noopener">Open viewer ↗</a></div><p id="viewTiming" class="muted"></p><div class="viewer-stack"><iframe id="viewer-throw" data-tab="throw" class="inactive" inert aria-hidden="true" title="Throw result review"></iframe><iframe id="viewer" data-tab="board" title="Synchronized match review"></iframe><iframe id="viewer-trajectory" data-tab="trajectory" class="inactive" inert aria-hidden="true" title="Top-view trajectory review"></iframe></div>
+<section class="panel" id="historyPanel" hidden><label for="historyStone">Stone history</label><select id="historyStone"></select>
+<p id="historyStatus" class="muted"></p><div id="historyThrows" class="review-controls"></div></section>
+<div class="panel" style="margin-top:12px"><strong id="selectedEvent">Select an event to review</strong><div class="review-controls"><button data-label="throw">✓ Throw</button><button data-label="false_detection">✕ False detection</button><button data-label="uncertain">? Uncertain</button><input id="note" placeholder="Review note" style="flex:1"><input id="reviewer" aria-label="Reviewer" value="user" placeholder="Reviewer name" style="width:140px"><select id="predictionVisible" aria-label="Were predictions visible while reviewing?"><option value="">Prediction visibility: not recorded</option><option value="true">Predictions were visible</option><option value="false">Predictions were hidden</option></select></div><p class="muted" id="reviewEvidence">Prediction visibility is recorded only when you state it. Missed throws require separate source annotation before recall can be measured.</p></div></div></div></section>
+</main></div><div id="message" role="status"></div>
+<script>
+const $=id=>document.getElementById(id);let defaults,asset,current=null,eventRows=[],selectedEvent=null,tab='board',jobs=[],navigationRevision=0;
+let messageTimer=null;
+function message(text){$('message').textContent=text;$('message').style.display='block';clearTimeout(messageTimer);messageTimer=setTimeout(()=>$('message').style.display='none',6000)}
+async function api(path,body){
+ let r;try{r=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}catch(_){throw Error('Workbench server is not reachable')}
+ let d;try{d=await r.json()}catch(_){throw Error(r.ok?'Unexpected server response':'Server error '+r.status)}
+ if(!r.ok)throw Error(d?.error||r.statusText);return d}
+// Busy feedback for clicked buttons; ignores repeat clicks while the action is pending.
+function guard(fn){return async(...args)=>{
+ const el=args[0]?.currentTarget,busy=el instanceof HTMLButtonElement;
+ if(busy){if(el.getAttribute('aria-busy')==='true')return;el.setAttribute('aria-busy','true')}
+ try{await fn(...args)}catch(e){message(e.message)}finally{if(busy)el.removeAttribute('aria-busy')}}}
+let busyCount=0;
+async function withBusy(promise){busyCount++;document.body.classList.add('busy');try{return await promise}finally{if(!--busyCount)document.body.classList.remove('busy')}}
+function section(id){for(const name of ['empty','setup','job'])$(name).hidden=name!==id}
+function jobLabel(j){if(j.imported)return 'Imported result';if(j.state!=='done')return j.state;if(j.summary?.calibration?.status==='gaps_present')return 'Calibration review required';if(j.summary?.trajectory_status==='incomplete')return 'Association review required';return 'Processed · unverified'}
+function formatTime(t){return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')}
+function detectionChoices(){const previous=$('detectionCacheJob').value;$('detectionCacheJob').replaceChildren(new Option('Run fresh detection',''));if(asset)for(const j of jobs){if(j.source_sha256===asset.source_sha256&&j.start_s===Number($('start').value)){const complete=j.has_completed_detector_scan&&j.end_s===Number($('end').value),prefix=j.committed_detector_prefix&&Number($('end').value)>j.committed_detector_prefix.last_source_time_s;if(complete||prefix)$('detectionCacheJob').append(new Option(j.name+' · '+(complete?'complete scan':'resume through '+j.committed_detector_prefix.last_source_time_s.toFixed(1)+'s; detect remainder')+' · '+j.id,j.id))}}if(Array.from($('detectionCacheJob').options).some(o=>o.value===previous))$('detectionCacheJob').value=previous}
+for(const id of ['start','end'])$(id).addEventListener('input',detectionChoices);
+function populateKnownVideos(){
+ const sel=$('knownVideos'),list=$('knownVideoPaths');
+ sel.replaceChildren(new Option('Choose a saved local recording…',''));list.replaceChildren();
+ for(const v of (defaults?.videos||[])){
+  const label=(v.label||v.name)+' · '+formatTime(v.duration_s);
+  sel.append(new Option(label,v.path));
+  const opt=document.createElement('option');opt.value=v.path;opt.label=label;list.append(opt);
+ }
+ if(asset?.path&&Array.from(sel.options).some(o=>o.value===asset.path))sel.value=asset.path;
+}
+let uploadingVideo=false;
+function setup(){if(!defaults){message('Loading configuration…');return}navigationRevision++;history.replaceState(null,'','/');section('setup');asset=null;$('startRun').disabled=true;populateKnownVideos();$('path').value='';$('upload').value='';$('videoMeta').textContent='';$('preview').removeAttribute('src');$('loadPath').disabled=uploadingVideo;$('upload').disabled=uploadingVideo;$('red').value=defaults.teams[0];$('yellow').value=defaults.teams[1];$('houseRadius').value=defaults.dimensions.house_radius_m;$('houseRadius').readOnly=!!defaults.calibration_required;$('stoneRadius').value=defaults.dimensions.stone_radius_m;$('capHeight').value=defaults.heights.cap_with_body_support;$('bodyHeight').value=defaults.heights.body_box_center;$('defaults').textContent=JSON.stringify(defaults,null,2)}
+function loaded(a){asset=a;$('preview').src='/media/'+a.id;$('start').value=0;$('end').value=String(a.duration_s);$('name').value=a.name;$('videoMeta').textContent=a.name+' · '+formatTime(a.duration_s)+' · '+a.size_px.join(' × ')+' · '+a.fps.toFixed(2)+' fps';$('startRun').disabled=!!defaults.calibration_required;window.CalibrationUI?.reset(a);detectionChoices();if(Array.from($('knownVideos').options).some(o=>o.value===a.path))$('knownVideos').value=a.path;api('/api/videos').then(v=>{if(defaults){defaults.videos=v;if(!$('setup').hidden)populateKnownVideos()}}).catch(()=>{})}
+async function uploadSelectedVideo(){
+ const file=$('upload').files[0];
+ if(!file||uploadingVideo)return;
+ uploadingVideo=true;$('loadPath').disabled=true;$('upload').disabled=true;
+ $('videoMeta').textContent='Uploading '+file.name+'…';
+ message('Uploading '+file.name);
+ try{
+  const r=await fetch('/api/upload?name='+encodeURIComponent(file.name),{method:'POST',body:file});
+  const a=await r.json();
+  if(!r.ok)throw Error(a.error);
+  $('upload').value='';
+  loaded(a);
+ }catch(err){
+  $('videoMeta').textContent='';
+  throw err;
+ }finally{
+  uploadingVideo=false;$('loadPath').disabled=false;$('upload').disabled=false;
+ }
+}
+$('new').onclick=setup;$('emptyNew').onclick=setup;$('loadPath').onclick=guard(async()=>{
+ if(uploadingVideo){message('Video upload is still in progress…');return}
+ const raw=$('path').value.trim();
+ if(!raw&&$('upload').files[0])return uploadSelectedVideo();
+ loaded(await api('/api/videos',{path:raw}));
+});
+$('path').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('loadPath').click()}});
+$('knownVideos').onchange=()=>{if($('knownVideos').value){$('path').value=$('knownVideos').value;$('loadPath').click()}};
+$('upload').onchange=guard(uploadSelectedVideo);
+$('startRun').onclick=guard(async()=>{if(!asset)throw Error('Load a video first');$('startRun').disabled=true;try{const j=await api('/api/jobs',{video_id:asset.id,calibration_ids:window.CalibrationUI?.ids()||[],detection_cache_job_id:$('detectionCacheJob').value||null,name:$('name').value,start_s:Number($('start').value),end_s:Number($('end').value),teams:[$('red').value,$('yellow').value],heights:{cap_with_body_support:Number($('capHeight').value),body_box_center:Number($('bodyHeight').value)},dimensions:{house_radius_m:Number($('houseRadius').value),stone_radius_m:Number($('stoneRadius').value)}});await showJob(j.id)}finally{$('startRun').disabled=false}});
+function markActiveRun(id){for(const b of $('runs').children)b.classList.toggle('active',b.dataset.id===id)}
+let refreshing=null,refreshAgain=false;
+// Coalesce overlapping refreshes: one request in flight, at most one queued.
+function refresh(){if(refreshing){refreshAgain=true;return refreshing}
+ refreshing=(async()=>{try{do{refreshAgain=false;jobs=await api('/api/jobs');paintRuns()}while(refreshAgain)}finally{refreshing=null}})();return refreshing}
+function paintRuns(){$('runs').replaceChildren();for(const j of jobs){const b=document.createElement('button');b.className='run'+(current?.id===j.id?' active':'');b.dataset.id=j.id;const strong=document.createElement('strong');strong.textContent=j.name;const small=document.createElement('small');small.textContent=jobLabel(j);b.append(strong,small);b.onclick=guard(()=>showJob(j.id));$('runs').append(b)}if(asset&&!$('setup').hidden)detectionChoices()}
+let desiredTime=0,resumePlayback=false,clipEnd=null;
+const TABS=['throw','board','trajectory'],TAB_URLS={throw:'throw_url',board:'board_url',trajectory:'trajectory_url'},seekRevisionByTab={throw:0,board:0,trajectory:0};
+function selectedRow(){return eventRows.find(e=>e.event_id===selectedEvent)}
+function viewerFrame(name=tab){return document.querySelector('iframe[data-tab="'+name+'"]')}
+function viewerUrl(name){
+ const key=TAB_URLS[name],base=current?.presentation_supported===false?null:current?.[key],revision=current?.viewer_revisions?.[key];
+ return base&&revision?base+(base.includes('?')?'&':'?')+'view='+encodeURIComponent(revision):base||null
+}
+function loadedViewer(name=tab){
+ const f=viewerFrame(name),src=f?.getAttribute('src');
+ return !!src&&f.contentDocument?.URL===f.src&&f.contentDocument.readyState==='complete';
+}
+function switchView(next){
+ if(next===tab)return;
+ if(loadedViewer(tab)){
+  const video=viewerFrame(tab).contentDocument.querySelector('video');
+  if(video?.readyState>=1){
+   desiredTime=video.currentTime;resumePlayback=!video.paused;
+   if(!video.paused){video._programmaticPause=true;video.pause()}
+  }
+ }
+ tab=next;viewer();
+ if(loadedViewer(tab))syncViewer(tab);
+}
+function viewer(){
+ if(tab!=='throw'||!current.throw_url)$('historyPanel').hidden=true;
+ const url=viewerUrl(tab);
+ for(const name of TABS){
+  const button=$(name+'Tab'),u=viewerUrl(name),f=viewerFrame(name),active=name===tab;
+  button.classList.toggle('active',active);button.disabled=!u;
+  if(f){
+   f.id=active?'viewer':'viewer-'+name;
+   f.classList.toggle('inactive',!active);
+   if(active){f.removeAttribute('inert');f.removeAttribute('aria-hidden')}
+   else{f.setAttribute('inert','');f.setAttribute('aria-hidden','true')}
+   if(u){
+    if(f.getAttribute('src')!==u){f._syncedEventId=null;f.style.visibility='hidden';f.src=u}
+   }else if(f.hasAttribute('src')){
+    f._syncedEventId=null;f.removeAttribute('src')
+   }
+  }
+ }
+ $('viewTiming').textContent=tab==='throw'?'The board summarizes the whole throw. Dashed circles show starting positions, filled circles show the proposed result, and blue rings follow the video.':tab==='trajectory'?'Lines show the full tracked paths. The moving markers follow the video.':'';
+ $('throwTab').hidden=!current.throw_url;$('openViewer').hidden=!url;
+ if(url)$('openViewer').href=url;
+}
+function eventList(){$('throwCrossing').hidden=!selectedEvent;const reviews=current.reviews||{};$('events').replaceChildren();for(const e of eventRows){if($('filter').value==='unreviewed'&&reviews[e.event_id])continue;const b=document.createElement('button');b.className='event'+(selectedEvent===e.event_id?' active':'');b.textContent=e.event_id+' · '+formatTime(e.time_s);const small=document.createElement('small');small.textContent='Source crossing';small.textContent+=reviews[e.event_id]?' · reviewed '+reviews[e.event_id].label:'';b.append(small);b.onclick=()=>{selectedEvent=e.event_id;$('selectedEvent').textContent=e.event_id+' · crossing at '+e.time_s.toFixed(1)+' s';$('note').value=reviews[e.event_id]?.note||'';syncPredictionVisible(e.event_id);seek(e.time_s);eventList();$('events').querySelector('.event.active')?.focus({preventScroll:true})};$('events').append(b)}}
+function syncAllViewers(){for(const name of TABS)if(loadedViewer(name))syncViewer(name)}
+function mirrorTimeToInactiveViewers(){
+ for(const name of TABS){
+  if(name===tab||!loadedViewer(name))continue;
+  const bgVideo=viewerFrame(name).contentDocument.querySelector('video');
+  if(!bgVideo||bgVideo.readyState<1)continue;
+  if(!bgVideo.paused){bgVideo._programmaticPause=true;bgVideo.pause()}
+  if(Math.abs(bgVideo.currentTime-desiredTime)>1e-3){
+   bgVideo._targetSeekTime=desiredTime;
+   bgVideo.currentTime=desiredTime;
+  }
+ }
+}
+function seek(t,play=false,end=null){
+ desiredTime=t;resumePlayback=play;clipEnd=end;
+ syncAllViewers();
+}
+function markHistoryStone(key){
+ const f=viewerFrame('throw'),doc=f?.contentDocument,canvas=doc?.querySelector('#rink');
+ if(!canvas)return;
+ let marker=doc.getElementById('history-marker');
+ if(marker)marker.remove();
+ if(!key||tab!=='throw')return;
+ const [id,index]=key.split('/'),w=f.contentWindow,e=w.THROW_EFFECTS?.events.find(r=>r.event_id===id);
+ const s=e?.stones[index],p=s?.after_m??s?.before_m;if(!p||typeof w.frame!=='function')return;
+ const [x,y]=w.frame(e).px(p);
+ if(!canvas.parentElement.classList.contains('history-map')){
+  const wrap=doc.createElement('div');wrap.className='history-map';wrap.style.cssText='position:relative;line-height:0';
+  canvas.before(wrap);wrap.append(canvas)
+ }
+ marker=doc.createElement('span');marker.id='history-marker';marker.title='Selected stone';
+ marker.style.cssText='position:absolute;pointer-events:none;width:7%;aspect-ratio:1;transform:translate(-50%,-50%);border:2px solid #17477a;border-radius:50%;box-sizing:border-box';
+ marker.style.left=(100*x/canvas.width)+'%';marker.style.top=(100*y/canvas.height)+'%';canvas.parentElement.append(marker)
+}
+let historyRequest=null,historyJob=null,historyKey=null,historyBoard=null;
+function historyControls(event){
+ const panel=$('historyPanel'),pick=$('historyStone');
+ if(!event||tab!=='throw'){panel.hidden=true;return}
+ panel.hidden=false;
+ const board=current.id+'/'+event.event_id;
+ if(historyBoard===board){markHistoryStone(historyKey);return}
+ historyBoard=board;historyKey=null;markHistoryStone(null);
+ pick.replaceChildren(new Option('Choose a stone or click its position on the board',''));
+ event.stones?.forEach((s,i)=>{
+  if(s.in_play_before||s.in_play_after)pick.add(new Option((s.colour||'Unknown colour')+' · track '+(s.after_tracker_id??s.before_tracker_id)+' · '+s.change,event.event_id+'/'+i))
+ });
+ $('historyThrows').replaceChildren();
+ $('historyStatus').textContent=pick.options.length>1?'History follows provisional receiving-camera tracks.':'No in-play stone observations for this throw.';
+}
+async function openHistory(key){
+ const id=current.id;historyKey=key;markHistoryStone(key);$('historyStone').value=key;$('historyThrows').replaceChildren();
+ if(!key){$('historyStatus').textContent='Choose a stone to review its history.';return}
+ $('historyStatus').textContent='Checking continuity in saved observations…';
+ if(!historyRequest||historyJob!==id){
+  historyJob=id;historyRequest=api('/api/jobs/'+id+'/stone-histories');
+ }
+ let data;
+ try{data=await historyRequest}catch(err){if(current.id===id&&historyKey===key){historyRequest=null;$('historyStatus').textContent='Stone history unavailable: '+err.message}return}
+ if(current.id!==id||historyKey!==key)return;
+ const chain=data.groups[data.membership[key]];
+ if(!chain){$('historyStatus').textContent='No supported history for this stone.';return}
+ const first=chain[0],last=chain[chain.length-1];
+ const origin=first.change==='delivered'?'Proposed delivery at '+first.event:'First observed here at '+first.event+'; delivery unknown';
+ const end=data.stops[last.key]||(last.after===false?'Observed outside play':last.after==null?'Final position unknown':'Last available board');
+ $('historyStatus').textContent=origin+'. '+end+'.'+(chain.some(r=>r.colour_warning)?' Colour varies along this track.':'');
+ for(const r of chain){
+  const b=document.createElement('button');b.textContent=r.event+' · '+r.change.replaceAll('_',' ');b.setAttribute('aria-pressed',String(r.key===key));
+  b.onclick=()=>{const e=eventRows.find(e=>e.event_id===r.event);if(!e)return;
+   selectedEvent=r.event;$('selectedEvent').textContent=r.event+' · crossing at '+e.time_s.toFixed(1)+' s';$('note').value=current.reviews?.[r.event]?.note||'';syncPredictionVisible(r.event);
+   seek(e.review_clip_s?.[1]??e.time_s);eventList();openHistory(r.key)};
+  $('historyThrows').append(b)
+ }
+ if(data.stops[last.key]&&data.next_events[last.key]){
+  const id=data.next_events[last.key],e=eventRows.find(e=>e.event_id===id);
+  if(e){const b=document.createElement('button');b.textContent='Inspect break at '+id;
+   b.onclick=()=>{selectedEvent=id;$('selectedEvent').textContent=id+' · crossing at '+e.time_s.toFixed(1)+' s';$('note').value=current.reviews?.[id]?.note||'';syncPredictionVisible(id);seek(e.time_s);eventList()};
+   $('historyThrows').append(b)}
+ }
+}
+$('historyStone').onchange=e=>openHistory(e.target.value);
+function syncViewer(name=tab){
+ if(!loadedViewer(name))return;
+ const frame=viewerFrame(name),doc=frame.contentDocument,v=doc.querySelector('video'),row=selectedRow();
+ if(!row||!v)return;
+ const revision=++seekRevisionByTab[name],select=doc.querySelector(name==='trajectory'?'#events':'#pick');
+ const data=name==='trajectory'?frame.contentWindow.RINK_DATA:name==='throw'?frame.contentWindow.THROW_EFFECTS:frame.contentWindow.POST_THROW;
+ if(select&&data?.events){
+  const index=data.events.findIndex(e=>(e.event_id??e.id)===row.event_id);
+  if(index<0){v._programmaticPause=true;v.pause();doc.body.hidden=true;if(name===tab)message('Selected throw is unavailable in this view');return}
+  doc.body.hidden=false;
+  const eventKey=(current?.id||'')+'/'+row.event_id;
+  if(frame._syncedEventId!==eventKey){
+   select.selectedIndex=index;
+   frame._syncedEventId=eventKey;
+   if(name==='throw')frame.contentWindow.showThrow?.(false);
+   else if(name==='board')frame.contentWindow.showBoard?.(false);
+  }
+  if(name==='throw'&&tab==='throw')historyControls(data.events[index]);
+ }
+ const apply=()=>{
+  if(revision!==seekRevisionByTab[name]||!loadedViewer(name)||doc!==frame.contentDocument)return;
+  const shouldPlay=name===tab&&resumePlayback;
+  if(!shouldPlay&&!v.paused){v._programmaticPause=true;v.pause()}
+  if(Math.abs(v.currentTime-desiredTime)>1e-3){
+   v._targetSeekTime=desiredTime;
+   v.currentTime=desiredTime;
+  }
+  if(shouldPlay&&v.paused)v.play().catch(()=>{});
+ };
+ if(v.readyState>=1)apply();else v.addEventListener('loadedmetadata',apply,{once:true})
+}
+for(const name of TABS){
+ const frame=viewerFrame(name);
+ frame.addEventListener('load',()=>{
+  if(!loadedViewer(name))return;
+  const doc=frame.contentDocument,v=doc.querySelector('video');
+  const style=doc.createElement('style');style.textContent='body{margin:10px!important}h1,.note,#events,#pick,#seek,#snapshot{display:none!important}';doc.head.append(style);
+  if(name==='throw'){
+   const canvas=doc.querySelector('#rink'),w=frame.contentWindow;
+   if(canvas&&typeof w.frame==='function')canvas.onclick=ev=>{
+    const e=w.THROW_EFFECTS?.events.find(x=>x.event_id===selectedEvent);if(!e?.stones)return;
+    const rect=canvas.getBoundingClientRect(),x=(ev.clientX-rect.left)*canvas.width/rect.width,y=(ev.clientY-rect.top)*canvas.height/rect.height;
+    const view=w.frame(e),hits=[];
+    e.stones.forEach((s,i)=>{if(!s.in_play_before&&!s.in_play_after)return;
+     const points=[s.after_m];if(s.change!=='unchanged')points.push(s.before_m);
+     if(points.some(p=>{if(!p)return false;const [a,b]=view.px(p);return Math.hypot(x-a,y-b)<=12}))hits.push(i)});
+    if(hits.length===1)openHistory(e.event_id+'/'+hits[0]);else if(hits.length>1)message('Overlapping positions. Choose a track in Stone history.')
+   }
+  }
+  if(v){
+   const checkEnd=t=>{
+    if(name!==tab||clipEnd===null||v.paused||v.seeking||v.currentTime<clipEnd||t<clipEnd)return;
+    v._programmaticPause=true;v.pause();
+    if(Math.abs(v.currentTime-clipEnd)>1e-3){v._targetSeekTime=clipEnd;v.currentTime=clipEnd}
+    desiredTime=clipEnd;clipEnd=null;resumePlayback=false;
+    mirrorTimeToInactiveViewers();
+   };
+   if(v.requestVideoFrameCallback){const tick=(_,m)=>{checkEnd(m.mediaTime);v.requestVideoFrameCallback(tick)};v.requestVideoFrameCallback(tick)}
+   else v.addEventListener('timeupdate',()=>checkEnd(v.currentTime));
+   v.addEventListener('pause',()=>{
+    if(v._programmaticPause){v._programmaticPause=false;return}
+    if(name!==tab)return;
+    desiredTime=v.currentTime;resumePlayback=false;clipEnd=null;
+    mirrorTimeToInactiveViewers();
+   });
+   v.addEventListener('play',()=>{if(name===tab)resumePlayback=true});
+   v.addEventListener('seeking',()=>{
+    if(name!==tab)return;
+    if(v._targetSeekTime!==undefined&&Math.abs(v.currentTime-v._targetSeekTime)<=0.05)return;
+    v._targetSeekTime=undefined;desiredTime=v.currentTime;
+    mirrorTimeToInactiveViewers();
+   });
+   v.addEventListener('seeked',()=>{
+    if(v._targetSeekTime!==undefined&&Math.abs(v.currentTime-v._targetSeekTime)<=0.05){v._targetSeekTime=undefined;return}
+    if(name!==tab)return;
+    v._targetSeekTime=undefined;desiredTime=v.currentTime;
+    mirrorTimeToInactiveViewers();
+   });
+   v.addEventListener('timeupdate',()=>{if(name===tab&&!v.paused&&!v.seeking)desiredTime=v.currentTime});
+   if(current?.throw_url&&(name==='throw'||name==='trajectory')){
+    const play=doc.getElementById('play');if(play){play.textContent='Play throw';play.onclick=()=>{const clip=selectedRow()?.review_clip_s;if(clip)seek(clip[0],true,clip[2]);else message('No resolved throw interval for this candidate')}}
+    const after=doc.getElementById('after');if(after)after.onclick=()=>{const clip=selectedRow()?.review_clip_s;if(clip)seek(clip[1])}
+   }
+  }
+  syncViewer(name);frame.style.visibility='';
+ });
+}
+function paintUnresolvedCameraObservations(){const rows=current.summary?.unresolved_camera_crossings||[];$('unresolvedCameraObservations').hidden=!rows.length;$('unresolvedCameraHeading').textContent=rows.length+' unresolved camera crossing observations';$('unresolvedCameraRows').replaceChildren();const tracks=$('unresolvedCameraTrajectories');tracks.hidden=!current.summary?.unresolved_camera_fragments_viewer;if(!tracks.hidden)tracks.href=current.result_url.replace(/index\.html$/,'camera-fragments/index.html');for(const row of rows){const b=document.createElement('button');b.textContent=row.panel+' · '+formatTime(row.crossing_time_s)+' · '+row.role+(row.candidate_event_ids?.length?' · competing event association':' · unassigned');b.onclick=()=>{const v=$('unresolvedCameraVideo'),job=current.id;v.hidden=false;v.pause();const show=()=>{if(current?.id===job)v.currentTime=row.crossing_time_s};const url='/media/'+current.video_id;if(v.getAttribute('src')!==url){v.src=url;v.addEventListener('loadedmetadata',show,{once:true})}else if(v.readyState)show();else v.addEventListener('loadedmetadata',show,{once:true})};const group=document.createElement('div');group.append(b);
+ if(!tracks.hidden&&row.id){const link=document.createElement('a');link.href=tracks.href+'?fragment='+encodeURIComponent(row.id);link.target='_blank';link.rel='noopener';link.textContent='Top view for track '+row.track_id+' ↗';group.append(' ',link)}
+ $('unresolvedCameraRows').append(group)}}
+function paintJob(){paintUnresolvedCameraObservations();$('calibrationReport').hidden=!current.calibration_url;if(current.calibration_url)$('calibrationReport').href=current.calibration_url;const j=current;section('job');$('jobName').textContent=j.name;$('jobStatus').textContent=jobLabel(j);$('jobStatus').className='tag '+(j.imported?'imported':j.state);$('jobMessage').textContent=(j.presentation_message||j.message)+(j.start_s!==undefined?' · analyzed '+formatTime(j.start_s)+'–'+formatTime(j.end_s):'');$('cancel').hidden=j.externally_managed||!['queued','running'].includes(j.state);$('retry').hidden=!j.can_retry;$('rebuild').hidden=!j.can_rebuild_outputs;$('progressPanel').hidden=j.state==='done';$('reviewArea').hidden=j.presentation_supported===false||!(j.throw_url||j.board_url||j.trajectory_url);
+ $('candidateCount').textContent=j.summary?.event_candidates??j.summary?.candidates??'—';$('reviewCount').textContent=Object.keys(j.reviews||{}).length;
+ $('steps').replaceChildren();for(const name of ['observations','stone_colours','trajectories','boards','report']){const d=document.createElement('span');const stage=j.stages?.find(s=>s.stage===name||(name==='observations'&&s.stage==='observation_view')||(name==='stone_colours'&&s.stage==='colour'));const label=name==='stone_colours'?'colours':name;const reused=(name==='observations'&&j.reused_observations_from&&!stage)||(name==='stone_colours'&&j.reused_colours_from&&!stage);d.className='step '+(stage?.state||(reused?'done':j.stage===name?'running':''));d.textContent=(stage?.stage==='observation_view'||reused?label+' (reused)':label)+(stage?.wall_s?' · '+Math.round(stage.wall_s)+' s':'');$('steps').append(d)}
+ const p=j.observation_progress;const duration=(j.end_s||0)-(j.start_s||0);if(j.stage==='observations'&&p&&duration>0){$('progress').value=Math.min(1,(p.source_time_s-j.start_s)/duration);$('progress').max=1;$('processing').textContent=(p.phase==='geometry'?'Pass 2/2 (camera geometry) · ':'Pass 1/2 (stone detection) · ')+'Video '+formatTime(p.source_time_s)+' · '+(p.events_so_far?.length||0)+' candidates so far'}else{$('progress').removeAttribute('value');$('processing').textContent=j.message}
+ $('boundary').textContent='Source detections and estimated trajectories. Positions depend on calibration; track IDs and camera associations remain provisional.'+(j.reused_observations_from?' This run reused a verified completed observation scan; its elapsed time excludes that original pass.':j.imported?' This is an imported result; no new inference was run.':'');const agreement=j.summary?.camera_consistency;if(agreement?.paired_samples)$('boundary').textContent+=' Simultaneous-camera disagreement: median '+agreement.median_m.toFixed(2)+' m, max '+agreement.maximum_m.toFixed(2)+' m; conditional on stone association, not absolute accuracy.';if(j.summary?.calibration)$('boundary').textContent+=' Calibration: operator-selected source markings. '+(j.summary.calibration.status==='gaps_present'?'Calibration or registration gaps remain; metric trajectories are incomplete.':'Registered observations available; physical accuracy unverified.');if(j.summary?.detection_reuse?.reused_frames)$('boundary').textContent+=' Reused '+j.summary.detection_reuse.reused_frames+' detector frames; tracking and geometry reran. Elapsed time excludes the original detection pass.';viewer();eventList()}
+function paintScoreAndRocks(data){const panel=$('scoreRocksPanel'),et=$('endsScoreTable'),rt=$('rockPairTable');if(!data||(!data.ends?.length&&!data.rock_pair_summary?.length)){panel.hidden=true;return}panel.hidden=false;const teams=data.teams||['RED','YELLOW'];const tot=data.summary?.provisional_final_total_from_board||{};$('scoreRocksHeading').textContent='Match score & rock-pair comparison · '+data.ends.length+' inferred end'+(data.ends.length===1?'':'s')+' · provisional board total '+teams.map(t=>t+' '+(tot[t]??0)).join(' – ');
+ const esc=s=>String(s??'—').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+ et.innerHTML='<tr><th style="text-align:left;border-bottom:1px solid #d5e1e4;padding:4px">End</th><th style="text-align:left;border-bottom:1px solid #d5e1e4;padding:4px">Throws</th><th style="text-align:left;border-bottom:1px solid #d5e1e4;padding:4px">Board end pts</th><th style="text-align:left;border-bottom:1px solid #d5e1e4;padding:4px">Running board</th><th style="text-align:left;border-bottom:1px solid #d5e1e4;padding:4px">OCR total</th></tr>'+data.ends.map(e=>{const bp=e.provisional_end_score_from_board?teams.map(t=>t+' '+(e.provisional_end_score_from_board[t]??0)).join('–'):'unavailable';const rb=teams.map(t=>t+' '+(e.provisional_running_total_from_board?.[t]??0)).join('–');const oc=e.ocr_running_total_observation?teams.map(t=>t+' '+(e.ocr_running_total_observation.totals?.[t]??'?')).join('–'):'unreadable';return '<tr><td style="padding:4px;border-bottom:1px solid #edf3f3">'+esc(e.end_index)+'</td><td style="padding:4px;border-bottom:1px solid #edf3f3">'+esc(e.detected_throws)+'</td><td style="padding:4px;border-bottom:1px solid #edf3f3">'+esc(bp)+'</td><td style="padding:4px;border-bottom:1px solid #edf3f3">'+esc(rb)+'</td><td style="padding:4px;border-bottom:1px solid #edf3f3">'+esc(oc)+'</td></tr>'}).join('');
+ rt.innerHTML='<tr><th style="text-align:left;border-bottom:1px solid #d5e1e4;padding:4px">Team</th><th style="text-align:left;border-bottom:1px solid #d5e1e4;padding:4px">Rock pair</th><th style="text-align:left;border-bottom:1px solid #d5e1e4;padding:4px">Throws</th><th style="text-align:left;border-bottom:1px solid #d5e1e4;padding:4px">Med speed</th><th style="text-align:left;border-bottom:1px solid #d5e1e4;padding:4px">Med |curl|</th><th style="text-align:left;border-bottom:1px solid #d5e1e4;padding:4px">Med spin</th></tr>'+(data.rock_pair_summary||[]).map(r=>'<tr><td style="padding:4px;border-bottom:1px solid #edf3f3">'+esc(r.team)+'</td><td style="padding:4px;border-bottom:1px solid #edf3f3">'+esc(r.rock_pair)+'</td><td style="padding:4px;border-bottom:1px solid #edf3f3">'+esc(r.throws_observed)+'</td><td style="padding:4px;border-bottom:1px solid #edf3f3">'+(r.median_receiving_speed_m_s!==null?r.median_receiving_speed_m_s.toFixed(2)+' m/s':'—')+'</td><td style="padding:4px;border-bottom:1px solid #edf3f3">'+(r.median_abs_curl_m!==null?r.median_abs_curl_m.toFixed(2)+' m':'—')+'</td><td style="padding:4px;border-bottom:1px solid #edf3f3">'+(r.median_spin_rate_hz!==null?r.median_spin_rate_hz.toFixed(2)+' rev/s':'—')+'</td></tr>').join('')}
+async function loadScoreAndRocks(id,revision){$('scoreRocksPanel').hidden=true;try{const data=await api('/api/jobs/'+id+'/score-and-rocks');if(revision===navigationRevision&&current?.id===id)paintScoreAndRocks(data)}catch(_){}}
+function loadLogs(id){api('/api/jobs/'+id+'/logs').then(l=>{if(current?.id===id)$('logs').textContent=JSON.stringify(l,null,2)}).catch(()=>{})}
+async function showJob(id){$('unresolvedCameraVideo').pause();$('unresolvedCameraVideo').hidden=true;const revision=++navigationRevision;markActiveRun(id);
+ if(!$('job').hidden&&current?.id!==id){$('jobStatus').textContent='Loading…';$('jobStatus').className='tag running'}
+ let job,events;try{[job,events]=await withBusy(Promise.all([api('/api/jobs/'+id),api('/api/jobs/'+id+'/events')]))}catch(err){if(revision===navigationRevision){markActiveRun(current?.id);if(current&&!$('job').hidden)paintJob()}throw err}
+ if(revision!==navigationRevision)return;history.replaceState(null,'','?job='+encodeURIComponent(id));historyBoard=null;historyKey=null;historyRequest=null;historyJob=null;$('historyPanel').hidden=true;$('scoreRocksPanel').hidden=true;current=job;eventRows=events;selectedEvent=events[0]?.event_id??null;desiredTime=events[0]?.time_s??0;resumePlayback=false;clipEnd=null;tab=current.throw_url?'throw':current.board_url?'board':'trajectory';$('logs').textContent='';if(current.state==='failed')loadLogs(id);$('selectedEvent').textContent=selectedEvent||'Select an event to review';paintJob();if(current.state==='done'){loadScoreAndRocks(id,revision);prefetchHistory(id)}syncAllViewers();refresh().catch(()=>{})}
+// Stone histories take seconds to build server-side; start before the user asks.
+function prefetchHistory(id){if(!current?.throw_url||(historyRequest&&historyJob===id))return;historyJob=id;historyRequest=api('/api/jobs/'+id+'/stone-histories');historyRequest.catch(()=>{if(historyJob===id)historyRequest=null})}
+for(const [id,name] of [['throwTab','throw'],['boardTab','board'],['trajectoryTab','trajectory']]){
+ const btn=$(id);
+ btn.onclick=()=>switchView(name);
+ const prime=()=>{
+  if(name===tab||!loadedViewer(tab))return;
+  const v=viewerFrame(tab).contentDocument.querySelector('video');
+  if(v?.readyState>=1&&!v.paused&&!v.seeking){desiredTime=v.currentTime;mirrorTimeToInactiveViewers()}
+ };
+ btn.addEventListener('pointerenter',prime);
+ btn.addEventListener('focus',prime);
+}
+$('throwCrossing').onclick=()=>{const e=selectedRow();if(e)seek(e.time_s)};$('filter').onchange=eventList;
+function syncPredictionVisible(id){const v=current.reviews?.[id]?.prediction_visible;$('predictionVisible').value=v===true?'true':v===false?'false':''}
+for(const b of document.querySelectorAll('[data-label]'))b.onclick=guard(async()=>{if(!selectedEvent)throw Error('Select an event first');const v=$('predictionVisible').value;current.reviews=await api('/api/jobs/'+current.id+'/review',{event_id:selectedEvent,label:b.dataset.label,note:$('note').value,reviewer:$('reviewer').value||'user',prediction_visible:v===''?null:v==='true'});paintJob()});
+$('retry').onclick=guard(async()=>{const j=await api('/api/jobs/'+current.id+'/retry',{});await showJob(j.id)});
+$('rebuild').onclick=guard(async()=>{const j=await api('/api/jobs/'+current.id+'/rebuild',{});await showJob(j.id)});
+$('cancel').onclick=guard(async()=>{await api('/api/jobs/'+current.id+'/cancel',{});message('Cancellation requested; existing outputs will be preserved.')});
+$('download').onclick=guard(async()=>{const report=await api('/api/jobs/'+current.id+'/report');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));a.download='curling-review-'+current.id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)});
+$('import').onclick=guard(async()=>{const j=await api('/api/import',{viewer:$('importViewer').value,video:$('importVideo').value,trajectory:$('importTrajectory').value||null});await showJob(j.id)});
+let polling=false;
+setInterval(async()=>{
+ if(polling||document.hidden)return;polling=true;
+ try{
+ if(!$('setup').hidden){if(jobs.some(j=>['queued','running'].includes(j.state)))await refresh();return}
+ if(!current||!['queued','running'].includes(current.state))return;
+ const id=current.id,revision=navigationRevision,updated=await api('/api/jobs/'+id);
+ // A response for a background job must not replace a newly opened form or selection.
+ if(!$('setup').hidden||current?.id!==id||revision!==navigationRevision)return;
+ const previousState=current.state;current=updated;
+ if(current.state==='done'){
+  eventRows=await api('/api/jobs/'+id+'/events');
+  if(!$('setup').hidden||current?.id!==id||revision!==navigationRevision)return;
+  if(!selectedEvent&&eventRows.length){
+   selectedEvent=eventRows[0].event_id;
+   desiredTime=eventRows[0].time_s??0;
+   resumePlayback=false;clipEnd=null;
+   $('selectedEvent').textContent=selectedEvent+' · crossing at '+eventRows[0].time_s.toFixed(1)+' s';
+   $('note').value=current.reviews?.[selectedEvent]?.note||'';
+   syncPredictionVisible(selectedEvent);
+  }
+  tab=current.throw_url?'throw':current.board_url?'board':'trajectory';
+  loadScoreAndRocks(id,revision);
+  prefetchHistory(id);
+ }
+ if(!$('setup').hidden||current?.id!==id||revision!==navigationRevision)return;
+ paintJob();
+ if(current.state==='done')syncAllViewers();
+ if(current.state!==previousState)refresh().catch(()=>{});
+ if(current.state==='failed')loadLogs(id);
+ }catch(e){message(e.message)}finally{polling=false}
+},1500);
+guard(async()=>{const initialRevision=navigationRevision,requested=new URLSearchParams(location.search).get('job');defaults=await api('/api/defaults');$('new').disabled=false;$('emptyNew').disabled=false;await refresh();if(navigationRevision===initialRevision&&requested&&jobs.some(j=>j.id===requested))await showJob(requested)})();
+</script><script src="/files/prototype/calibration_template.js?v=20261111-calibration-flow1"></script><script src="/files/prototype/calibration_ui.js?v=20261111-calibration-flow1"></script></html>

@@ -1,0 +1,17 @@
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+extend-exclude = [".venv", ".venv-detector", "validation/smoke"]
+
+[tool.ruff.lint]
+select = ["F", "E9"]
+
+[tool.ruff.lint.per-file-ignores]
+# These modules import pytest fixtures from another test module; the import is used by name injection.
+"prototype/tests/test_calibration_store.py" = ["F401", "F811"]
+"prototype/tests/test_review_presentation.py" = ["F401", "F811"]
+"prototype/tests/test_rink_template.py" = ["F401", "F811"]
+"prototype/tests/test_workbench_detection_reuse.py" = ["F401", "F811"]
+
+[tool.ruff.format]
+exclude = ["prototype/body_localization.py", "feasibility/scripts/geometry.py"]

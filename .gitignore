@@ -1,20 +1,15 @@
-# Local settings (a copy of .env.example)
+# Local settings (copies of the .env.example files)
 .env
+**/.env
 
-# Playwright for tests/e2e.cjs, if installed here
+# Dependencies and caches
 node_modules/
-
-# Files of one calibration or labelling session, wherever they are saved in the working copy:
-# videos dropped on the pages or given to tests/e2e.cjs, label lists exported by the labelling
-# page or written by tests/e2e.cjs (<video>_labels.csv), and other CSV downloads.
-# Calibrations, detection results and uploads live on the backend, not here.
-*.mp4
-*.mov
-*.m4v
-*.mkv
-*.avi
-*.webm
-*.csv
+.venv/
+**/.venv*/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
 
 # Operating-system files
 .DS_Store

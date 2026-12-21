@@ -1,0 +1,465 @@
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[margin=0.95in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{needspace}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!55!black,
+    citecolor=blue!55!black,
+    urlcolor=blue!55!black
+}
+
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\setlist{nosep, leftmargin=1.5em}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\tcell}[2]{\begin{tabular}[t]{@{}c@{}}#1\\#2\end{tabular}}
+
+\title{\Large\textbf{Reconstructing Curling Stone Trajectories and Board States\\from Split-Screen Broadcast Video}}
+\author{Kouakou Jedidiah Ange-Emmanuel (300314061)\\[4pt]
+\small CSI 4900: Honours Project $\cdot$ University of Ottawa $\cdot$ December 19, 2026}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-1.4em}
+\hrule
+\vspace{0.8em}
+
+\begin{abstract}
+\noindent
+One common format for televised curling uses a left/right split-screen frame to show both ends of a $34.747\text{ m}$ ice sheet at once, yet turning that video into metric stone trajectories and end-by-end board states is a non-trivial systems problem. Travel direction reverses every end, low camera angles induce $40$ to $75\text{ cm}$ of height-dependent parallax, players occlude stones at release, constant-velocity trackers swap identities during head-on collisions, and over $80\%$ of a two-hour broadcast is idle, making naive frame-by-frame processing brutally wasteful. We present a single, versioned five-stage pipeline built for this split-screen format. It pairs a YOLO stone detector (\texttt{stones\_v4}) provided by our project supervisor and a collaborating student with pinned upstream vision models (ByteTrack, OpenCLIP \texttt{ViT-B-32}, \texttt{YOLOv8n-seg}, OpenCV SIFT/RANSAC, and RapidOCR) inside a deterministic geometry and state-reconstruction framework that abstains explicitly whenever visual support is insufficient. To keep the project scope focused, camera calibration noise was removed upfront through an explicit human-operator calibration step across three supported modes (point-and-line landmarks, a 7-DOF regulation rink template, and a direct outer-ring plus hog-line homography fit). Two-pass active-window scheduling confines expensive camera registration to active throws and $1\text{ Hz}$ background probes, a height-shifted pinhole projection removes stone-body parallax using fixed per-frame camera intrinsics, and a hard-sphere non-crossing inequality paired with pre/post-impact colour flips repairs $5\text{ Hz}$ collision identity swaps. After tracing a real head-on takeout throw visually from pixel box to final house score, we evaluate the frozen pipeline on an untouched 1080p broadcast match (\texttt{CHN-ITA}, $N=96$ human-labelled throws), achieving \textbf{100.0\% precision, 100.0\% recall, and 100.0\% F1} ($0$ direction errors), $96/96$ resolved boards, and $6/6$ scoring teams ($5/6$ exact end scores, $11\text{ to }2$ vs.\ official $12\text{ to }2$) purely from reconstructed stone positions and zero-shot handle colours (zero OCR input), alongside $11/12$ ($12/12$ post-audit) exact independent OCR totals. Controlled post-freeze single-variable ablations on \texttt{CHN-ITA} confirm that removing calibrated hog promotion drops recall to $50.0\%$ ($66.7\%$ F1), replacing 3D pinhole height projection with a flat homography shifts settled stones by $59.3\text{ cm}$ median and cuts exact end scores from $5/6$ to $2/6$, and settling on the latest rather than earliest quiet window drops exact end scores to $1/6$. On a zero-shot out-of-distribution 480p dual-sheet club video (\texttt{proxy\_01.mp4}, $N=58$ throws), event detection reaches \textbf{92.0\% F1} with $0$ cross-sheet spillover while flagging downstream board degradation explicitly ($39/55$ resolved, $16/55$ unresolved). Independent centimetre-level metric position ground truth and physical identity-switch rates remain open.
+\end{abstract}
+
+\clearpage
+\section{Problem Formulation and Unified Notation}
+
+Aiming to be as approachable as possible, this report assumes no prior curling or computer-vision background. Every domain term is defined in plain geometric language when it first appears, and all symbols are collected in Table~\ref{tab:notation}. A regulation curling sheet spans $L_{\text{tee}} = 34.747\text{ m}$ between two circular target zones (\emph{houses}), each of outer radius $R_{\text{house}} = 1.829\text{ m}$ (12-foot ring) centred on a target point (\emph{tee} or \emph{button}). Two lines across the ice at distance $y_{\text{hog}} = 6.401\text{ m}$ in front of each tee (\emph{hog lines}) bound valid play, and a delivered stone must cross the far hog line to stay in play. In a standard 1080p split-screen broadcast ($1920 \times 1080$), the left panel ($960 \times 1080$) views one house and the right panel ($960 \times 1080$) views the opposite house.
+
+Given a raw recording and one operator-confirmed camera calibration per static camera pose, the system produces six structured outputs: (i) timestamped \emph{throw events} (each stone delivery crossing a hog line), (ii) continuous metric trajectories $(x_t, y_t)$ in shared sheet coordinates with explicit gaps whenever alignment fails, (iii) cross-camera links associating departure and receiving views, (iv) settled before/after house configurations and radial \emph{house scores} (the number of stones of the closest team strictly nearer the tee than the opponent's closest stone), (v) end-by-end score comparisons against independent scoreboard OCR, and (vi) receiving-zone speed and lateral curl kinematics (with handle spin treated strictly as a secondary, unvalidated estimate).
+
+Five physical realities break naive tracking pipelines on this format:
+\begin{enumerate}
+    \item \textbf{Direction flips every end.} Neither panel is permanently the sending or receiving camera. In odd ends stones leave the left panel and arrive in the right, and in even ends they reverse.
+    \item \textbf{Height parallax breaks flat homographies.} A granite curling stone has radius $R_{\text{stone}} = 0.139\text{ m}$ and body centre height $h_{\text{body}} = 0.068\text{ m}$ (cap at $0.136\text{ m}$). From a shallow broadcast camera angle, projecting a box centre onto the flat ice plane ($z = 0$) shifts its apparent position away from the camera by $40$ to $75\text{ cm}$ (more than two stone diameters).
+    \item \textbf{Occlusions and $5\text{ Hz}$ collision identity swaps.} Players and wheelchairs routinely obscure stones at release. In the house, when a moving stone strikes a resting stone head-on, a constant-velocity tracker keeps the incoming track ID on the newly launched stone and swaps the two identities.
+    \item \textbf{Visually identical stones.} Up to $16$ stones (eight red and eight yellow) occupy a house at once, and handle numbers are unreadable at split-screen scale. Tracker IDs therefore remain \emph{provisional observations} and do not certify physical stone identity.
+    \item \textbf{Camera vibration and idle broadcast time.} Broadcast cameras experience minor pan/zoom drift while players corrupt naive keypoint matching. Meanwhile, an 8-end match lasts $2$ to $3$ hours, with stones in motion for only $20$ to $30\text{ s}$ per throw.
+\end{enumerate}
+
+\textbf{Design Rules and Provisional Targets.} To keep the project tractable within one semester and focus on delivering a pragmatic working solution, we imposed four rules on ourselves. First, reuse pinned upstream vision components alongside our project's stone detector. Second, run one versioned pipeline with zero per-video code branches and store calibration as an immutable record, preventing ad-hoc analysis scripts and toy solutions that have to be fiddled with for every recording. Third, fail explicitly when evidence is incomplete so missing alignment produces a geometry gap, competing tracks stay \texttt{unresolved}, and unreadable OCR stays \texttt{unknown}. Fourth, separate raw measurements from inferred quantities.
+
+To set realistic accuracy thresholds before benchmarking, we surveyed existing curling vision systems, including overhead marked-stone laboratory tracking~\cite{murata2022}, close-range single-camera stone-bottom tracking ($\approx 2\text{ cm}$ mean error under dedicated camera placement~\cite{matsumiya2024}), and broadcast multi-camera benchmarks~\cite{curlobserver2025}. That survey confirmed both that no public multi-view broadcast dataset with centimetre-level ice coordinates is openly downloadable and that shallow end-wall broadcast cameras magnify single-pixel jitter near the far hog line to several centimetres on the ice. Grounding our acceptance thresholds in sheet geometry, we adopted provisional targets of \textbf{10~cm median} position error (strictly inside one stone radius, $R_{\text{stone}} = 13.9\text{ cm}$) and \textbf{25~cm 95th-percentile} error (within one stone diameter, $27.8\text{ cm}$, and under half a $61.0\text{ cm}$ house ring band), which suffices to preserve tactical ring placement and radial house ordering on standard non-measure shots. \emph{These are provisional acceptance targets, and actual metric position error has not yet been measured against independent ground truth.}
+
+\begin{table}[!ht]
+\centering
+\caption{Unified notation used across pipeline algorithms, worked calculations, and evaluations.}
+\label{tab:notation}
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabularx}{\textwidth}{@{}l Y l Y@{}}
+\toprule
+Symbol & Meaning & Symbol & Meaning \\
+\midrule
+$L_{\text{tee}}$ & Tee-to-tee length ($34.747\text{ m}$) & $\mathbf{P}, \mathbf{M}_h$ & Pinhole matrix and shifted plane at height $h$ \\
+$R_{\text{house}}, R_{\text{stone}}$ & Outer ring radius ($1.829\text{ m}$), stone radius ($0.139\text{ m}$) & $\mathbf{A}_t$ & Frame-to-reference 4-DOF similarity \\
+$y_{\text{hog}}$ & Tee-to-hog distance ($6.401\text{ m}$) & $L, M, D$ & Pixel-line, promoted rec./dep.\ events \\
+$h_{\text{body}}, h_{\text{cap}}$ & Heights of stone body ($0.068\text{ m}$) and cap ($0.136\text{ m}$) & $d_{\text{unsw}}, d_{\text{sw}}$ & Unswapped vs.\ swapped step sum \\
+$(u, v)$ & Image pixel coords ($1920 \times 1080$) & $f_s$ & Active sampling rate ($5\text{ Hz}$, $\Delta t=0.2\text{ s}$) \\
+$(x, y)$ & Local or shared rink coords (m) & TP, FP, FN & One-to-one matched throws ($\pm 20\text{ s}$) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Pipeline Architecture, Calibration, and Complexity}
+
+Our pipeline executes five sequential stages (Figure~\ref{fig:flow}), snapshotting all 45 executable source and config files with SHA-256 digests before each run. It pairs the project's \texttt{stones\_v4} YOLO stone detector (provided by our supervisor and a collaborating student) with pinned upstream implementations of ByteTrack~\cite{bytetrack}, OpenCV SIFT~\cite{sift} and similarity RANSAC, \texttt{YOLOv8n-seg}~\cite{yolov8}, RapidOCR, and OpenCLIP \texttt{ViT-B-32}~\cite{openclip}. Algorithms~\ref{alg:obs} and~\ref{alg:downstream} specify the two core computational loops.
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=\textwidth]{fig1_pipeline_flow.pdf}
+\caption{End-to-end five-stage pipeline architecture. Learned models handle perception (stone boxes via \texttt{stones\_v4}, person masks, zero-shot handle colour, scoreboard OCR), while deterministic geometry and physics rules handle height-aware projection, cross-camera handoff, quiet-board settle detection, and collision identity-swap repair.}
+\label{fig:flow}
+\end{figure}
+
+\subsection{Explicit Camera Calibration (\texttt{rink\_calibration.py}, \texttt{rink\_template.py})}
+
+To keep the project scope focused, camera calibration noise was removed upfront through an explicit human-operator calibration step. On one clear reference frame per panel, the operator defines the geometric mapping between image pixels and local rink metres using one of \textbf{three} supported calibration workflows (\texttt{points}, \texttt{template}, or \texttt{direct}). Every saved record is sealed with SHA-256 digests over both its parameters and the reference image, and it is never refitted to stone trajectories during inference.
+
+\textbf{Why a 3D pinhole camera matters (instead of a flat 2D homography).}
+A flat 2D homography treats the entire scene like a flat sheet of paper lying on the ice ($z = 0$). That works for the painted house rings, which have zero thickness, and fails on a 3D granite stone whose detected bounding-box centre sits $6.8\text{ cm}$ \emph{above} the ice. Viewed from a shallow broadcast camera angle, an object floating $6.8\text{ cm}$ above the ice lines up with an ice pixel $40\text{ to }75\text{ cm}$ farther back (much like a low sun casts a long shadow). Undoing that $40\text{ to }75\text{ cm}$ shift requires knowing \emph{where the camera lens sits in 3D space above the sheet} so we can trace a straight ray of light from the camera through the pixel and stop that ray on the elevated plane $z = h_{\text{body}} = 0.068\text{ m}$ instead of continuing down to $z = 0$. That ``single 3D viewpoint plus straight light rays onto a flat pixel grid'' model is a \textbf{pinhole camera}~\cite{hartley}. All three calibration modes recover a $3 \times 4$ pinhole matrix $\mathbf{P} = \mathbf{K}[\mathbf{R} \mid -\mathbf{R}\mathbf{C}] = [\mathbf{p}_1, \mathbf{p}_2, \mathbf{p}_3, \mathbf{p}_4]$ (3D camera position $\mathbf{C}$ above the ice, viewing orientation $\mathbf{R}$, and focal length $f$ in pixels around each panel's centre $(480, 540)$ or $(1440, 540)$). Keeping the vertical $z$-column $\mathbf{p}_3$ lets us intersect each pixel ray with any horizontal plane at height $h$ via the $3 \times 3$ shifted matrix $\mathbf{M}_h = [\mathbf{p}_1, \mathbf{p}_2, \mathbf{p}_4 + h\mathbf{p}_3]$ (Appendix~\ref{app:math}).
+
+\begin{enumerate}
+    \item \textbf{Point-and-line landmark mode (\texttt{points}):} The earliest workflow lets the operator click individual rink intersections or ring arcs (split into $\ge 6$ fit points and $\ge 3$ held-out check points within a $6\text{ px}$ / $15\text{ cm}$ residual gate) plus two lengthwise parallel rink lines to constrain perspective and fit a physical pinhole camera.
+    \item \textbf{7-DOF regulation template and constrained hog-handle editing (\texttt{template\_panel()}, \texttt{edit\_hog\_handle()}):} Clicking individual intersections was tedious when rings were partially cropped, so for standard end-on broadcast cameras (\texttt{KOR-EST}, \texttt{CHN-ITA}) the operator instead drags a connected 3D regulation template showing the 12-foot, 8-foot, and 4-foot rings (radii $1.829\text{ m}$, $1.219\text{ m}$, $0.610\text{ m}$) and the hog line at $\pm 6.401\text{ m}$ from the tee. Seven bounded parameters control the virtual camera: lateral offset $x_{\text{cam}} \in [-30, 30]\text{ m}$, distance $d_{\text{cam}} \in [2, 150]\text{ m}$, height $h_{\text{cam}} \in [0.5, 30]\text{ m}$, focal length $f \in [200, 50000]\text{ px}$, and yaw, pitch, and roll. When operators dragged the distant hog-line handle by hand, changing focal length or pitch to move the hog line caused the already-aligned house rings to shift away from the painted ice rings. \texttt{edit\_hog\_handle()} decouples the two via constrained nonlinear optimization (\texttt{scipy.optimize} \texttt{SLSQP} warm-started from \texttt{least\_squares}): it pulls the projected hog handle toward the cursor while pinning the house centre within $0.05\text{ px}$ and keeping $181$ sampled points per ring within a user-chosen radial tolerance ($0.1$ to $12\text{ px}$), verified independently against exact OpenCV closest-ellipse distances over $721$ points per ring.
+    \item \textbf{Direct 4-point outer-ring plus hog-line calibration (\texttt{direct\_homography\_panel()}, commit \texttt{3617536}):} The bounded 7-DOF template was designed for end-on broadcast cameras looking down the length of the sheet, and its fixed position and angle bounds could not represent oblique diagonal club cameras such as \texttt{proxy\_01.mp4}. As we were wondering how to tackle that setback after fighting with the 7-DOF template sliders, the intuitiveness of simply dragging the four outer-ring edges to their visible positions on the ice led to the implementation of direct outer-ring plus hog-line calibration (\texttt{3617536}). The operator drags five landmarks directly onto the frame: the four cardinal edges of the 12-foot outer ring (\texttt{left}, \texttt{right}, \texttt{play}, \texttt{behind}) and the hog-line centre (\texttt{hog}). Those five pixel-to-rink pairs fit an ice-plane homography (\texttt{cv2.findHomography}) and optimize an unconstrained 3D pinhole camera across multiple focal-length initializations ($800$, $2000$, $5000\text{ px}$), gated on max handle reprojection error $\le 12.0\text{ px}$, camera height above the ice ($C_z > 0$), and $+Z$ pointing visually upward at the tee. Recovering $\mathbf{P}$ gives oblique club videos the exact same height-shifted projection $\mathbf{M}_h$ and SIFT drift transport as 1080p broadcasts.
+\end{enumerate}
+
+\begin{algorithm}[t]
+\caption{Stage 1: Two-Pass Active-Window Observation and Height-Aware Projection}
+\label{alg:obs}
+\small
+\begin{algorithmic}[1]
+\Require Video $V$, immutable calibration bundle $\mathcal{C}$ (reference frames $I_{\text{ref}}^{p}$, pinhole $\mathbf{P}_{\text{ref}}^{p}$ for $p \in \{\text{L}, \text{R}\}$), active rate $f_s = 5\text{ Hz}$
+\Ensure Per-frame tracked boxes, height-adjusted rink positions, and $20\text{ s}$ OCR snapshots
+\State \textbf{[Pre-Pass: Integrity]} Scan $V$ at $1\text{ Hz}$, logging panels whose $10\text{ s}$ frame difference stays $< 3.0$ for $\ge 30\text{ s}$ (diagnostic only).
+\State \textbf{[Pass 1: Dense Detection \& Tracking, iGPU]}
+\For{each $5\text{ Hz}$ frame $t$ in $V$}
+    \State Detect stones via \texttt{stones\_v4} ($\text{conf} \ge 0.1$) with upstream NMS ($\text{IoU}=0.7$) on explicit OpenVINO Intel GPU.
+    \State Update per-panel ByteTrack ($3.0\text{ s}$ track buffer, \texttt{match\_thresh} $= 0.85$) to emit $(u_i, v_i, \text{tid}_i)$.
+    \State Check pixel-line and projected-hog crossings to add $[t - 18\text{ s},\, t + 35\text{ s}]$ to active schedule $\mathcal{W}$.
+\EndFor
+\State \textbf{[Pass 2: Scheduled Camera Registration, Height Projection \& OCR, CPU]}
+\For{each $5\text{ Hz}$ frame $t$ in $V$}
+    \If{$t \notin \mathcal{W}$ and $t$ is not a $1\text{ Hz}$ probe frame}
+        \State Mark frame \texttt{geometry\_skipped\_inactive\_interval} and continue to next frame.
+    \EndIf
+    \For{each panel $p \in \{\text{L}, \text{R}\}$}
+        \State Match SIFT descriptors (Lowe ratio $< 0.7$) against $I_{\text{ref}}^{p}$ (fast $0.5\times$ pass $\to$ full-res + \texttt{YOLOv8n-seg} person mask fallback).
+        \State Hold out $\approx 20\%$ of matches deterministically by pixel grid and fit 4-DOF similarity $\mathbf{A}_t^{p}$ via RANSAC on the remaining $80\%$.
+        \If{inliers $\ge 12$, held-out $\ge 4$, span $\ge (25\%, 12\%)$, held-out accuracy $\ge 50\%$ within $4.5\text{ px}$, and $0.25 \le \det(\mathbf{A}_{[:2,:2]}) \le 4.0$}
+            \State Transport camera $\mathbf{P}_t^{p} \leftarrow \mathbf{A}_t^{p}\mathbf{P}_{\text{ref}}^{p}$ and build height-shifted homography $\mathbf{M}_h = [\mathbf{p}_1, \mathbf{p}_2, \mathbf{p}_4 + h_{\text{body}}\mathbf{p}_3]$.
+            \State Project each unclipped detection with positive depth (cheirality) via $(x, y, 1)^\top \propto \mathbf{M}_h^{-1}(u, v, 1)^\top$.
+        \Else
+            \State Mark panel \texttt{alignment\_unverified} (explicit geometry gap, no coordinates fabricated).
+        \EndIf
+    \EndFor
+    \State Every $20\text{ s}$, run RapidOCR on the scoreboard crop, retaining raw tokens and abstaining on unreadable digits.
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[t]
+\caption{Stages 2 to 4: Colour Classification, Cross-View Handoff, Quiet Settle, and Collision Swap Repair}
+\label{alg:downstream}
+\small
+\begin{algorithmic}[1]
+\Require Stage 1 observations, video $V$, shared rink transform $\Phi_{p}$
+\Ensure Unified throw events, repaired before/after boards, radial scores, and kinematics
+\State \textbf{[Stage 2: Zero-Shot Colour]} Sample crops per track in $180$-frame sequential GOP batches and classify \texttt{red} vs.\ \texttt{yellow} via OpenCLIP \texttt{ViT-B-32}, retaining per-timestamp samples.
+\State \textbf{[Stage 3: Bidirectional Events \& Cross-View Handoff]}
+\State Backfill \emph{only} \texttt{geometry\_skipped\_inactive\_interval} frames from nearest verified $\mathbf{A}_t^p$ within $15\text{ s}$ (leaving \texttt{alignment\_unverified} frames unmapped).
+\State Detect calibrated metric hog crossings at $y = \pm 6.401\text{ m}$ and determine \texttt{departure} vs.\ \texttt{receiving} from motion sign relative to the house.
+\State Deduplicate pixel-line ($L$) vs.\ metric crossings within $15\text{ s}$ on the same track, promote unclaimed receiving ($M$) and departure ($D$) crossings, and discard $\le 2$-frame flickers.
+\State Pair opposite-panel departures and arrivals within $[0, 35]\text{ s}$ using temporal ordering, colour consistency, and mutual conflict detection, mapping linked tracks to $[0, 34.747]\text{ m}$ and trimming far-field overlap past $17.5\text{ m}$.
+\State \textbf{[Stage 4: Quiet Settle, Hard-Sphere Swap Repair \& Scoring]}
+\For{each throw event $e$ with receiving track $r$}
+    \State Anchor arrival near $e$'s crossing (rejecting struck stones already resting in play before $e$).
+    \For{consecutive steps $(t_{\text{prev}}, t_{\text{cur}})$ with $\Delta t \le 0.65\text{ s}$ and stone pair $(a, b)$ within $5 R_{\text{stone}} = 0.695\text{ m}$}
+        \State Compute $d_{\text{unsw}} = \|a_{\text{prev}} - a_{\text{cur}}\| + \|b_{\text{prev}} - b_{\text{cur}}\|$ and $d_{\text{sw}} = \|a_{\text{prev}} - b_{\text{cur}}\| + \|b_{\text{prev}} - a_{\text{cur}}\|$.
+        \If{($d_{\text{sw}} < 0.75\,d_{\text{unsw}}$, saving $\ge 0.15\text{ m}$, and opposite OpenCLIP colours flip) \textbf{or} ($d_{\text{sw}} < 0.50\,d_{\text{unsw}}$, saving $\ge 0.30\text{ m}$, step $\ge 2 R_{\text{stone}}$, no colour conflict)}
+            \State Swap trajectory and colour tails of $a, b$ from $t_{\text{cur}}$ onward and log repair provenance.
+        \EndIf
+    \EndFor
+    \State Find earliest $2.0\text{ s}$ window (two $1.0\text{ s}$ halves, $\ge 3$ samples/half) where every in-play stone moves $\le 0.05\text{ m}$.
+    \State Score settled house by exact radial distance $\|(x, y)\|_2 \le R_{\text{house}} + R_{\text{stone}}$, abstaining if any in-house stone lacks colour.
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Key Engineering Design Justifications}
+
+\begin{itemize}
+    \item \textbf{Height-Shifted Pinhole Projection ($\mathbf{M}_h$) vs.\ Flat Homographies and ByteTrack Velocity:} ByteTrack's internal Kalman velocity lives in raw uncalibrated image pixels per frame ($\text{px/frame}$), distorted by perspective foreshortening and camera vibration, and assumes constant pixel velocity solely as a box-association heuristic (causing the exact collision ID swaps repaired in Stage~4). Even in metric coordinates, flat ice projection ($z = 0$) ignores the stone's $h_{\text{body}} = 0.068\text{ m}$ height and shifts stones by $40$ to $75\text{ cm}$. Using $\mathbf{M}_h = [\mathbf{p}_1, \mathbf{p}_2, \mathbf{p}_4 + h\mathbf{p}_3]$ removes parallax directly while transporting camera drift via $\mathbf{P}_t = \mathbf{A}_t \mathbf{P}_{\text{ref}}$.
+    \item \textbf{Explicit Operator Calibration vs.\ Automatic Ring Fitting:} Players, glare, and cropped rings made automatic homographies brittle across venues. Exposing landmark, 7-DOF template, and direct outer-ring plus hog-line modes as immutable SHA-256-sealed records keeps geometry explicit and auditable.
+    \item \textbf{$5\text{ Hz}$ ByteTrack + Two-Pass Scheduling vs.\ Dense Point Tracking:} On local CPU hardware, upstream CoTracker3~\cite{cotracker} took $1{,}938\text{ s}$ ($32.3\text{ min}$, $111\times$ slower than real time) for one $14\text{ s}$ clip. Two-pass scheduling skips $20$ to $49\%$ of frames from SIFT registration ($6{,}613 / 32{,}221$ on \texttt{CHN-ITA} and $18{,}633 / 38{,}112$ on \texttt{proxy\_01.mp4}), keeping full-match processing feasible on modest local hardware.
+\end{itemize}
+
+\section{Concrete Worked Example: Tracing One Real Takeout Throw (\texttt{M00041})}
+\label{sec:worked}
+
+To show visually and numerically how each stage transforms raw video into settled house points, Figure~\ref{fig:worked} and Table~\ref{tab:worked} trace \textbf{End 5, Throw 10 (\texttt{M00041})}, an Italian yellow head-on takeout on the untouched frozen \texttt{CHN-ITA} broadcast (\texttt{9e2159a54f1c}).
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=\textwidth]{fig_m00041_worked_example.png}
+\caption{Visual trace of End 5, Throw 10 (\texttt{M00041}) on frozen unseen match \texttt{CHN-ITA}. Top (a to d): cropped broadcast frames with saved YOLO boxes showing left departure (\texttt{ID 7160}), right house approach ($+59.7\text{ cm}$ flat-ice parallax), the $0.20\text{ s}$ ByteTrack collision ID swap at impact, and the repaired settled house ($\text{ITA} +1$). Bottom (e to f): full-sheet metric trajectory with $2.9\text{ mm}$ cross-view lateral agreement and regulation house collision ID-swap repair.}
+\label{fig:worked}
+\end{figure}
+
+\begin{table}[!ht]
+\centering
+\caption{Numerical trace of throw \texttt{M00041} (End 5, Throw 10, Italy yellow takeout on \texttt{CHN-ITA}, job \texttt{9e2159a54f1c}).}
+\label{tab:worked}
+\footnotesize
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabularx}{\textwidth}{@{}r >{\raggedright\arraybackslash}p{1.22in} l c c c Y@{}}
+\toprule
+\tcell{Time}{(s)} & Event / Stage & Panel & \tcell{Pixel}{$(u, v)$} & \tcell{Flat Ice}{$(x, y)$} & \tcell{Height-Adj.}{$(x, y)$} & Parallax / Note \\
+\midrule
+$4835.20$ & Departure emerges & Left & $(150.1, 63.1)$ & $(-0.16, -10.32)$ & $(-0.16, -9.98)$ & $+34.2\text{ cm}$ shift \\
+$4837.60$ & Last left obs. & Left & n/a & n/a & $(-0.29, 16.31)^*$ & Handoff start \\
+$4838.60$ & First right obs. & Right & $(450.4, 341.6)$ & $(-0.30, 13.31)$ & $(-0.29, 13.72)$ & $+41.6\text{ cm}$, $\Delta x = 3\text{ mm}$ \\
+$4842.09$ & Rec.\ hog crossing & Right & n/a & n/a & $y = +6.40\text{ m}$ & Promoted \texttt{M00041} \\
+$4843.40$ & House approach & Right & $(461.0, 201.8)$ & $(-0.31, 2.96)$ & $(-0.30, 3.56)$ & $+59.7\text{ cm}$ shift \\
+$4844.80$ & Pre-hit (7168/6700) & Right & n/a & n/a & \tcell{$(-0.25, 0.76)$}{$(-0.23, 0.21)$} & Yel / Red before hit \\
+$4845.00$ & Swap step (7168/6700) & Right & n/a & n/a & \tcell{$(-0.21, -0.16)$}{$(-0.26, 0.77)$} & $1.479 \to 0.386\text{ m}$ \\
+$4845.60$ & Quiet settle ($+2\text{ s}$) & Right & n/a & n/a & \tcell{$(-0.26, 0.70)$}{exits back} & House flips to $\text{ITA} +1$ \\
+\bottomrule
+\end{tabularx}
+\vspace{3pt}\par\noindent{\footnotesize $^*$Shared rink metres: $y_{\text{rink}} = 16.31\text{ m}$ left end to $21.03\text{ m}$ right start, giving a $4.72\text{ m}$ gap in $1.00\text{ s}$ ($4.72\text{ m/s}$ implied speed) with $2.9\text{ mm}$ lateral disagreement.}
+\end{table}
+
+\begin{itemize}
+    \item \textbf{Parallax:} Flat ice projection ($z = 0$) errs by $+41.6\text{ cm}$ at right-panel entry and $+59.7\text{ cm}$ approaching the house ($+73.9\text{ cm}$ past the tee).
+    \item \textbf{Hard-sphere collision repair:} Between $4844.80$ and $4845.00\text{ s}$, raw ByteTrack jumps resting red stone \texttt{6700} backward $0.564\text{ m}$ and incoming yellow stone \texttt{7168} straight through it by $0.915\text{ m}$ ($d_{\text{unsw}} = 1.479\text{ m}$). Swapping tails cuts the step sum to $d_{\text{sw}} = 0.369 + 0.017 = 0.386\text{ m}$ ($0.261\times$, saving $1.093\text{ m}$) while OpenCLIP confirms the exact colour flip (\texttt{6700} changes from red to yellow, and \texttt{7168} changes from yellow to red).
+    \item \textbf{Settle and scoring:} The earliest quiet window ($4845.60$ to $4847.60\text{ s}$) leaves Italy's yellow stone at radius $0.740\text{ m}$ beating China's remaining red stone at $1.371\text{ m}$, changing the house from $\text{CHN} +1$ to $\text{ITA} +1$ (pre-impact receiving speed $2.15\text{ m/s}$, curl $-0.294\text{ m}$).
+\end{itemize}
+
+\section{Experimental Evaluation}
+
+Recordings were partitioned prior to inference. \texttt{CAN-SWE 2024} and \texttt{NOR-CZE} ($0\text{ to }840\text{ s}$) served for development, and \texttt{KOR-EST} ($122$ blinded labels) served for validation. \texttt{LAT-SCO} and \texttt{SVK-CZE} were reclassified from test to development after driving code fixes, and \texttt{NOR-SWE} was withdrawn due to a $24.9\text{ min}$ dead right panel. \texttt{CHN-ITA} ($96$ human playhead labels in \texttt{China\_Italy\_labels.csv}) served as the untouched frozen unseen broadcast test, and \texttt{proxy\_01.mp4} (480p $15\text{ fps}$ dual-sheet diagonal club footage, $58$ Sheet~2 labels) served as a zero-shot out-of-distribution (OOD) stress test. Event matching uses optimal one-to-one assignment (\texttt{linear\_sum\_assignment}) at $\pm 20\text{ s}$ before grouping by direction.
+
+\subsection{Quick-and-Dirty Component Feasibility Checks (Pre-Freeze Development)}
+
+Before freezing the pipeline, we ran targeted sanity and runtime checks on \texttt{NOR-CZE} and \texttt{CAN-SWE} development clips to filter out infeasible backends and duplicate-box defaults (Table~\ref{tab:feasibility}). Here \textbf{Non-Maximum Suppression (NMS)} refers to standard detector post-processing that suppresses overlapping duplicate bounding boxes predicted on the same stone (at intersection-over-union threshold $\text{IoU} = 0.7$).
+
+\begin{table}[!ht]
+\centering
+\caption{Pre-freeze component feasibility and runtime checks on development footage.}
+\label{tab:feasibility}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{1.20in} Y >{\raggedright\arraybackslash}p{1.80in} >{\raggedright\arraybackslash}p{1.05in}@{}}
+\toprule
+Check & Setup Compared & Observed Result & Decision \\
+\midrule
+Duplicate box suppression & \texttt{stones\_v4} NMS-free head vs.\ upstream NMS ($\text{IoU}=0.7$, 10 dev frames) & $24/24$ hits kept, duplicate boxes $4 \to 0$ & Enable NMS \\
+\addlinespace[2.5pt]
+Zero-shot colour sanity & OpenCLIP \texttt{ViT-B-32} zero-shot on saved dev crops (Set 1 + Set 2) & $61/61$ readable ($100\%$), $2/39$ mixed clusters forced & Keep + flag \\
+\addlinespace[2.5pt]
+Dense point-tracker runtime & CPU CoTracker3 ($14\text{ s}$ clip) vs.\ $5\text{ Hz}$ iGPU YOLO + ByteTrack & $1{,}938\text{ s}$ ($111\times$ slower than RT) vs.\ real-time iGPU & Reject CPU CoTracker3 \\
+\addlinespace[2.5pt]
+Two-pass SIFT scheduling & Pixel-line trigger only vs.\ $+1\text{ Hz}$ both-panel probe (\texttt{CAN-SWE}, $101{,}951$ frames) & $181/246$ vs.\ $246/246$ crossings ($100\%$ of dense) at $-32.6\%$ SIFT & Two-pass + $1\text{ Hz}$ probe \\
+\addlinespace[2.5pt]
+Sequential GOP colour decode & Per-frame random video seek vs.\ bounded forward GOP decode ($773$ frames) & $177.8\text{ s} \to 65.2\text{ s}$ ($2.73\times$ faster, SHA-256 identical) & Sequential GOP decode \\
+\addlinespace[2.5pt]
+Early settle pilot & Motion posterior threshold vs.\ earliest quiet window (\texttt{NOR-CZE}, 10 throws) & Settled boards $8/10 \to 9/10$, trims $235$ clearing pts & Earliest quiet window \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Controlled Single-Variable Downstream Ablations (\texttt{CHN-ITA}, $N = 96$ Throws)}
+
+To measure the actual end-to-end contribution of each downstream mechanism without small-sample noise, we ran controlled single-variable ablations on cached Stage~1 and Stage~2 observations from the \texttt{CHN-ITA} broadcast match (\texttt{9e2159a54f1c}, $N = 96$ human-labelled throws, official 6-end score CHN \texttt{4-2-0-3-1-2} $= 12$, ITA \texttt{0-0-2-0-0-0} $= 2$). \emph{Provenance note:} each run replays Stages~3 and~4 at \texttt{HEAD} (\texttt{40ad78c1}) inside an isolated folder (\texttt{validation/\allowbreak post-\allowbreak freeze-\allowbreak ablations-\allowbreak 2026-\allowbreak 12-\allowbreak 19/}) while toggling exactly one mechanism off, leaving the untouched frozen evaluation directory (\texttt{9e2159a54f1c}) verified unchanged by SHA-256 (\texttt{6a119545\dots}).
+
+\begin{table}[!ht]
+\centering
+\caption{Controlled post-freeze single-variable downstream ablations on cached \texttt{CHN-ITA} observations ($N=96$ human-labelled throws, official final score $\text{CHN } 12\text{ to }2\text{ ITA}$ across 6 ends).}
+\label{tab:controlled_ablations}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{1.36in} c c c Y c c c@{}}
+\toprule
+Pipeline Variant (\texttt{CHN-ITA}) & \tcell{TP / FP}{/ FN} & \tcell{Event}{F1} & \tcell{Missing}{Traj.\ Geom.} & \tcell{Throw Scores}{Changed} & \tcell{Scoring}{Teams} & \tcell{Exact}{Ends} & \tcell{Reconstructed}{Total} \\
+\midrule
+\textbf{Full pipeline (\texttt{HEAD})} & \textbf{96/0/0} & \textbf{100.0\%} & \tcell{\textbf{262 / 62,501}}{\textbf{(0.42\%)}} & \textbf{0/96} (ref.) & \textbf{6/6} & \textbf{5/6} & \tcell{\textbf{CHN 11 - 2 ITA}}{($L_1=1$)} \\
+\addlinespace[3pt]
+$-$ Calibrated $M/D$ hog promotion ($L$ only) & 48/0/48 & 66.7\% & \tcell{117 / 19,313}{(0.61\%)} & 48 missed throws & \tcell{3/6}{(4 ends)} & 1/6 & \tcell{CHN 8 - 0 ITA}{($L_1=6$)} \\
+\addlinespace[3pt]
+$-$ Pinhole height shift (flat ice $z = 0$) & 96/0/0 & 100.0\% & \tcell{262 / 62,442}{(0.42\%)} & \textbf{21/96} ($59.3\text{ cm}$ med.\ shift) & 5/6 & \textbf{2/6} & \tcell{CHN 12 - 0 ITA}{($L_1=2$)} \\
+\addlinespace[3pt]
+$-$ Earliest quiet settle (latest quiet window) & 96/0/0 & 100.0\% & \tcell{262 / 62,501}{(0.42\%)} & \textbf{21/96} ($27/96$ count flips) & 2/6 & \textbf{1/6} & \tcell{CHN 3 - 0 ITA}{($L_1=11$)} \\
+\addlinespace[3pt]
+$-$ Hard-sphere collision ID-swap repair & 96/0/0 & 100.0\% & \tcell{262 / 62,501}{(0.42\%)} & \textbf{3/96} (\texttt{M00021}, \texttt{22}, \texttt{41} invert) & 6/6 & $5/6^*$ & \tcell{CHN 11 - 2 ITA$^*$}{($L_1=1$)} \\
+\addlinespace[3pt]
+$-$ Stationary inactive-window backfill & 96/0/0 & 100.0\% & \tcell{\textbf{4,773 / 62,501}}{\textbf{(7.64\%)}} & 0/96 & 6/6 & 5/6 & \tcell{CHN 11 - 2 ITA}{($L_1=1$)} \\
+\bottomrule
+\end{tabularx}
+\vspace{3pt}\par\noindent{\footnotesize $^*$End-final totals match \texttt{full} when collision repair is disabled only because none of the $5$ head-on collision throws fell on an end's 16th stone, so subsequent throws and fresh crops overwrote the house before the end closed. On the collision throws themselves, disabling swap repair immediately inverts the post-throw house score on $3$ takeouts (including worked example \texttt{M00041}, which flips from $\text{ITA} +1$ to a false $\text{CHN} +2$), teleports the delivered stone's resting endpoint by $3.73\text{ to }5.43\text{ m}$ onto the ejected target stone, and raises inconsistent-colour track warnings from $45$ to $51$.}
+\end{table}
+
+Table~\ref{tab:controlled_ablations} demonstrates that every downstream mechanism carries distinct, measurable weight:
+\begin{itemize}
+    \item \textbf{Calibrated hog promotion ($+33.3$ F1 points, $+50.0\%$ recall):} Relying on the static pixel line alone ($L$) captures $47/48$ right-panel departures and only $1/48$ left-panel departures (where the thrower and wheelchair occlude the hog line), collapsing end segmentation from $6$ ends to $4$.
+    \item \textbf{3D pinhole height projection ($2/6 \to 5/6$ exact ends):} Projecting onto flat ice ($z = 0$) shifts all $283$ settled in-play stone observations away from the camera by \textbf{59.3~cm median} ($67.3\text{ cm}$ p95, $69.2\text{ cm}$ max), shifting the delivered stone's endpoint by $> 28\text{ cm}$ on $43/96$ throws, altering $21/96$ per-throw house scores, and wiping out Italy's End~3 score ($\text{CHN } 0\text{-}2\text{ ITA}$ flips to $\text{CHN } 1\text{-}0\text{ ITA}$).
+    \item \textbf{Earliest quiet-window settle ($1/6 \to 5/6$ exact ends):} Picking the latest quiet window before the next throw lets post-throw sweeping and between-end house clearing empty the board before scoring (\texttt{M00016} drops $\text{CHN}+4 \to 0$, \texttt{M00031} drops $\text{ITA}+2 \to 0$), cutting exact end scores to $1/6$.
+    \item \textbf{Inactive-window backfill ($18.2\times$ fewer trajectory gaps):} Active $[-18\text{ s}, +35\text{ s}]$ SIFT windows already cover all $96$ throw boundaries (keeping end scores intact), while backfilling idle frames from the nearest verified homography cuts missing trajectory geometry along resting tracks from $7.64\%$ down to $0.42\%$.
+\end{itemize}
+
+\subsection{End-to-End Held-Out Evaluation Across Splits}
+
+\begin{table}[!ht]
+\centering
+\caption{End-to-end evaluation across validation, untouched frozen broadcast test, and zero-shot OOD club transfer. Registration percentages are over scheduled frames ($25{,}608/32{,}221$ on \texttt{CHN-ITA} and $19{,}479/38{,}112$ on \texttt{proxy\_01}).}
+\label{tab:eval}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}Y c c c c c c c@{}}
+\toprule
+Match (Split) & $N_{\text{true}}$ & TP / FP / FN & Prec. & Rec. & F1 & \tcell{Resolved}{Boards} & \tcell{Sched.\ Reg.}{(L / R)} \\
+\midrule
+\texttt{KOR-EST} initial (Val, frozen) & 122 & 64 / 1 / 58 & 98.5\% & 52.5\% & 68.5\% & 61/65 (93.8\%) & 98.4\% / 99.5\% \\
+\texttt{KOR-EST} rebuild (Val, dev) & 122 & 122 / 0 / 0 & 100.0\% & 100.0\% & 100.0\% & 122/122 (100\%) & 98.4\% / 99.5\% \\
+\textbf{\texttt{CHN-ITA} (Frozen test, 1080p)} & \textbf{96} & \textbf{96 / 0 / 0} & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{96/96 (100\%)} & \textbf{98.8\% / 99.1\%} \\
+\textbf{\texttt{proxy\_01} (OOD, 480p)} & \textbf{58} & \textbf{52 / 3 / 6} & \textbf{94.5\%} & \textbf{89.7\%} & \textbf{92.0\%} & \textbf{39/55 (70.9\%)} & \textbf{100\% / 100\%} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=\textwidth]{fig3_evaluation.pdf}
+\caption{Empirical evaluation. (a) Event detection across validation, frozen unseen broadcast test (\texttt{CHN-ITA}: $96/96$, $100\%$ F1), and 480p dual-sheet OOD transfer (\texttt{proxy\_01}: $92.0\%$ F1, $0$ spillover). (b) \texttt{CHN-ITA} end-by-end board-only scores (zero OCR input) match official scores on $6/6$ scoring teams and $5/6$ exact totals.}
+\label{fig:eval}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{\texttt{CHN-ITA} Frozen Unseen Test (1080p, \texttt{9e2159a54f1c}, \texttt{5c0b770}, $19{,}678\text{ s}$):} \textbf{96/96 TP, 0 FP, 0 FN, 0 direction errors} ($48/48$ left, $48/48$ right, median crossing-minus-release offset $+12.16\text{ s}$, range $0.14\text{ to }17.95\text{ s}$, Table~\ref{tab:eval} and Figure~\ref{fig:eval}). All $6/6$ ends segmented ($16\times 6 = 96$), $96/96$ boards resolved, $6$ collision swaps repaired across $5$ throws, and zero-OCR board-only end scores matched official scores on \textbf{6/6 scoring teams} and \textbf{5/6 exact end scores} ($\text{CHN } 11\text{ to }2\text{ ITA}$ vs.\ official $12\text{ to }2$, off by $1$ stone in End~4). Independent OCR matched $11/12$ totals ($12/12$ after post-audit snapshot fix). Receiving kinematics produced speeds for $96/96$ throws (median $1.13\text{ m/s}$, range $0.73\text{ to }2.80\text{ m/s}$), with $89/96$ cross-view links (median mid-ice speed $3.19\text{ m/s}$).
+    \item \textbf{\texttt{proxy\_\allowbreak 01.mp4} Zero-Shot OOD Transfer (480p dual-sheet, job \texttt{8339a8e26948}, commit \texttt{3617536}, $15{,}830\text{ s}$):} Calibrating only Sheet~2 with the direct 4-point outer-ring plus hog-line UI yielded \textbf{92.0\% F1} ($52$ TP, $3$ FP, $6$ FN, $29/29$ Right-to-Left recall, \textbf{0 spillover} from $61$ Sheet~1 throws) and $6/6$ ends segmented, while flagging downstream degradation explicitly at 480p ($39/55$ resolved boards, $16/55$ \texttt{unresolved}, $9/55$ unique camera links).
+\end{itemize}
+
+\section{Strengths, Weaknesses, and Failure Modes}
+
+Every subsystem depends on physical assumptions that can fail. Below we document four failure modes uncovered during validation, testing, and our five-subsystem code audit (Figure~\ref{fig:failures} and Table~\ref{tab:failure_summary}).
+
+\begin{enumerate}
+    \item \textbf{Departure-Line Player Occlusion ($\text{Recall } 52.5\% \to 100\%$).} On \texttt{KOR-EST}, players occluded $59/64$ odd-end departures at the left pixel line. Promoting unclaimed calibrated receiving-panel hog crossings (\texttt{M} events) resolved this structurally. On \texttt{CHN-ITA}, $47$ of $96$ throws entered via receiving promotion ($48$ \texttt{L}, $47$ \texttt{M}, $1$ \texttt{D}, Figure~\ref{fig:failures}(a)) with $0$ false positives.
+    \item \textbf{5~Hz Collision Swaps and Reused Tracker IDs.} Hard-sphere repair plus colour flips fixed all $6$ swaps on \texttt{CHN-ITA}. On \texttt{LAT-SCO} (\texttt{L00071}), ByteTrack reused an old ID $536\text{ s}$ later, merging an earlier resting stone into a later throw. Arrival re-anchoring, already-resting-stone rejection, and contiguous-episode clipping ($\le 30\text{ s}$ gaps) eliminated this defect.
+    \item \textbf{Frozen Broadcast Panels vs.\ Live Wide-Shot Motion.} A $10\text{ s}$ per-panel image-mean probe caught \texttt{NOR-SWE}'s $24.9\text{ min}$ dead panel, yet on \texttt{SVK-CZE} it falsely flagged a quiet live wide shot containing a small moving stone (dropping $55/89$ samples). Because dead panels with live overlays overlap quiet live wide shots in pixel-difference space, the probe runs in diagnostic-only mode pending a detection-based dead-panel veto.
+    \item \textbf{480p OOD Degradation, Spin Noise, and Unmeasured Ground Truth.} At 480p (\texttt{proxy\_\allowbreak 01}), tiny crops degrade handle colour and cross-view links ($16.4\%$ vs.\ $92.7\%$ on 1080p, Figure~\ref{fig:failures}(b)). In pre-audit \texttt{3617536}, unresolved end-final throws caused mid-end board substitution (\texttt{RED 4 - YEL 14}) and a hardcoded handedness sign blocked oblique backfill ($34.9\%$ missing geometry). Post-audit fixes abstain explicitly (\texttt{partial\_\allowbreak unknown\_\allowbreak ends}) and recover oblique backfill ($34.9\% \to 0.07\%$ missing geometry). Separately, crop-period spin failed on $7/8$ receiving views in \texttt{NOR-CZE} and fabricated $26$ half-turn estimates from negative noise (such as $-0.028$) on \texttt{CHN-ITA} before post-audit positive similarity floors rejected all $26$ (\texttt{physical\_\allowbreak revolutions:\allowbreak\ null}). Centimetre-level metric position error and physical identity-switch rate remain unmeasured against independent ground truth.
+\end{enumerate}
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=0.96\textwidth]{fig4_failure_modes.pdf}
+\caption{Failure-mode diagnostics. (a) On \texttt{CHN-ITA}, $47$ promoted calibrated receiving crossings (\texttt{M}) complement $48$ pixel-line crossings (\texttt{L}) and $1$ promoted departure (\texttt{D}), all matching human release labels with $0$ FP and $0$ FN. (b) Downstream degradation from 1080p broadcast to 480p oblique club footage (\texttt{proxy\_01}), alongside the post-audit oblique backfill recovery ($65.1\% \to 99.9\%$ mapped trajectory coordinates).}
+\label{fig:failures}
+\end{figure}
+
+\begin{table}[!ht]
+\centering
+\caption{Summary of pipeline components, key assumptions, failure modes, and current status.}
+\label{tab:failure_summary}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{1.18in} >{\raggedright\arraybackslash}p{1.32in} >{\raggedright\arraybackslash}p{1.42in} Y@{}}
+\toprule
+Stage / Component & Key Assumption & Primary Failure Mode & Mitigation / Status \\
+\midrule
+Calibration & Static pose / interval & Oblique / Z-up sign & 3 modes (points, 7-DOF, 4-pt) + cheirality \& $L_2$ gates \\
+SIFT Registration & $\ge 25\%$ background & Full-frame occlusion / cuts & $20\%$ held-out gate $\to$ explicit gap \\
+Event Detection & Crosses $\ge 1$ hog line & Occluded departure hog & Calibrated receiving/departure promotion (\texttt{M}/\texttt{D}) \\
+Collision Repair & Rigid non-crossing & $5\text{ Hz}$ takeout swaps & Hard-sphere inequality + OpenCLIP flip \\
+Board \& End Score & Final throw settled & Unresolved hammer / 480p & Explicit \texttt{incomplete\_\allowbreak final\_\allowbreak throw} \\
+Spin Estimate & $\ge 1$ clear handle turn & Low-res / noise peaks & Positive floor and \texttt{physical\_\allowbreak revolutions:\ null} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\needspace{8\baselineskip}
+\section{Conclusion}
+
+We built a five-stage pipeline for split-screen curling broadcasts that combines the \texttt{stones\_v4} stone detector (provided by our supervisor and a collaborating student) and pinned upstream vision models with 3D pinhole height-shifted geometry, three explicit operator calibration modes (point-and-line landmarks, 7-DOF regulation template, and direct outer-ring plus hog-line homography), two-pass active-window scheduling, earliest quiet-board settle detection, and hard-sphere collision ID-swap repair. On an untouched frozen 1080p match (\texttt{CHN-ITA}), the pipeline achieved $96/96$ TP ($100.0\%$ F1, $0$ direction errors), $96/96$ resolved boards, and $6/6$ scoring teams ($5/6$ exact end scores) purely from reconstructed geometry and zero-shot handle colours, backed by $11/12$ ($12/12$ post-audit) independent OCR totals. Controlled single-variable ablations on \texttt{CHN-ITA} verified that calibrated hog promotion ($+50.0\%$ recall), 3D pinhole height projection ($59.3\text{ cm}$ parallax removal, $2/6 \to 5/6$ exact ends), earliest quiet-window settling ($1/6 \to 5/6$ exact ends), collision ID-swap repair (preventing mid-end takeout score inversions such as \texttt{M00041}), and inactive-window backfill ($18.2\times$ fewer trajectory gaps) each drive distinct end-to-end gains. On 480p dual-sheet OOD club footage (\texttt{proxy\_01.mp4}), event detection retained $92.0\%$ F1 with zero cross-sheet spillover while flagging downstream degradation explicitly. Closing the remaining scientific gaps requires independent centimetre-level metric position ground truth, physical identity-switch scoring across dense clusters, and a detection-based dead-panel veto.
+
+\clearpage
+\appendix
+\section*{Appendix}
+
+\section{Mathematical Formulations and Engineering Gates}
+\label{app:math}
+
+\subsection{Height-Shifted Planar Projection and Camera Transport}
+Let $\mathbf{P}_{\text{ref}} = \mathbf{K}[\mathbf{R} \mid -\mathbf{R}\mathbf{C}] = [\mathbf{p}_1, \mathbf{p}_2, \mathbf{p}_3, \mathbf{p}_4] \in \mathbb{R}^{3 \times 4}$ be the calibrated pinhole projection matrix mapping local rink coordinates $(x, y, z)^\top$ (with $z = 0$ on the ice and $+z$ pointing upward so $C_z > 0$) into image coordinates. Any point at fixed height $h$ above the ice ($h_{\text{body}} = 0.068\text{ m}$ or $h_{\text{cap}} = 0.136\text{ m}$) projects as
+\[
+\begin{bmatrix} w u \\ w v \\ w \end{bmatrix}
+= \mathbf{P}_{\text{ref}} \begin{bmatrix} x \\ y \\ h \\ 1 \end{bmatrix}
+= \underbrace{\begin{bmatrix} \mathbf{p}_1 & \mathbf{p}_2 & \mathbf{p}_4 + h\mathbf{p}_3 \end{bmatrix}}_{\mathbf{M}_h} \begin{bmatrix} x \\ y \\ 1 \end{bmatrix}.
+\]
+Inverting $\mathbf{M}_h$ recovers $(x, y)$ directly on the $z = h$ plane without radial parallax bias. To reject above-horizon detections projecting behind the camera, every mapped point must satisfy positive depth relative to the tee: $\text{sgn}((\mathbf{P}[x, y, h, 1]^\top)_3) = \text{sgn}((\mathbf{P}[0, 0, 0, 1]^\top)_3)$ with magnitude $> 10^{-6}$. When frame $t$ shifts by an accepted 4-DOF image similarity $\mathbf{A}_t \in \mathbb{R}^{3\times 3}$, the camera is transported cleanly as $\mathbf{P}_t = \mathbf{A}_t \mathbf{P}_{\text{ref}}$, and shared sheet coordinates map left and right local frames onto $[0, L_{\text{tee}}] = [0, 34.747]\text{ m}$.
+
+\subsection{Deterministic Held-Out SIFT Registration Gate}
+For each panel independently ($1{,}200$ features at $0.5\times$ fast scale and $1{,}800$ features at $1080\text{p}$ with \texttt{YOLOv8n-seg} person masking on fallback), SIFT matches passing Lowe's ratio $< 0.7$ are deterministically partitioned by keypoint coordinates: matches satisfying $(\lfloor 8x \rfloor + \lfloor 8y \rfloor) \bmod 5 = 0$ ($\approx 20\%$) are withheld from fitting. Similarity RANSAC (\texttt{estimateAffinePartial2D}, tolerance $4.5\text{ px}$ at 1080p, $2{,}000$ iterations, confidence $0.995$) fits $\mathbf{A}_t$ strictly on the remaining $80\%$. Frame $t$ is accepted (\texttt{source\_\allowbreak calibration\_\allowbreak registered}) if and only if: (1) $\ge 12$ unique inliers on both reference and current frames, (2) $\ge 4$ held-out matches, (3) inlier spatial span $\ge 25\%$ width ($240\text{ px}$) and $\ge 12\%$ height ($129.6\text{ px}$) on both frames, (4) $\ge 50\%$ of held-out matches reproject within $4.5\text{ px}$, and (5) $0.25 \le \det(\mathbf{A}_{[:2,:2]}) \le 4.0$ (preventing degenerate scale collapse).
+
+\subsection{Hard-Sphere Collision Swap Inequality and Radial House Scoring}
+For any two tracks $a, b$ within $5 R_{\text{stone}} = 0.695\text{ m}$ across consecutive samples $\Delta t \le 0.65\text{ s}$, we compare $d_{\text{unsw}} = \|a_{\text{prev}} - a_{\text{cur}}\|_2 + \|b_{\text{prev}} - b_{\text{cur}}\|_2$ against $d_{\text{sw}} = \|a_{\text{prev}} - b_{\text{cur}}\|_2 + \|b_{\text{prev}} - a_{\text{cur}}\|_2$. Tier~1 (opposite-colour + kinematic) requires $d_{\text{sw}} < 0.75\,d_{\text{unsw}}$, $d_{\text{unsw}} - d_{\text{sw}} \ge 0.15\text{ m}$, opposite pre-impact OpenCLIP colours, and at least one post-impact colour flip without either stone retaining its raw pre-impact colour. Tier~2 (same-colour kinematic fallback) requires $d_{\text{sw}} < 0.50\,d_{\text{unsw}}$, saving $\ge 0.30\text{ m}$, one stone moving $\ge 2 R_{\text{stone}} = 0.278\text{ m}$, and no colour contradiction. Settled stones lie in the house when $r_i = \sqrt{x_i^2 + y_i^2} \le R_{\text{house}} + R_{\text{stone}} = 1.968\text{ m}$, and scoring counts all stones of the closest team strictly closer than the opponent's minimum distance, abstaining if any in-house stone has unknown colour.
+
+\clearpage
+\section{Provenance, Post-Audit Verification, and Reproducibility}
+\label{app:prov}
+
+\begin{table}[!ht]
+\centering
+\caption{Frozen and OOD run provenance ledger.}
+\label{tab:prov}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}l l l Y l l@{}}
+\toprule
+Match (Role) & Job ID & Commit & Calibration & Labels & Wall Time \\
+\midrule
+\texttt{KOR-EST} (Val, frozen) & \texttt{a5aeed917bb2} & \texttt{ae2db12} & \texttt{f77e3e3b963c} (7-DOF) & $122$ blinded & $30{,}034\text{ s}$ \\
+\texttt{KOR-EST} (Val, dev) & \texttt{2edc016d7c2a} & dev & \texttt{f77e3e3b963c} (reused) & $122$ blinded & $447\text{ s}$ (Stg.\ 3 to 5) \\
+\texttt{CHN-ITA} (Frozen test) & \texttt{9e2159a54f1c} & \texttt{5c0b770} & \texttt{69dd23d4eb33} (7-DOF) & $96$ CSV + score & $19{,}678\text{ s}$ ($3.05\times$ RT) \\
+\texttt{proxy\_01} (OOD test) & \texttt{8339a8e26948} & \texttt{3617536} & \texttt{3bb39fd729d3} (4-pt) & $58$ Sheet~2 CSV & $15{,}830\text{ s}$ ($2.08\times$ RT) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Post-Audit Hardening and Isolated Zero-Regression Check (Commit \texttt{40ad78c1}, Dec 19, 2026).}
+A five-subsystem code audit fixed defects across calibration and geometry (direct-mode Z-up orientation, $12\text{ px}$ residual gate, positive-depth cheirality, $L_2$ reprojection gating, bundle \texttt{record\_\allowbreak sha256} sealing, empty YOLO polygon guard, scale-collapse registration checks), observations and OCR (Pass~2 seek checks, separate Pass~1/2 progress files, \texttt{StoneDetector} device checks, raw-digit OCR gating, \texttt{frozen\_\allowbreak panel} exit codes and \texttt{fps} scaling, time-bounded crossing re-emission), downstream analytics (contiguous-episode clipping, prohibiting backfill on \texttt{alignment\_\allowbreak unverified}, \texttt{build\_\allowbreak state\_\allowbreak timeline} active-end and both-end house reporting, viewer \texttt{null}-gap and \texttt{lateral\_\allowbreak sign} fixes, positive similarity floors on spin estimation, complete-over-partial OCR snapshots, prohibiting mid-end board substitution), and workbench security. Unit tests expanded from $228$ to \textbf{336 passed} (\texttt{ruff check} clean). Table~\ref{tab:regression} verifies zero event regression on saved \texttt{CHN-ITA} and \texttt{proxy\_01} observations while leaving the original frozen job folders untouched.
+
+\begin{table}[h]
+\centering
+\caption{Isolated Stages~3 to~5 post-audit regression check on saved \texttt{CHN-ITA} and \texttt{proxy\_01} observations.}
+\label{tab:regression}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}Y c c c c@{}}
+\toprule
+Metric & \tcell{\texttt{CHN-ITA}}{(\texttt{5c0b770})} & \tcell{\texttt{CHN-ITA}}{(\texttt{40ad78c1})} & \tcell{\texttt{proxy\_01}}{(\texttt{3617536})} & \tcell{\texttt{proxy\_01}}{(\texttt{40ad78c1})} \\
+\midrule
+Events (TP/FP/FN, F1) & \tcell{96/0/0}{(100.0\%)} & \tcell{96/0/0}{(100.0\%, 0 diffs)} & \tcell{52/3/6}{(92.04\%)} & \tcell{52/3/6}{(92.04\%, 0 diffs)} \\
+Resolved boards & 96 / 96 & 96 / 96 & 39 / 55 & 39 / 55 \\
+Board end scores & \tcell{6/6 teams,}{5/6 exact} & \tcell{6/6 teams,}{5/6 exact} & \tcell{3/6}{(+3 subst.)} & \tcell{3/6}{(3 abstentions)} \\
+Independent OCR & 11 / 12 exact & \textbf{12 / 12 exact} & n/a & n/a \\
+Missing traj.\ geometry & 250 (0.40\%) & \tcell{262 (0.42\%,}{no unv.\ fill)} & 13,060 (34.9\%) & \tcell{\textbf{31 (0.07\%,}}{\textbf{oblique fix)}} \\
+False noise spin peaks & 26 (sim.\ $< 0$) & \textbf{0 (rejected)} & 0 & 0 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Exact Reproduction Commands.}
+{\scriptsize
+\begin{verbatim}
+./curling-workbench                                                     # Launch web UI (:8766)
+./feasibility/scripts/python.sh -m pytest -q prototype/tests            # Run all 336 unit tests
+PYTHONPATH="$PWD" ./feasibility/scripts/python.sh \
+  validation/post-freeze-ablations-2026-12-19/run_chn_ita_ablations.py  # CHN-ITA ablations
+./feasibility/scripts/python.sh \
+  validation/post-freeze-ablations-2026-12-19/generate_m00041_visual.py # Build Figure 2
+./feasibility/scripts/python.sh docs/report/generate_figures.py         # Build Figures 1, 3, 4
+tectonic docs/report/report.tex                                         # Compile report.pdf
+\end{verbatim}}
+
+\vspace{0.4em}\needspace{12\baselineskip}
+\begin{thebibliography}{9}
+\small
+\bibitem{murata2022} J.~Murata, ``Study of curling mechanism by precision kinematic measurements of curling stone's motion,'' \emph{Scientific Reports}, 12:15047, 2022.
+\bibitem{matsumiya2024} R.~Matsumiya et al., ``Development of a curling stone tracking system using deep learning and camera calibration,'' \emph{SCITEPRESS}, 2024.
+\bibitem{curlobserver2025} CurlObserver Authors, ``CurlObserver: Dataset and multi-camera tracking benchmark for broadcast curling,'' \emph{Expert Systems with Applications}, 2025.
+\bibitem{yolov8} G.~Jocher, A.~Chaurasia, and J.~Qiu, ``Ultralytics YOLOv8,'' 2023.
+\bibitem{bytetrack} Y.~Zhang, P.~Sun, Y.~Jiang, D.~Yu, F.~Weng, Z.~Yuan, P.~Luo, W.~Liu, and X.~Wang, ``ByteTrack: Multi-Object Tracking by Associating Every Detection Box,'' \emph{ECCV}, 2022.
+\bibitem{openclip} M.~Cherti et al., ``Reproducible Scaling Laws for Contrastive Language-Image Learning (OpenCLIP),'' \emph{CVPR}, 2023.
+\bibitem{sift} D.~G.~Lowe, ``Distinctive Image Features from Scale-Invariant Keypoints,'' \emph{IJCV}, 60(2):91--110, 2004.
+\bibitem{hartley} R.~Hartley and A.~Zisserman, \emph{Multiple View Geometry in Computer Vision}, 2nd ed., Cambridge University Press, 2004.
+\bibitem{cotracker} N.~Karaev et al., ``CoTracker3: Simpler and Better Point Tracking by Pseudo-Labelling Real Videos,'' \emph{arXiv:2410.11831}, 2024.
+\end{thebibliography}
+
+\section*{AI Tool Acknowledgments}
+I directed the project scope, experimental splits, operator calibrations, human label verification, and report structure. AI coding assistants supported software implementation, systematic code auditing, Matplotlib figure generation, and LaTeX typesetting. I reviewed and verified all pipeline outputs, evaluation metrics, and reported claims against preserved run artifacts.
+
+\end{document}
