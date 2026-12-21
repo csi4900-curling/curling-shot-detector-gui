@@ -43,7 +43,7 @@ inference venvs, a vision model or API key): see each service's `SERVICE.md`.
 
 ```
 apps/gui/              the web GUI: static pages (web/), nginx gateway (gateway/), Dockerfile, e2e tests
-  API.md               contract with the hog-line detector backend
+  API.md               contract with the fixed-camera detector
   MODES_API.md         contract with the two camera-mode services
 services/detector/     fixed camera: copy of curling-cv-detector-api (api/ + left/right pipeline)
 services/gamestate/    single camera: copy of gamestate-explorations (code, docs, tests) + api/ adapter

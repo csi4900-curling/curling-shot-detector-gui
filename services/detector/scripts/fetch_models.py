@@ -30,8 +30,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = ROOT / "models"
-# sha256 of the stones_v4.pt that curling-motion-trail-detector-api's stones_v4.onnx was exported
-# from (its data/models/stones_v4.onnx.json). Another file is accepted with --stones-sha256.
+# sha256 of the stone detector weights stones_v4.pt. Another file is accepted with --stones-sha256.
 STONES_SHA256 = "58c310cf8a488caeaca88b14365216af192b80e5ec469ccfb26bdec151854dfa"
 SEG_URLS = [f"https://github.com/ultralytics/assets/releases/download/{tag}/yolov8n-seg.pt"
             for tag in ("v8.3.0", "v8.2.0", "v8.1.0", "v0.0.0")]

@@ -1,6 +1,6 @@
 # Camera-mode services: the API the GUI expects
 
-The GUI has two camera modes besides the hog-line detector's pages (calibrate, shots, label):
+The GUI has two camera modes besides the fixed-camera detector's pages (calibrate, shots, label):
 
 | mode | page | facade | service | gateway prefix | default address |
 |---|---|---|---|---|---|

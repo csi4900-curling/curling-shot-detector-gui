@@ -37,7 +37,7 @@ the network exists, which is expected.
 
 1. **Drop a video.** It is stored in `data/videos/uploads/` and a 640×360 proxy is made for the
    player.
-2. **Calibrate.** This pipeline needs more than the motion-trail detector:
+2. **Calibrate.** This pipeline needs:
    * **A house in each half of the picture** for the sheet to analyse: the house filmed by the
      left camera and the one filmed by the right camera. Do this in every camera segment.
    * Mark each house's end (A or B) correctly. Use the end of the sheet's gate for the house

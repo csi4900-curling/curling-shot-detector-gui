@@ -1,8 +1,8 @@
 # Curling shot detector: GUI (apps/gui)
 
 > Part of the mono-repo: see the [root README](../../README.md) and
-> [docs/ONBOARDING.md](../../docs/ONBOARDING.md). This page covers the hog-line detector's
-> pages (*Detection*, *Labelling*). The two camera modes have their own pages,
+> [docs/ONBOARDING.md](../../docs/ONBOARDING.md). This page covers the fixed-camera
+> detector's pages (*Calibrate*, *Shots*, *Label*). The two camera modes have their own pages,
 > [`web/single.html`](web/single.html) and [`web/multi.html`](web/multi.html), and their
 > contract is [MODES_API.md](MODES_API.md). Commands below run from the repository root.
 
@@ -12,8 +12,7 @@ you go through a video yourself, confirm each shot, and export the list as a CSV
 
 It has no detection code. It talks to a backend over the HTTP API described in
 [API.md](API.md), so it can sit in front of any engine that serves that API. The detector
-that does is
-[csi4900-curling/curling-motion-trail-detector-api](https://github.com/csi4900-curling/curling-motion-trail-detector-api).
+that does is [`services/detector`](../../services/detector), in this repository.
 Labelling also works without any backend, on videos from your computer
 ([below](#without-a-backend)).
 
@@ -23,8 +22,8 @@ Labelling also works without any backend, on videos from your computer
 docker compose up -d --build        # from the repository root
 ```
 
-Open <http://localhost:8000/>. For detection, also start the backend, in a clone of the
-backend repository: `docker compose up -d --build` there, before or after this one. With
+Open <http://localhost:8000/>. This also starts the detector (`services/detector`); to run only the
+fixed-camera part, `docker compose up -d web detector`. With
 both running:
 
 1. **Drop a video** (MP4, MOV, M4V, MKV, AVI or WebM). It is uploaded to the backend, which

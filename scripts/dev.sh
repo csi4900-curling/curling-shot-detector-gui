@@ -5,7 +5,7 @@
 #   scripts/dev.sh --fake     made-up pipelines, no models needed: the quickest way to try the GUI
 #
 # Then open http://127.0.0.1:8000/. Ctrl-C stops everything this script started.
-# The hog-line detector backend is a separate repository; start it on :8001 for Detection.
+# The fixed-camera detector (services/detector) runs in Docker: docker compose up -d detector (:8001).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PY="${PYTHON:-python3}"
