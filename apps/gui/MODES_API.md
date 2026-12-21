@@ -14,6 +14,10 @@ does not answer, the gateway answers its prefix with 503 and
 `{"error": "no single camera service is running at ...", "no_backend": true}` (or *multi*), and
 the facade marks the error `noBackend` so the page can say so.
 
+The GUI lets only one camera mode analyse at a time: `web/facades/modes.js` reads the other
+mode's `videos` (a video whose `job` is `queued` or `running` makes it busy) and the pages keep
+*Analyse* off while it is busy. The services themselves do not check each other.
+
 Both services answer the same core endpoints, so both pages share one shape of code. Each
 service documents what it adds (calibration, review, options) in its own `API.md`.
 

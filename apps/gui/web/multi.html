@@ -145,6 +145,7 @@ details summary { cursor: pointer; font-size: 13px; color: var(--muted); }
       <button id="btnCancel" hidden>Cancel</button>
       <span class="small muted" id="jobLine"></span>
     </div>
+    <div class="msg warn on" id="otherBusy" hidden></div>
     <ul class="steps" id="steps" hidden></ul>
     <details id="logBox" hidden><summary>Log</summary><pre class="log" id="log"></pre></details>
   </section>
@@ -173,6 +174,7 @@ details summary { cursor: pointer; font-size: 13px; color: var(--muted); }
   </section>
 </main>
 <script src="facades/multi.js"></script>
+<script src="facades/modes.js"></script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -366,9 +368,14 @@ $("btnCheck").addEventListener("click", async () => {
 
 // ---- job ----------------------------------------------------------------------------------
 const ICON = { pending: "○", running: "◐", done: "✓", error: "✗" };
+// the single camera mode's analysis while it has one: only one mode analyses at a time (facades/modes.js)
+let otherBusy = null;
+Modes.watchOther("multi", (b) => { otherBusy = b; if (current !== null) renderJob(); });
 function renderJob() {
   const j = job, running = active(j);
-  $("btnAnalyse").disabled = running || noBackend;
+  $("btnAnalyse").disabled = running || noBackend || !!otherBusy;
+  $("otherBusy").hidden = !otherBusy || running;
+  $("otherBusy").textContent = otherBusy ? Modes.message(otherBusy) : "";
   $("btnAnalyse").textContent = results ? "Analyse again" : "Analyse";
   $("btnCancel").hidden = !running;
   $("btnCancel").disabled = !!(j && j.cancel_requested);
@@ -404,6 +411,8 @@ async function pollJob() {
 $("btnAnalyse").addEventListener("click", async () => {
   showMsg(""); saveOpts();
   $("btnAnalyse").disabled = true;
+  otherBusy = await Modes.otherBusy("multi");   // checked again now, not only by the last poll
+  if (otherBusy) { renderJob(); return; }
   try {
     job = await Multi.analyze(current, readOpts());
     $("optKey").value = "";

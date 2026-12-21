@@ -53,6 +53,8 @@ td.act .btn { margin-left: 4px; }
       <b>Multi camera</b> · LLM video<br><span class="muted small">Throws found across camera cuts by a vision model.</span>
       <span class="state small" id="camMulti"></span></a>
   </nav>
+  <p class="muted small" style="margin:-6px 0 0">Only one camera mode analyses at a time: while one has an analysis queued or
+    running, the other's <i>Analyse</i> button waits.</p>
   <section>
     <h2>Fixed camera · hog-line detector</h2>
     <div class="modes">
@@ -254,20 +256,36 @@ window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("drop", (e) => { e.preventDefault(); if (!e.target.closest("#drop")) handleFile(e.dataTransfer.files[0]); });
 document.querySelectorAll(".seg button").forEach(b => b.onclick = () => setMode(b.dataset.mode));
 
-// whether each camera-mode service answers, under its card (MODES_API.md: GET health)
-async function camHealth(prefix, el) {
-  let t = "", cls = "state";
+// each camera-mode service's state under its card (MODES_API.md: health, videos), refreshed
+// while the page is open: which one is analysing (only one at a time, see facades/modes.js)
+function camJobText(v) {
+  const j = v.job, st = j.steps.find(s => s.state === "running");
+  if (j.state === "queued") return `${v.id}: queued` + (j.queue_position ? ` (${j.queue_position})` : "");
+  return `${v.id}: ${st ? st.label || st.name : "running"}${st ? " " + Math.round((st.progress || 0) * 100) + "%" : ""}`;
+}
+async function camStatus(prefix, el) {
+  let t = "", cls = "state", busy = false;
   try {
     const r = await fetch(`api/${prefix}/health`, { cache: "no-store" });
     const d = await r.json();
     if (d.no_backend) { t = "Service not running"; cls += " err"; }
     else if (!r.ok) { t = d.error || `${r.status}`; cls += " err"; }
-    else if (d.ready) { t = "Ready"; cls += " ok"; }
-    else { t = `Running, ${d.problems.length} thing${d.problems.length === 1 ? "" : "s"} missing for analysis`; }
+    else {
+      t = d.ready ? "Ready" : `Running, ${d.problems.length} thing${d.problems.length === 1 ? "" : "s"} missing for analysis`;
+      cls += d.ready ? " ok" : "";
+      const vr = await fetch(`api/${prefix}/videos`, { cache: "no-store" });
+      const active = vr.ok ? ((await vr.json()).videos || []).filter(v => v.job && (v.job.state === "queued" || v.job.state === "running")) : [];
+      if (active.length) { busy = true; cls = "state"; t = "Analysing · " + active.map(camJobText).join(" · "); }
+    }
   } catch (e) { t = "Service not running"; cls += " err"; }
   el.className = cls; el.textContent = t;
+  return busy;
 }
-camHealth("single", $("camSingle")); camHealth("multi", $("camMulti"));
+async function camRefresh() {
+  const busy = await Promise.all([camStatus("single", $("camSingle")), camStatus("multi", $("camMulti"))]);
+  setTimeout(camRefresh, busy.some(Boolean) ? 2000 : 10000);
+}
+camRefresh();
 // index.html?mode=label opens in Labelling mode; otherwise the last mode used
 let savedMode = null; try { savedMode = localStorage.getItem("csd-home-mode"); } catch (e) { /* none */ }
 setMode(new URLSearchParams(location.search).get("mode") || savedMode);

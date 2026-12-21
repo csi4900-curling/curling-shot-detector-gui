@@ -10,6 +10,7 @@ Fixed camera pages: index, calibrate, player, label (apps/gui/README.md; labels 
 Single camera: web/single.html + services/gamestate/api (adapter over prototype/workbench.py; keep
 services/gamestate/AGENTS.md's evidence rules when touching the pipeline).
 Multi camera: web/multi.html + services/llm-video/api (runs src/ pipeline as a subprocess; ruff/basedpyright gates).
+Only one camera mode analyses at a time, enforced in the GUI (web/facades/modes.js), not the services.
 Service HTTP layers are stdlib only; heavy imports only inside pipeline stages.
 Run: scripts/dev.sh [--fake] (no Docker) or `docker compose up -d --build`; http://localhost:8000/.
 Tests: `python3 -m pytest -q api/tests` in each service; apps/gui/tests/e2e.cjs (Playwright, detector pages).

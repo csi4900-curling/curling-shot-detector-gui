@@ -213,6 +213,7 @@ ul.lims { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: var(--mut
   </section>
 </main>
 <script src="facades/single.js"></script>
+<script src="facades/modes.js"></script>
 <script src="single/calibration.js"></script>
 <script>
 "use strict";
@@ -520,13 +521,17 @@ $("calSave").onclick = async () => {
 };
 
 // ---------------- analysis ----------------
+// the multi camera mode's analysis while it has one: only one mode analyses at a time (facades/modes.js)
+let otherBusy = null;
+Modes.watchOther("single", (b) => { otherBusy = b; if (typeof cur !== "undefined" && cur) renderRun(); });
 function renderRun() {
   const running = job && (job.state === "queued" || job.state === "running");
   const usable = calInfo && calInfo.usable.length > 0;
-  $("runBtn").disabled = running || !usable || !health || !health.ready;
+  $("runBtn").disabled = running || !usable || !health || !health.ready || !!otherBusy;
   $("runBtn").textContent = results ? "Analyse again" : "Analyse";
   $("cancelBtn").hidden = !running;
   $("runHint").textContent = !health ? "" : !health.ready ? "The service cannot analyse (see the problems above)." :
+    otherBusy && !running ? Modes.message(otherBusy) :
     !usable ? "Save a calibration first." : running ? "" :
     `Analyses ${(() => { const r = calInfo.calibrations.find(x => x.id === calInfo.usable[0]); return r ? fmt(r.valid_interval_s[0]) + "–" + fmt(r.valid_interval_s[1]) : "the calibrated interval"; })()} of the recording.`;
   if (!job || job.state === "none") { $("steps").innerHTML = ""; $("runLog").hidden = true; return; }
@@ -556,6 +561,8 @@ $("runBtn").onclick = async () => {
     opts.teams = [red, yellow];
   }
   $("runBtn").disabled = true;
+  otherBusy = await Modes.otherBusy("single");   // checked again now, not only by the last poll
+  if (otherBusy) { say("runMsg", Modes.message(otherBusy), "warn"); renderRun(); return; }
   try { job = await Single.analyze(cur.id, opts); renderRun(); jobTimer = setTimeout(() => loadJob(false), 800); refreshList(); }
   catch (e) {
     say("runMsg", e.message, e.status === 409 ? "warn" : "err");

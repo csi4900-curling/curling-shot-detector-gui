@@ -32,7 +32,8 @@ throw. Its engine is `llm-video-processing`, now in `services/llm-video`.
 apps/gui/                  the web GUI (no build step, no libraries)
   web/                     pages: index (home), calibrate, player, label (fixed camera),
                            single.html (single camera), multi.html (multi camera)
-  web/facades/             the only code that talks to an API: backend.js, single.js, multi.js
+  web/facades/             the only code that talks to an API: backend.js, single.js, multi.js,
+                           modes.js (one camera-mode analysis at a time)
   web/single/              the single camera page's calibration editor
   gateway/                 nginx config: serves web/, routes /api/... to the right engine
   API.md                   contract with the fixed camera detector backend
@@ -73,6 +74,16 @@ endpoints (`health`, `videos`, `upload`, `analyze`, `job`, `cancel`, `results`, 
 same Job and Results shapes, described in `apps/gui/MODES_API.md`. That shared contract is what
 lets one GUI drive two very different pipelines; each service lists its extras in its own
 `API.md`. All POSTs carry the header `X-CSD: 1`, which the services require.
+
+**One camera mode analyses at a time.** The two services run side by side and can both be up,
+but the GUI lets only one of them analyse at a time, so two heavy pipelines never compete for
+the same GPU, memory and disk. `web/facades/modes.js` asks the other mode's `videos` for a
+queued or running job: while there is one, the *Analyse* button is off and the page says which
+video is being analysed in the other mode, and the page checks again at the moment you press
+*Analyse*. The home page shows under each mode's card what it is analysing. Within one mode,
+each service runs one job at a time and queues the others. This rule lives in the GUI only: a
+script calling both APIs directly, or two people pressing *Analyse* in the same second, can
+still start both, and the services handle that without breaking, just more slowly.
 
 ## 4. Getting it running
 
