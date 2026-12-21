@@ -1,284 +1,186 @@
 # Curling shot detector: GUI (apps/gui)
 
 > Part of the mono-repo: see the [root README](../../README.md) and
-> [docs/ONBOARDING.md](../../docs/ONBOARDING.md). This page covers the fixed-camera
-> detector's pages (*Calibrate*, *Shots*, *Label*). The two camera modes have their own pages,
-> [`web/single.html`](web/single.html) and [`web/multi.html`](web/multi.html), and their
-> contract is [MODES_API.md](MODES_API.md). Commands below run from the repository root.
+> [docs/ONBOARDING.md](../../docs/ONBOARDING.md). The services' contract is
+> [MODES_API.md](MODES_API.md). Commands below run from the repository root.
 
-The web interface of the curling shot detector. You drop a video, mark the hog lines on a
-frame, and a shot player opens with every delivery the backend found. In *Labelling* mode
-you go through a video yourself, confirm each shot, and export the list as a CSV.
+The web interface of the curling shot detector. You drop a video and say how the game was
+filmed:
 
-It has no detection code. It talks to a backend over the HTTP API described in
-[API.md](API.md), so it can sit in front of any engine that serves that API. The detector
-that does is [`services/detector`](../../services/detector), in this repository.
-Labelling also works without any backend, on videos from your computer
-([below](#without-a-backend)).
+* **Static camera**: fixed cameras over the sheets (a left/right split screen of two fixed
+  cameras). The video goes to the static camera service (`services/gamestate`). You align a
+  rink template on each camera, then the analysis follows every stone and reads the board
+  after each throw. The throws open on the **gamesheets**, one drawing per throw, and in the
+  **player**.
+* **Multi-camera**: broadcast or edited footage that cuts between angles. The video goes to
+  the multi-camera service (`services/llm-video`), and the analysis starts right away, with no
+  calibration: the footage is cut into clips at the camera cuts and a vision model judges
+  whether each clip shows a throw. The video opens straight in the **player**.
 
-## Run (Docker)
+The GUI has no analysis code: the pages call the two services through `web/facades/` over the
+HTTP API in [MODES_API.md](MODES_API.md), plus each service's extras
+(`services/gamestate/API.md`, `services/llm-video/API.md`).
+
+## Run
 
 ```bash
-docker compose up -d --build        # from the repository root
+scripts/dev.sh --fake               # no Docker, made-up pipelines: the quickest way to try every page
+docker compose up -d --build        # or with Docker (CSD_SINGLE_FAKE=1 / CSD_MULTI_FAKE=1 in .env for a demo)
 ```
 
-Open <http://localhost:8000/>. This also starts the detector (`services/detector`); to run only the
-fixed-camera part, `docker compose up -d web detector`. With
-both running:
+Open <http://localhost:8000/>. Real analyses need the models and environments described in
+each service's `SERVICE.md`.
 
-1. **Drop a video** (MP4, MOV, M4V, MKV, AVI or WebM). It is uploaded to the backend, which
-   starts preparing it. A file that is already there is offered to *Open* instead.
-   *Cancel upload*, under the progress bar, stops an upload (a wrong file); nothing is kept.
-2. **Calibrate.** The editor opens by itself. For each sheet the camera sees, click the two
-   ends of the hog line, drag the green arrow down the sheet, and check the stone size.
-   *How to calibrate*, at the top of the left panel (click to open it), walks through it.
-3. **Save & run detection.** The page shows the backend's progress, then opens the shots.
+1. **Drop a video** (MP4, MOV, M4V, MKV, AVI or WebM), or click *Choose a video*.
+2. **Say how it was filmed**: *Static camera* or *Multi-camera*. A service that is not running
+   cannot be chosen. A file that is already on that service is offered to *Open* instead.
+   *Cancel upload*, under the progress bar, stops an upload; nothing is kept.
+3. **Static camera**: the calibration page opens. Load a frame where the sheets are clearly
+   visible, drag the rink template onto the ice of the left camera, then the right one, check
+   both cameras, confirm and save. Then *Analyse* (team names are optional). When it is done,
+   the gamesheets open.
+   **Multi-camera**: the analysis starts with the settings last used, and the player opens and
+   shows its progress. If it cannot start (the vision model's endpoint does not answer, a key is
+   missing, another analysis is running), the player says why: fix the settings under
+   *Analysis* and press *Analyse*.
 
-The home page shows every video on the backend as a card: a frame of the video, its state
-(*Ready*, *Needs calibration*, *Detecting · 62%*, …) and one button for the next step (*View
-shots*, or *Calibrate*); its *⋯* menu has *Calibrate*, *Shots* and *Label*. The chips above
-filter the cards, and the search box finds a video by name.
+The home page shows every video of both services as a card: its camera, its state (*Ready*,
+*Needs calibration*, *Not analysed*, *Ask the vision model · 62%*, …) and one button for the
+next step (*View throws*, *Calibrate*, *Analyse*). Its *⋯* menu opens its pages and has
+*Delete video…*, which asks first, then has the service move the video and everything made
+from it into its trash folder (nothing is erased; a static video's calibration stays, for the
+same recording uploaded again). The chips filter the cards, the search box finds a video by
+name. The two dots in the top bar say whether each service answers.
 
-Every page has the same top bar: the logo and name lead back to the home page, and on a
-video's pages come the video's name and, in the middle, its three
-pages as tabs: **Calibrate**, **Shots** (once detection has run) and **Label**. The three
-pages share one layout, a card on each side of the video, so the video keeps its place and
-size from one to the next; in Chrome, Edge and Safari the switch is animated. The *?*
-button explains the page and lists its keys; the moon / sun button switches between light and
-dark (kept in this browser; by default the system's setting). The home page also has a card for
-each camera mode (*Single camera*, *Multi camera*) with what its service is doing; those pages
-share the top bar, with the two modes as its tabs. `docker compose down` stops everything;
-`docker compose logs -f web` shows the gateway's log.
+**Only one analysis runs at a time**, across both services: while one is queued or running,
+*Analyse* waits on the other service's videos, and says which video holds it
+(`web/facades/modes.js`).
 
-### Without a backend
-
-To label videos by hand, the GUI is enough: run only `docker compose up -d --build web` from the repository root.
-The home page then says no backend is running, and a click on the drop box opens the
-labelling page, where you drop or choose a video from this computer. It is played
-in the browser, never uploaded, and nothing is suggested. Labels are kept and exported as
-with a backend (see [Labelling](#labelling)). The browser must be able to play the file:
-MP4 (H.264), WebM and most MOV files work.
-
-The calibration editor, the shot player and detection need the backend. If it is
-started later, the pages pick it up without restarting the GUI.
+Every page has the same top bar: the logo leads back to the home page, and on a video's pages
+come the video's name, its camera, and its pages as tabs: **Calibrate** (static camera only) and
+**Shots** (a static video's gamesheets, a multi-camera video's player). The *?* button explains
+the page and lists its keys; the moon / sun button switches between light and dark.
 
 ## The pages
 
-**Calibration editor** (`calibrate.html?v=<video>`). The guide, the camera segments and the
-sheets are on the left of the picture; the houses, the notes and *Save* on the right. Under
-the picture come the time bar, then the background and the zoom. The frame behind the gates can be
-*Clean* (a median of frames, people removed), a *Frame* at a chosen time, or a *Motion
-trail* of the next 10 s. The time bar moves by 10 s or 1 min, takes a typed time, and after
-a first run steps through detected shots. Scrolling (or <kbd>+</kbd> / <kbd>−</kbd>) zooms at
-the pointer, *Fit* shows the whole frame; the picture itself does not move when dragged, only
-the gates, houses and their handles do. Arrow keys nudge the selected handle (<kbd>Shift</kbd>:
-further), <kbd>Esc</kbd> cancels; *?* lists the keys. *Copy from…* starts from another video's
-calibration (filmed from the same spot). *Save* only saves; *Save & run detection* also starts
-a run.
+A video's pages take `?v=<video id>&cam=static|multi`: the two services keep separate lists,
+so the same id can exist on both.
 
-**Shots** (`player.html?v=<video>&t=<s>`): the shot player. The list of shots is on the left
-of the video, the house after the selected shot on the right (empty until the video's houses
-are calibrated). <kbd>←</kbd> / <kbd>→</kbd> (or the buttons right under the video) jump between shots, each jump starting *Lead-in* seconds (5)
-before the shot; <kbd>Space</kbd> plays or pauses, <kbd>R</kbd> replays. On the timeline each
-shot is a stone, blue from end A, orange from end B; a click jumps to the nearest one. The
-list's *All / From A / From B* keeps one end's shots. *Playback* holds *Source* (the backend's
-640×360 proxy, the original video, or a file chosen on this computer), *Lead-in* and *Hide
-shots below* a confidence.
+**Calibrate** (`calibrate.html?v=<id>&cam=static`): the rink-template editor on the left, the
+saved calibrations and the analysis on the right. *Load frame* extracts the exact source
+frame at the typed time; the canvas shows one camera (half of the frame) with the template.
+Yellow centre: move · white handles: size · pink diamonds: perspective · round handle: rotate ·
+far diamond: hog line (fitted by the service, the house stays put); arrow keys nudge the
+selected handle. *Check both cameras* asks the service's fitter; look at the projected cyan
+lines, tick the box, write your name and *Save calibration* (each save is a new record).
+*Analyse* runs the five stages (stones, colours, trajectories, boards, ends and score) on the
+calibrated interval; the steps show while it runs, and the page moves on to the gamesheets.
 
-**Labelling** (`label.html?v=<video>`), below.
+**Gamesheets** (`sheets.html?v=<id>&cam=static`): one drawing per throw, grouped by end with
+the end's score: the receiving end of the sheet from the hog line (bottom) to the back line
+(top), as the thrower sees it, with the delivered stone's path (blue), the stones it moved
+(dashed, and dashed rings where they were), and the stones after the throw in their handle
+colour. The pills keep one team's throws. A click opens the player at that throw.
 
-## Labelling
+**Player** (`player.html?v=<id>&cam=static|multi&t=<s>`): the throws are on the left of the
+video, the selected throw on the right. <kbd>←</kbd> / <kbd>→</kbd> (or the buttons under the
+video) jump between throws, each jump starting *Lead-in* seconds (5) early; <kbd>Space</kbd>
+plays or pauses, <kbd>R</kbd> replays. On the timeline each throw is a stone; a click jumps to
+the nearest one. *Playback* holds the source (the service's video, or a file on this computer,
+for a video the browser cannot play) and the lead-in.
 
-Open a video's *Label* tab (or *Label* in its card's *⋯* menu). To
-upload a new video straight into labelling, open `index.html?mode=label` and drop it there:
-the labelling page opens on it instead of the editor, and every card's button is *Label*. *Label a file from this computer*
-(`label.html?local`) plays a video from your computer without uploading it, which is what
-the page does when there is no backend. Its labels are kept under the name the backend
-would give the file, so they are still there if it is uploaded later.
-
-The suggestions (detected shots) are on the left of the video, the shots you confirmed on
-the right, with *Open CSV…*, *Export CSV* and *Clear all* under them. Right under the video
-come the controls that move in it (*Undo* on the left; −5 s, −1 s, −0.5 s, play/pause, +0.5 s,
-+1 s, +5 s; *Playback* on the right, with *Source*, *Speed* and *Lead-in*), then the confirm
-buttons, the timeline, and which confirm buttons the video needs (*Sheets*, *Directions*).
-*?* in the top bar lists the keys.
-
-* Play the video, and when a stone crosses the hog line (the moment the detector's times
-  stand for), press the button of its sheet and of the end it was delivered from. There
-  are four (end A's two, then end B's), each with its own colour, which also marks the
-  shot in the list and on the timeline:
-
-  | button | key | colour |
-  |---|---|---|
-  | Sheet 1 · from A | <kbd>1</kbd> | blue |
-  | Sheet 1 · from B | <kbd>2</kbd> | teal |
-  | Sheet 2 · from A | <kbd>3</kbd> | orange |
-  | Sheet 2 · from B | <kbd>4</kbd> | purple |
-
-  End A is the end the camera watches (a stone delivered from there crosses the hog line in
-  view); end B is the far end. When the video is calibrated, sheet 1 and sheet 2 are its
-  first two sheets, in the calibration's order, and a button's tooltip gives its sheet's
-  name (e.g. *S7*). Without a calibration, decide which sheet is 1 and keep to it.
-* **Sheets and Directions.** Not every video shows two sheets, or has stones delivered from
-  both ends. *Sheets* (1 or 2) and *Directions* (*Both ends*, *Only from A*
-  or *Only from B*) hide the buttons the video does not need; the keys are then <kbd>1</kbd> to the
-  number of buttons left, in the table's order (one sheet, from B only: *Sheet 1 · from B*
-  is <kbd>1</kbd>). The choice is kept per video in this browser. By default a video has
-  two sheets and both directions, or one sheet if its calibration has only one. Shots
-  already confirmed keep their sheet and end whatever is chosen.
-* Other keys: <kbd>Space</kbd> plays or pauses; <kbd>←</kbd> / <kbd>→</kbd> move 5 s
-  (<kbd>Shift</kbd>: 1 s); <kbd>,</kbd> / <kbd>.</kbd> pause and move 0.5 s; the buttons
-  under the video move 0.5 s (and pause), 1 s or 5 s either way; <kbd>[</kbd> /
-  <kbd>]</kbd> change the speed (0.25× to 16×); <kbd>N</kbd> / <kbd>P</kbd> go to the next /
-  previous suggestion; <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes. Clicking the timeline seeks.
-* **Suggestions.** If the video was calibrated and went through detection, its detected
-  shots are listed and marked on the timeline: click one to watch it, then confirm it
-  yourself with its sheet's button, or press its *✓ Confirm* to take the detected time (and
-  its sheet and end: the detector's `out` is end A, `in` end B). They are only hints;
-  shots the detection missed are confirmed the same way. If the video never went through
-  detection, nothing is suggested (the page links to the editor to run it, and comes back
-  when it is done).
-* Each confirmed shot can be removed (✕), or all of them cleared at once.
-* The list is kept in this browser (localStorage), per video, as you go; nothing is sent to
-  the backend. **Export CSV** downloads it as `<video>_labels.csv`; **Open CSV…** loads such
-  a file back, e.g. in another browser.
-
-The CSV has one row per confirmed shot, in time order:
-
-| column | meaning |
-|---|---|
-| `video` | video id |
-| `shot_idx` | number of the shot, from 0 |
-| `time_s`, `time` | the shot's time, in seconds and as h:mm:ss.ss from the start of the video: the playhead when confirmed, or the detected time for a suggestion taken with *✓ Confirm* |
-| `sheet` | `1` or `2`, from the button pressed or the suggestion's sheet |
-| `direction` | `A` or `B`: the end the stone was delivered from (A: the end the camera watches) |
-| `sheet_name` | the calibration's name of that sheet; empty without a calibration |
-| `confirmed_by` | `playhead` (a sheet button at that moment) or `suggestion` (*✓ Confirm* on a suggestion) |
-| `detected_shot_idx`, `detected_t_cross` | the detection paired with it (its `shot_idx`, and when its stone crossed the hog line); empty: not among the suggestions, or no detection |
-| `note` | free text; empty, except for notes kept from an opened CSV that had them |
-
-A confirmed shot and a detection are paired when they are at most 5 s apart, on the same
-sheet and from the same end, closest pairs first. A detection on a third sheet or beyond
-has no button: confirm it with its *✓ Confirm*. So rows with an empty `detected_shot_idx` are
-shots the detection missed, and the suggestions no row points to are the detections nobody
-confirmed.
+* Static camera: throws listed by end, coloured by the stone's handle; on the right the board
+  after the throw, the points lying, the speed and the curl, *Jump to settle* and *Hog line*.
+* Multi-camera: the throws the vision model found (*other clips* lists the rest too); on the
+  right the contact sheet the model judged, its verdict, confidence and reason, and *A throw* /
+  *Not a throw* to correct it (saved with the run; *Back to the model's verdict* undoes it).
+  *Analysis*, under the video, holds the model settings (backend, endpoint, model, input,
+  requests at once, an API key for one run only) with *Analyse* and *Cancel*. While an analysis
+  runs, the right card shows its steps.
 
 ## Where the files go
 
-The GUI keeps no data of its own; a session leaves nothing in the working copy to commit.
+The GUI keeps no data of its own. Uploaded videos, calibrations and results are kept by the
+services in their own folders, which git ignores (`services/gamestate/workbench-data/`,
+`services/llm-video/media/` and `runs/` by default); deleted videos go to their trash folders
+there (`trash/` and `media/.trash/`).
 
-* Uploaded videos, calibrations and detection results are stored by the backend, in its own
-  folder (it keeps them out of git too). A video labelled from this computer stays where it is.
-* Labels live in the browser until exported; the CSV goes to the browser's download folder.
-* `.gitignore` leaves out `.env`, `node_modules/`, and video and CSV files saved anywhere in
-  the working copy (test clips, exported or test-written label lists). `.dockerignore`
-  keeps them out of the image's build context.
-
-## How it reaches the backend
+## How it reaches the services
 
 ```
 browser ──> GUI (nginx, port 8000)
-              ├─ /           the pages in web/
-              └─ /api/...  ──> backend (CSD_BACKEND_URL)
+              ├─ /              the pages in web/
+              ├─ /api/single/ ──> static camera service (CSD_SINGLE_URL), prefix stripped
+              ├─ /api/multi/  ──> multi-camera service (CSD_MULTI_URL), prefix stripped
+              └─ /api/...     ──> fixed-camera detector (CSD_BACKEND_URL), unchanged; no page uses it
 ```
 
-The browser only sees the GUI. nginx serves the pages and forwards every `/api/` request
-to the backend unchanged (`gateway/default.conf.template`), with no size limit on uploads.
-By default the backend is `csd-backend` on the Docker network `csd`: the name the backend's
-compose file gives its API. Both compose files declare that network, so either can start
-first and creates it; the second prints a warning that the network already exists, which
-is expected. nginx resolves the backend's name while it runs, not only at start, so the
-backend may start, stop or restart at any time. While none answers, `/api/` returns 503
-with `{"error": "no backend is running at ...", "no_backend": true}`, and the pages switch
-to working without it.
-
-For a backend somewhere else, set `CSD_BACKEND_URL`, e.g. `http://192.168.1.20:8001` (the
-backend must then be published on `0.0.0.0`).
+The browser only sees the GUI. nginx serves the pages and forwards the API requests
+(`gateway/default.conf.template`), with no size limit on uploads. It resolves the services'
+names while it runs, so a service may start, stop or restart at any time; while one does not
+answer, its prefix returns 503 with `{"error": "...", "no_backend": true}` and the pages say so.
 
 ## Settings
 
-All optional. Put them in a `.env` file next to the root `docker-compose.yml`; `.env.example` lists
-them (the camera modes add `CSD_SINGLE_URL`, `CSD_MULTI_URL` and their own settings).
+All optional. Put them in a `.env` file next to the root `docker-compose.yml`; `.env.example`
+lists them all (each service adds its own).
 
 | variable | default | use |
 |---|---|---|
 | `CSD_PORT` | 8000 | port of the GUI on this machine |
 | `CSD_HOST` | 127.0.0.1 | address the GUI is published on; `0.0.0.0` makes it reachable from other machines (there is no login) |
-| `CSD_BACKEND_URL` | `http://csd-backend:8001` | the backend API, as `scheme://host:port` (no path) |
-| `CSD_NETWORK` | `csd` | Docker network shared with the backend |
-
-The backend refuses requests addressed to host names it does not know (protection against
-DNS rebinding); localhost and IP addresses always work. To open the GUI as, say,
-`http://coach-laptop.local:8000/`, add `coach-laptop.local` to the backend's
-`CSD_ALLOWED_HOSTS`.
+| `CSD_SINGLE_URL` | `http://csd-single:8102` | the static camera service, as `scheme://host:port` (no path) |
+| `CSD_MULTI_URL` | `http://csd-multi:8103` | the multi-camera service |
+| `CSD_BACKEND_URL` | `http://csd-backend:8001` | the fixed-camera detector (no page uses it) |
+| `CSD_NETWORK` | `csd` | Docker network shared with the services |
 
 ## Code
 
 ```
-web/index.html          home page: drop a video, cards of the videos and their state (?mode=label: uploads open labelling)
-web/calibrate.html      calibration editor (SVG over a frame of the video), runs detection
-web/player.html         shot player: video, shot list, timeline, ←/→
-web/label.html          labelling: confirm shots by hand, suggestions from detection, CSV export
+web/index.html          home page: drop a video, the camera question, cards of both services' videos, delete
+web/calibrate.html      static camera: rink-template calibration and the analysis
+web/sheets.html         static camera: the gamesheets, one drawing per throw, by end
+web/player.html         the player of both cameras: video, throws, timeline, ←/→, the selected throw
+web/single/calibration.js  the rink-template editor (from the workbench's calibration editor)
+web/cams.js             which camera a video is and which service it is on (?cam=static|multi)
 web/app.css             shared look of every page: light and dark colours, top bar, popovers
-web/ui.js               shared behaviour: the light/dark button, the "?" and other popovers
+web/ui.js               shared behaviour: the light/dark button, popovers, a video's tabs
 web/favicon.svg         the logo (a house) in the browser tab
-web/facades/backend.js  the facade: every call to the backend goes through it
-gateway/                nginx: serves web/, forwards /api/ to the backend (checks CSD_BACKEND_URL at start)
-API.md                  the HTTP API the facade expects
-tests/e2e.cjs           browser tests through the gateway to a running backend
-Dockerfile                  the gateway image (docker-compose.yml and .env.example are at the repository root)
-web/single.html, web/multi.html, web/facades/single.js, web/facades/multi.js   the camera modes (MODES_API.md)
+web/facades/single.js   every call to the static camera service (services/gamestate)
+web/facades/multi.js    every call to the multi-camera service (services/llm-video)
+web/facades/modes.js    one analysis at a time across both services
+web/facades/backend.js  the fixed-camera detector's facade (API.md); no page loads it any more
+gateway/                nginx: serves web/, forwards the API prefixes
+MODES_API.md            the HTTP API the two camera services answer
+API.md                  the fixed-camera detector's API
+tests/e2e.cjs           browser tests through the gateway to the services
+Dockerfile              the gateway image (docker-compose.yml and .env.example are at the repository root)
 ```
 
 The pages are plain HTML and JavaScript, with no build step and no libraries. They never
-build a backend URL themselves; they call `Backend.*` in `web/facades/backend.js`. To use
-another engine, give it the API in [API.md](API.md), or change the facade's functions to
-call the engine's own API and return the same shapes.
+build a service URL themselves; they call `Single.*` and `Multi.*` in `web/facades/`.
 
 ## Tests
 
-`apps/gui/tests/e2e.cjs` drives the real pages in Chromium with Playwright, against a running GUI
-and (except `label-local`) backend. It needs Node.js and Playwright; install Playwright outside the repository and
-point `NODE_PATH` at it:
+`apps/gui/tests/e2e.cjs` drives the real pages in Chromium with Playwright, against
+`scripts/dev.sh --fake` (both services with made-up pipelines). It needs Node.js and
+Playwright; install Playwright outside the repository and point `NODE_PATH` at it:
 
 ```bash
 mkdir -p ~/csd-e2e && (cd ~/csd-e2e && npm install playwright && npx playwright install chromium)
 export NODE_PATH=~/csd-e2e/node_modules
-node apps/gui/tests/e2e.cjs http://localhost:8000 run proxy_03
-node apps/gui/tests/e2e.cjs http://localhost:8000 unchanged
-node apps/gui/tests/e2e.cjs http://localhost:8000 redraw proxy_03 --run
-node apps/gui/tests/e2e.cjs http://localhost:8000 upload clip.mp4 proxy_03
-node apps/gui/tests/e2e.cjs http://localhost:8000 label proxy_03 proxy_03_labels.csv
-node apps/gui/tests/e2e.cjs http://localhost:8000 label-upload clip.webm clip_labels.csv
-node apps/gui/tests/e2e.cjs http://localhost:8000 label-local clip.webm clip_labels.csv
+scripts/dev.sh --fake &
+node apps/gui/tests/e2e.cjs http://127.0.0.1:8000 static clip.mp4
+node apps/gui/tests/e2e.cjs http://127.0.0.1:8000 multi clip.mp4
 ```
 
 It prints one JSON line per check and exits with 1 if any failed.
 
-* `run VIDEO` runs detection on a video that is already calibrated and waits for the player.
-* `unchanged [VIDEO..]` saves each video's calibration without changes (default: `proxy_01`
-  to `proxy_05`); nothing may change.
-* `redraw VIDEO [--run]` deletes every sheet, draws it again with the mouse and saves
-  (`--run`: and runs detection).
-* `upload FILE COPY_FROM` uploads a file, copies another video's calibration, and runs it.
-* `label VIDEO [OUT.csv]` labels a video that has detections: checks the four buttons, their
-  colours and order, and the control rows, accepts suggestions, confirms shots of its own with keys and buttons, undoes, reloads, exports the CSV (and keeps a copy as `OUT.csv`), then
-  loads it back. It changes nothing on the backend.
-* `label-upload FILE [OUT.csv]` uploads `FILE` from `index.html?mode=label`, checks that nothing is
-  suggested, confirms shots with the keyboard while it plays, and exports the CSV. `FILE`
-  must be a video Playwright's Chromium plays (WebM), never run through detection.
-* `label-local FILE [OUT.csv]` needs the backend stopped: the home page sends the drop box to
-  the labelling page, which opens `FILE` from this computer, suggests nothing, checks the
-  0.5 s, 1 s and 5 s steps, exports the
-  CSV, and after a reload finds the shots again when `FILE` is opened again. Then it checks
-  the play button, and that one sheet, from B only, leaves one button on key 1 and is kept
-  after a reload.
+* `static FILE` drops `FILE` on the home page as a static camera video, calibrates it on the
+  calibration page (the fake fitter accepts the default template), analyses it, checks the
+  gamesheets, opens a throw in the player, and deletes the video.
+* `multi FILE` drops `FILE` as a multi-camera video, waits in the player for the analysis,
+  corrects a verdict and restores it, and deletes the video.
 
-These flows use the backend's training videos, calibrated and with results: see the
-backend's README (*The training videos*). `run`, `redraw` and `upload` change calibrations
-and results on the backend; to undo that, copy its `reference/calib` and `reference/shots`
-into place again there. `upload` and `label-upload` leave the uploaded video on the backend
-(`data/videos/uploads/`). Test clips and `OUT.csv` files saved here are ignored by git.
-
-Playwright's own Chromium cannot play H.264, so the tests check the shot list, not the
-picture; `label-upload` plays the uploaded WebM original instead of the proxy.
+`FILE` is any short video, e.g. `ffmpeg -f lavfi -i testsrc=size=640x360:rate=25 -t 30 -pix_fmt yuv420p clip.mp4`.
+Both flows leave nothing behind but the services' trash folders.

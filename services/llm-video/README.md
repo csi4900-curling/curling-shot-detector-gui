@@ -66,7 +66,7 @@ Watch Throws plays the source video with the model's throws on a timeline.
 
 ## Web service
 
-`api/` serves the same pipeline to the web GUI's Multi camera page
+`api/` serves the same pipeline to the web GUI's multi-camera videos
 (`python -m api.server`, port 8103); see [SERVICE.md](SERVICE.md) and
 [API.md](API.md).
 

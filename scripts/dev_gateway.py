@@ -34,8 +34,8 @@ def routes() -> list[tuple[str, str, bool, str]]:
     """(prefix, base URL, strip prefix, name for the 503 message), most specific first."""
     env = os.environ.get
     return [
-        ("/api/single/", env("CSD_SINGLE_URL", "http://127.0.0.1:8102"), True, "single camera service"),
-        ("/api/multi/", env("CSD_MULTI_URL", "http://127.0.0.1:8103"), True, "multi camera service"),
+        ("/api/single/", env("CSD_SINGLE_URL", "http://127.0.0.1:8102"), True, "static camera service"),
+        ("/api/multi/", env("CSD_MULTI_URL", "http://127.0.0.1:8103"), True, "multi-camera service"),
         ("/api/", env("CSD_BACKEND_URL", "http://127.0.0.1:8001"), False, "backend"),
     ]
 
